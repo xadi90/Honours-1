@@ -155,7 +155,7 @@ class MainViewModel(
             unwrapFirestoreErrorOrThrow(error, "college_moderators")
             emit(false)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val authPolicy: StateFlow<AuthPolicyConfig> = firestoreRepo.observeAuthPolicy()
         .catch { error ->

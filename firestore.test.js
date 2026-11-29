@@ -896,4 +896,241 @@ test("Student chat: PII-free /chat_profiles discovery, participant-only /chats &
   );
 });
 
+test("Group chat, voice audio messages, and admin timed user blocks", async () => {
+  const CAROL_UID = "carol_member_4";
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const carolDb = testEnv.authenticatedContext(CAROL_UID, {
+    email: "carol@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid_2", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
 
+  const now = new Date(Date.now() - 1000);
+  const groupId = "grp_political_1st_year";
+
+  // Outsider cannot spoof createdBy when creating group
+  await assertFails(
+    bobDb.collection("chats").doc(groupId).set({
+      isGroup: true,
+      groupName: "হ্যাকড গ্রুপ",
+      createdBy: ALICE_UID,
+      participantIds: [ALICE_UID, BOB_UID],
+      blockedBy: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice creates a 3-person study group
+  await assertSucceeds(
+    aliceDb.collection("chats").doc(groupId).set({
+      isGroup: true,
+      groupName: "রাষ্ট্রবিজ্ঞান ১ম বর্ষ স্টাডি",
+      groupPhoto: "",
+      createdBy: ALICE_UID,
+      participantIds: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Ayesha", [BOB_UID]: "Rahim" },
+      participantDepts: { [ALICE_UID]: "রাষ্ট্রবিজ্ঞান", [BOB_UID]: "রাষ্ট্রবিজ্ঞান" },
+      participantPhotos: {},
+      lastMessageText: "",
+      lastMessageSenderId: "",
+      lastMessageSenderName: "",
+      unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+      typingUsers: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+      blockedBy: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Invalid audio format rejected; valid AAC/MP4 base64 voice message succeeds
+  await assertFails(
+    bobDb.collection("chats").doc(groupId).collection("messages").doc("bad_voice").set({
+      senderId: BOB_UID,
+      senderName: "Rahim",
+      text: "",
+      audioUrl: "http://evil.example.com/audio.mp3",
+      audioDurationSec: 5,
+      readBy: [BOB_UID],
+      deletedForAll: false,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("chats").doc(groupId).collection("messages").doc("voice_1").set({
+      senderId: BOB_UID,
+      senderName: "Rahim",
+      text: "",
+      imageUrl: "",
+      audioUrl: "data:audio/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28y",
+      audioDurationSec: 8,
+      readBy: [BOB_UID],
+      deletedForAll: false,
+      createdAt: now,
+    })
+  );
+
+  // Bob marks own delete on voice message clearing audio fields
+  await assertSucceeds(
+    bobDb.collection("chats").doc(groupId).collection("messages").doc("voice_1").update({
+      deletedForAll: true,
+      text: "",
+      imageUrl: "",
+      audioUrl: "",
+      audioDurationSec: 0,
+    })
+  );
+
+  // Non-creator Bob cannot add Carol, but creator Alice CAN add Carol
+  await assertFails(
+    bobDb.collection("chats").doc(groupId).update({
+      participantIds: [ALICE_UID, BOB_UID, CAROL_UID],
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("chats").doc(groupId).update({
+      participantIds: [ALICE_UID, BOB_UID, CAROL_UID],
+      [`participantNames.${CAROL_UID}`]: "Carol",
+      updatedAt: new Date(Date.now() - 350),
+    })
+  );
+
+  // Carol can send a message in group, then leave group cleanly
+  await assertSucceeds(
+    carolDb.collection("chats").doc(groupId).collection("messages").doc("carol_msg").set({
+      senderId: CAROL_UID,
+      senderName: "Carol",
+      text: "সবাইকে ধন্যবাদ!",
+      readBy: [CAROL_UID],
+      deletedForAll: false,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    carolDb.collection("chats").doc(groupId).update({
+      participantIds: [ALICE_UID, BOB_UID],
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Timed Admin Block on /chat_blocks/{BOB_UID}
+  const futureDate = new Date(Date.now() + 10 * 60 * 1000);
+  // Students cannot write chat_blocks or list all blocks or read another student's block
+  await assertFails(
+    bobDb.collection("chat_blocks").doc(BOB_UID).set({
+      userId: BOB_UID,
+      blockedUntil: futureDate,
+      durationMinutes: 10,
+      reason: "Self",
+      updatedAt: now,
+    })
+  );
+  await assertFails(aliceDb.collection("chat_blocks").get());
+  await assertFails(aliceDb.collection("chat_blocks").doc(BOB_UID).get());
+
+  // Admin blocks Bob for 10 minutes
+  await assertSucceeds(
+    adminDb.collection("chat_blocks").doc(BOB_UID).set({
+      userId: BOB_UID,
+      blockedUntil: futureDate,
+      durationMinutes: 10,
+      reason: "Abusive language",
+      blockedByUid: "admin_uid_2",
+      reportId: "rep_1",
+      updatedAt: now,
+    })
+  );
+  // Bob can read own block status
+  await assertSucceeds(bobDb.collection("chat_blocks").doc(BOB_UID).get());
+  // Bob CANNOT send messages or create a new chat while blockedUntil > request.time
+  await assertFails(
+    bobDb.collection("chats").doc(groupId).collection("messages").doc("bob_blocked_msg").set({
+      senderId: BOB_UID,
+      senderName: "Rahim",
+      text: "Should fail",
+      readBy: [BOB_UID],
+      deletedForAll: false,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("chats").doc("grp_blocked_new").set({
+      isGroup: true,
+      groupName: "Blocked Group",
+      createdBy: BOB_UID,
+      participantIds: [BOB_UID],
+      blockedBy: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Admin unblocks Bob; Bob can send messages again
+  await assertSucceeds(adminDb.collection("chat_blocks").doc(BOB_UID).delete());
+  await assertSucceeds(
+    bobDb.collection("chats").doc(groupId).collection("messages").doc("bob_unblocked_msg").set({
+      senderId: BOB_UID,
+      senderName: "Rahim",
+      text: "আবার ফিরে এলাম!",
+      readBy: [BOB_UID],
+      deletedForAll: false,
+      createdAt: now,
+    })
+  );
+});
+
+test("College moderator can read drafts, update, reorder, and delete college sections", async () => {
+  const MOD_EMAIL = "college.editor@example.com";
+  const adminDb = testEnv.authenticatedContext("admin_uid_3", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const modDb = testEnv.authenticatedContext("mod_uid_3", {
+    email: MOD_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    adminDb.collection("college_moderators").doc(MOD_EMAIL).set({
+      email: MOD_EMAIL,
+      displayName: "Campus Mod",
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("college_sections").doc("sec_draft_mod").set({
+      blockType: "notice",
+      title: "Draft Notice",
+      sortOrder: 1,
+      status: "draft",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Moderator reads both published and draft sections, updates sortOrder, and deletes section
+  await assertSucceeds(modDb.collection("college_sections").get());
+  await assertSucceeds(
+    modDb.collection("college_sections").doc("sec_draft_mod").update({
+      title: "Published By Mod",
+      sortOrder: 2,
+      status: "published",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(modDb.collection("college_sections").doc("sec_draft_mod").delete());
+});

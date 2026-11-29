@@ -19,6 +19,7 @@ import com.example.data.model.Announcement
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.CatalogMetaConfig
 import com.example.data.model.Chapter
+import com.example.data.model.ChatBlockStatus
 import com.example.data.model.CollegeModerator
 import com.example.data.model.CollegeProfileConfig
 import com.example.data.model.CollegeSectionBlock
@@ -30,10 +31,12 @@ import com.example.data.model.Subject
 import com.example.data.model.UiState
 import com.example.data.model.UserReport
 import com.example.data.repository.FirestoreRepository
+import com.example.data.repository.blockChatUserForDuration
 import com.example.data.repository.deleteChapter
 import com.example.data.repository.deleteCollegeModerator
 import com.example.data.repository.deleteQuestion
 import com.example.data.repository.mergeCatalogItems
+import com.example.data.repository.observeActiveChatBlocksForAdmin
 import com.example.data.repository.observeAdminUserUsageSummary
 import com.example.data.repository.observeAllAnnouncementsForAdmin
 import com.example.data.repository.observeAllChaptersForAdmin
@@ -47,6 +50,7 @@ import com.example.data.repository.observeCollegeModerators
 import com.example.data.repository.observeIsCollegeModerator
 import com.example.data.repository.saveAuthPolicy
 import com.example.data.repository.seedAllHonoursPdfsToFirestore
+import com.example.data.repository.unblockChatUser
 import com.example.data.repository.upsertCollegeModerator
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -178,7 +182,8 @@ class AdminViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AdminUserUsageSummary())
 
-    val isCollegeModerator: StateFlow<Boolean> = firestoreRepo.observeIsCollegeModerator()
+    val collegeModeratorStatus: StateFlow<Boolean?> = firestoreRepo.observeIsCollegeModerator()
+        .map<Boolean, Boolean?> { it }
         .catch { err ->
             val firestoreErr = generateSequence(err) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -186,7 +191,21 @@ class AdminViewModel(
             if (firestoreErr == null && err is CancellationException) throw err
             emit(false)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val isCollegeModerator: StateFlow<Boolean> = collegeModeratorStatus
+        .map { it == true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val activeChatBlocks: StateFlow<Map<String, ChatBlockStatus>> = firestoreRepo.observeActiveChatBlocksForAdmin()
+        .catch { err ->
+            val firestoreErr = generateSequence(err) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreErr == null && err is CancellationException) throw err
+            emit(emptyMap())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
 
     val authPolicy: StateFlow<AuthPolicyConfig> = firestoreRepo.observeAuthPolicy()
         .catch { err ->
@@ -621,6 +640,42 @@ class AdminViewModel(
             firestoreRepo.deleteCollegeModerator(email)
                 .onSuccess { _adminToast.value = "কলেজ মডারেটর মুছে ফেলা হয়েছে।" }
                 .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("মডারেটর মুছে ফেলা যায়নি।") }
+        }
+    }
+
+    fun blockReportedChatUser(
+        targetUserId: String,
+        durationMinutes: Long,
+        reason: String,
+        reportId: String = ""
+    ) {
+        viewModelScope.launch {
+            firestoreRepo.blockChatUserForDuration(targetUserId, durationMinutes, reason, reportId)
+                .onSuccess {
+                    val label = when (durationMinutes) {
+                        10L -> "১০ মিনিট"
+                        20L -> "২০ মিনিট"
+                        1440L -> "১ দিন"
+                        else -> "$durationMinutes মিনিট"
+                    }
+                    _adminToast.value = "ব্যবহারকারীকে $label-এর জন্য ব্লক করা হয়েছে।"
+                }
+                .onFailure { err ->
+                    _adminToast.value = err.toUserFriendlyFirestoreMessage("ইউজারকে ব্লক করা যায়নি।")
+                }
+        }
+    }
+
+    fun unblockReportedChatUser(
+        targetUserId: String,
+        reportId: String = ""
+    ) {
+        viewModelScope.launch {
+            firestoreRepo.unblockChatUser(targetUserId, reportId)
+                .onSuccess { _adminToast.value = "ইউজারের ব্লক তুলে নেওয়া হয়েছে।" }
+                .onFailure { err ->
+                    _adminToast.value = err.toUserFriendlyFirestoreMessage("ব্লক তোলা যায়নি।")
+                }
         }
     }
 }

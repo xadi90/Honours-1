@@ -79,6 +79,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.AdminLockoutState
+import com.example.core.formatBlockRemainingTime
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.model.AdminLog
 import com.example.data.model.AdminUserUsageSummary
@@ -86,6 +87,7 @@ import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.Chapter
+import com.example.data.model.ChatBlockStatus
 import com.example.data.model.Department
 import com.example.data.model.DeveloperProfileConfig
 import com.example.data.model.PdfResource
@@ -111,7 +113,9 @@ fun AdminPasswordScreen(
     onRefreshStatus: () -> Unit,
     onVerifyPin: (String) -> Unit,
     onInitializePin: (String) -> Unit,
-    onClearError: () -> Unit = {}
+    onClearError: () -> Unit = {},
+    isCollegeModerator: Boolean = false,
+    onOpenCollegeModeratorEditor: () -> Unit = {}
 ) {
     var pinInput by remember { mutableStateOf("") }
     var showPin by remember { mutableStateOf(false) }
@@ -184,7 +188,36 @@ fun AdminPasswordScreen(
                         fontWeight = FontWeight.Bold
                     )
 
-                    if (!isBackendAdminAccount) {
+                    if (!isBackendAdminAccount && isCollegeModerator) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "আপনি সুজাত আলী অনার্স কলেজের অনুমোদিত মডারেটর। সরাসরি কলেজ ইন্টারফেস সাজাতে নিচের বাটনে চাপ দিন।",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Button(
+                                    onClick = onOpenCollegeModeratorEditor,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("moderator_open_college_editor_button")
+                                ) {
+                                    Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("সুজাত আলী কলেজ এডিটর খুলুন")
+                                }
+                            }
+                        }
+                    } else if (!isBackendAdminAccount) {
                         ErrorStateCard(
                             message = "এই Google অ্যাকাউন্টটি নির্ধারিত এডমিন তালিকাভুক্ত নয়। শুধুমাত্র অনুমোদিত এডমিন অ্যাকাউন্ট দিয়ে কনটেন্ট ম্যানেজমেন্ট ব্যবহার করা যাবে।"
                         )
@@ -1796,14 +1829,26 @@ fun AdminAnnouncementScreen(
 fun AdminReportScreen(
     reportsState: UiState<List<UserReport>>,
     onBack: () -> Unit,
-    onUpdateReport: (reportId: String, status: String, note: String) -> Unit
+    onUpdateReport: (reportId: String, status: String, note: String) -> Unit,
+    activeBlocks: Map<String, ChatBlockStatus> = emptyMap(),
+    onBlockUser: (targetUid: String, durationMinutes: Long, reason: String, reportId: String) -> Unit = { _, _, _, _ -> },
+    onUnblockUser: (targetUid: String, reportId: String) -> Unit = { _, _ -> }
 ) {
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(activeBlocks) {
+        while (activeBlocks.values.any { it.isCurrentlyBlocked() }) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+        nowMs = System.currentTimeMillis()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        HonoursTopBar(title = "শিক্ষার্থীদের রিপোর্ট", subtitle = "User Content & AI Report Moderation", onBackClick = onBack)
+        HonoursTopBar(title = "শিক্ষার্থীদের রিপোর্ট", subtitle = "User Content & Chat Moderation", onBackClick = onBack)
 
         when (reportsState) {
             is UiState.Loading -> LoadingStateBox("রিপোর্ট লোড হচ্ছে...")
@@ -1815,7 +1860,7 @@ fun AdminReportScreen(
                         EmptyStateView(
                             icon = Icons.Default.Flag,
                             title = "কোনো রিপোর্ট নেই",
-                            message = "শিক্ষার্থীরা কোনো প্রশ্ন, উত্তর বা PDF নিয়ে রিপোর্ট করলে এখানে দেখা যাবে।"
+                            message = "শিক্ষার্থীরা কোনো প্রশ্ন, উত্তর, চ্যাট বা PDF নিয়ে রিপোর্ট করলে এখানে দেখা যাবে।"
                         )
                     }
                 } else {
@@ -1829,6 +1874,10 @@ fun AdminReportScreen(
                     ) {
                         items(reports, key = { it.id }) { report ->
                             var adminNote by remember(report.id) { mutableStateOf(report.adminNote) }
+                            val isUserReport = report.targetType == "chat_user" && report.targetId.isNotBlank()
+                            val activeBlock = if (isUserReport) activeBlocks[report.targetId] else null
+                            val isCurrentlyBlocked = activeBlock?.isCurrentlyBlocked(nowMs) == true
+
                             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1841,6 +1890,84 @@ fun AdminReportScreen(
                                     if (report.details.isNotBlank()) {
                                         Text(report.details, style = MaterialTheme.typography.bodySmall)
                                     }
+
+                                    if (isUserReport) {
+                                        Surface(
+                                            color = if (isCurrentlyBlocked) {
+                                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isCurrentlyBlocked && activeBlock != null) {
+                                                        "⛔ বর্তমানে ব্লক করা আছে • বাকি: ${formatBlockRemainingTime(activeBlock.remainingMillis(nowMs))}"
+                                                    } else {
+                                                        "অভিযুক্ত ইউজারকে সাময়িক চ্যাট ব্লক করুন:"
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isCurrentlyBlocked) {
+                                                        MaterialTheme.colorScheme.onErrorContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    }
+                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    OutlinedButton(
+                                                        onClick = { onBlockUser(report.targetId, 10L, report.reason, report.id) },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("admin_block_10m_${report.id}")
+                                                    ) {
+                                                        Text("১০ মিনিট", maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { onBlockUser(report.targetId, 20L, report.reason, report.id) },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("admin_block_20m_${report.id}")
+                                                    ) {
+                                                        Text("২০ মিনিট", maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                                                    }
+                                                    Button(
+                                                        onClick = { onBlockUser(report.targetId, 1440L, report.reason, report.id) },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("admin_block_1d_${report.id}")
+                                                    ) {
+                                                        Text("১ দিন", maxLines = 1, style = MaterialTheme.typography.labelSmall)
+                                                    }
+                                                }
+                                                if (isCurrentlyBlocked) {
+                                                    TextButton(
+                                                        onClick = { onUnblockUser(report.targetId, report.id) },
+                                                        modifier = Modifier
+                                                            .align(Alignment.End)
+                                                            .testTag("admin_unblock_${report.id}")
+                                                    ) {
+                                                        Text("ব্লক তুলে নিন (Unblock)")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     HorizontalDivider()
                                     OutlinedTextField(
                                         value = adminNote,

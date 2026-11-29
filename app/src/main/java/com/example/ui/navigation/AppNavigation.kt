@@ -89,6 +89,7 @@ import com.example.data.repository.AiRepository
 import com.example.data.repository.FirestoreChatRepository
 import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.observeAuthPolicy
+import com.example.ui.components.LoadingStateBox
 import com.example.ui.components.OfflineStatusBanner
 import com.example.ui.screens.admin.AdminAiLimitScreen
 import com.example.ui.screens.admin.AdminAnnouncementScreen
@@ -390,6 +391,7 @@ private fun MainAuthenticatedShell(
     val isSendingChatMessage by chatViewModel.isSending.collectAsStateWithLifecycle()
     val isOpeningChat by chatViewModel.isOpeningChat.collectAsStateWithLifecycle()
     val chatToast by chatViewModel.chatToast.collectAsStateWithLifecycle()
+    val myChatBlock by chatViewModel.myChatBlock.collectAsStateWithLifecycle()
 
     val departments = (departmentsState as? UiState.Success)?.data ?: AcademicSeedCatalog.defaultDepartments
     val subjects = (subjectsState as? UiState.Success)?.data ?: AcademicSeedCatalog.starterSubjects
@@ -1140,6 +1142,11 @@ private fun MainAuthenticatedShell(
                                 chatViewModel.openChatWithUser(partner, userProfile) { chatId ->
                                     navController.navigate(AppRoutes.userChatRoom(chatId))
                                 }
+                            },
+                            onCreateGroupChat = { groupName, members ->
+                                chatViewModel.createGroupChat(groupName, members, userProfile) { chatId ->
+                                    navController.navigate(AppRoutes.userChatRoom(chatId))
+                                }
                             }
                         )
                     }
@@ -1183,7 +1190,19 @@ private fun MainAuthenticatedShell(
                             onMarkRead = { chatViewModel.markActiveChatRead() },
                             onDeleteMessageForAll = { msgId -> chatViewModel.deleteMessageForEveryone(msgId) },
                             onToggleBlock = { chatViewModel.toggleBlockPartner() },
-                            onReportUser = { reason, details -> chatViewModel.reportPartner(reason, details) }
+                            onReportUser = { reason, details -> chatViewModel.reportPartner(reason, details) },
+                            directoryUsers = chatDirectoryUsers,
+                            myChatBlock = myChatBlock,
+                            onSendVoiceMessage = { audioUri, durationSec ->
+                                chatViewModel.sendVoiceMessage(myDisplayName, audioUri, durationSec)
+                            },
+                            onAddGroupMembers = { members -> chatViewModel.addGroupMembers(members) },
+                            onLeaveGroup = {
+                                chatViewModel.leaveActiveGroup { navController.popBackStack() }
+                            },
+                            onReportSpecificUser = { targetUid, targetName, reason, details ->
+                                chatViewModel.reportUserById(targetUid, targetName, reason, details)
+                            }
                         )
                     }
 
@@ -1212,7 +1231,13 @@ private fun MainAuthenticatedShell(
                             onRefreshStatus = { adminViewModel.refreshAdminStatus() },
                             onVerifyPin = { adminViewModel.verifyAndUnlock(it) },
                             onInitializePin = { adminViewModel.initializeBackendPin(it) },
-                            onClearError = { adminViewModel.clearAuthError() }
+                            onClearError = { adminViewModel.clearAuthError() },
+                            isCollegeModerator = isCollegeModerator || adminViewModel.isCollegeModerator.collectAsStateWithLifecycle().value,
+                            onOpenCollegeModeratorEditor = {
+                                navController.navigate(AppRoutes.ADMIN_COLLEGE_EDITOR) {
+                                    popUpTo(AppRoutes.ADMIN_PASSWORD) { inclusive = true }
+                                }
+                            }
                         )
                     }
 
@@ -1308,10 +1333,18 @@ private fun MainAuthenticatedShell(
 
                     composable(AppRoutes.ADMIN_REPORTS) {
                         val reportsState by adminViewModel.reports.collectAsStateWithLifecycle()
+                        val activeChatBlocks by adminViewModel.activeChatBlocks.collectAsStateWithLifecycle()
                         AdminReportScreen(
                             reportsState = reportsState,
                             onBack = { navController.popBackStack() },
-                            onUpdateReport = { id, st, note -> adminViewModel.updateReportStatus(id, st, note) }
+                            onUpdateReport = { id, st, note -> adminViewModel.updateReportStatus(id, st, note) },
+                            activeBlocks = activeChatBlocks,
+                            onBlockUser = { targetUid, durationMinutes, reason, reportId ->
+                                adminViewModel.blockReportedChatUser(targetUid, durationMinutes, reason, reportId)
+                            },
+                            onUnblockUser = { targetUid, reportId ->
+                                adminViewModel.unblockReportedChatUser(targetUid, reportId)
+                            }
                         )
                     }
 
@@ -1330,33 +1363,38 @@ private fun MainAuthenticatedShell(
                     }
 
                     composable(AppRoutes.ADMIN_COLLEGE_EDITOR) {
-                        val isMod by adminViewModel.isCollegeModerator.collectAsStateWithLifecycle()
-                        LaunchedEffect(isAdminAuthorized, isMod) {
-                            if (!isAdminAuthorized && !isMod) {
+                        val modStatus by adminViewModel.collegeModeratorStatus.collectAsStateWithLifecycle()
+                        val hasCollegeAccess = isAdminAuthorized || isCollegeModerator || (modStatus == true)
+                        LaunchedEffect(isAdminAuthorized, isCollegeModerator, modStatus) {
+                            if (!isAdminAuthorized && !isCollegeModerator && modStatus == false) {
                                 navController.popBackStack()
                             }
                         }
-                        val adminCollegeProfile by adminViewModel.collegeProfile.collectAsStateWithLifecycle()
-                        val adminCollegeSections by adminViewModel.adminCollegeSections.collectAsStateWithLifecycle()
-                        val moderators by adminViewModel.collegeModerators.collectAsStateWithLifecycle()
-                        AdminCollegeEditorScreen(
-                            config = adminCollegeProfile,
-                            sections = adminCollegeSections,
-                            onBack = { navController.popBackStack() },
-                            onPreviewCollege = { navController.navigate(AppRoutes.SUJAT_ALI_COLLEGE) },
-                            onSaveProfile = { adminViewModel.saveCollegeProfile(it) },
-                            onSaveSection = { adminViewModel.saveCollegeSection(it) },
-                            onDeleteSection = { adminViewModel.deleteCollegeSection(it) },
-                            onMoveSection = { index, dir -> adminViewModel.moveCollegeSection(index, dir) },
-                            onToggleSectionStatus = { adminViewModel.toggleCollegeSectionStatus(it) },
-                            onSeedStarterTemplate = { adminViewModel.seedCollegeStarterData() },
-                            isMainAdmin = isBackendAdmin && isAdminAuthorized,
-                            moderators = moderators,
-                            onSaveModerator = { email, name, note, active ->
-                                adminViewModel.saveCollegeModerator(email, name, note, active)
-                            },
-                            onDeleteModerator = { email -> adminViewModel.deleteCollegeModerator(email) }
-                        )
+                        if (!hasCollegeAccess && modStatus == null) {
+                            LoadingStateBox("কলেজ কাস্টমাইজার লোড হচ্ছে...")
+                        } else if (hasCollegeAccess) {
+                            val adminCollegeProfile by adminViewModel.collegeProfile.collectAsStateWithLifecycle()
+                            val adminCollegeSections by adminViewModel.adminCollegeSections.collectAsStateWithLifecycle()
+                            val moderators by adminViewModel.collegeModerators.collectAsStateWithLifecycle()
+                            AdminCollegeEditorScreen(
+                                config = adminCollegeProfile,
+                                sections = adminCollegeSections,
+                                onBack = { navController.popBackStack() },
+                                onPreviewCollege = { navController.navigate(AppRoutes.SUJAT_ALI_COLLEGE) },
+                                onSaveProfile = { adminViewModel.saveCollegeProfile(it) },
+                                onSaveSection = { adminViewModel.saveCollegeSection(it) },
+                                onDeleteSection = { adminViewModel.deleteCollegeSection(it) },
+                                onMoveSection = { index, dir -> adminViewModel.moveCollegeSection(index, dir) },
+                                onToggleSectionStatus = { adminViewModel.toggleCollegeSectionStatus(it) },
+                                onSeedStarterTemplate = { adminViewModel.seedCollegeStarterData() },
+                                isMainAdmin = isBackendAdmin && isAdminAuthorized,
+                                moderators = moderators,
+                                onSaveModerator = { email, name, note, active ->
+                                    adminViewModel.saveCollegeModerator(email, name, note, active)
+                                },
+                                onDeleteModerator = { email -> adminViewModel.deleteCollegeModerator(email) }
+                            )
+                        }
                     }
                 }
             }

@@ -6,7 +6,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.encodePickedImageToDataUri
+import com.example.core.formatBlockRemainingTime
 import com.example.core.toUserFriendlyFirestoreMessage
+import com.example.data.model.ChatBlockStatus
 import com.example.data.model.ChatUserProfile
 import com.example.data.model.UserChatMessage
 import com.example.data.model.UserChatThread
@@ -54,6 +56,14 @@ class ChatViewModel(
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val myChatBlock: StateFlow<ChatBlockStatus?> = chatRepo.observeMyChatBlock()
+        .catch { err ->
+            if (err is CancellationException) throw err
+            Log.w(TAG, "observeMyChatBlock error", err)
+            emit(null)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val totalUnreadCount: StateFlow<Int> = myChats
         .map { list -> list.sumOf { it.myUnreadCount(currentUserId).toInt() } }
@@ -146,6 +156,11 @@ class ChatViewModel(
         onOpened: (String) -> Unit
     ) {
         if (_isOpeningChat.value) return
+        val block = myChatBlock.value
+        if (block != null && block.isCurrentlyBlocked()) {
+            _chatToast.value = "আপনাকে ${formatBlockRemainingTime(block.remainingMillis())} সময় পর্যন্ত চ্যাট থেকে ব্লক করা হয়েছে।"
+            return
+        }
         viewModelScope.launch {
             _isOpeningChat.value = true
             chatRepo.openOrCreateDirectChat(partner, myProfile)
@@ -159,6 +174,59 @@ class ChatViewModel(
                     _chatToast.value = err.toUserFriendlyFirestoreMessage("চ্যাট খোলা যায়নি।")
                 }
             _isOpeningChat.value = false
+        }
+    }
+
+    fun createGroupChat(
+        groupName: String,
+        members: List<ChatUserProfile>,
+        myProfile: UserProfile?,
+        onCreated: (String) -> Unit
+    ) {
+        if (_isOpeningChat.value) return
+        val block = myChatBlock.value
+        if (block != null && block.isCurrentlyBlocked()) {
+            _chatToast.value = "আপনাকে ${formatBlockRemainingTime(block.remainingMillis())} সময় পর্যন্ত চ্যাট থেকে ব্লক করা হয়েছে।"
+            return
+        }
+        viewModelScope.launch {
+            _isOpeningChat.value = true
+            chatRepo.createGroupChat(groupName, members, myProfile)
+                .onSuccess { chatId ->
+                    _activeChatId.value = chatId
+                    _replyingTo.value = null
+                    _pendingImageDataUri.value = null
+                    _chatToast.value = "'$groupName' গ্রুপ তৈরি হয়েছে।"
+                    onCreated(chatId)
+                }
+                .onFailure { err ->
+                    _chatToast.value = err.toUserFriendlyFirestoreMessage("গ্রুপ তৈরি করা যায়নি।")
+                }
+            _isOpeningChat.value = false
+        }
+    }
+
+    fun addGroupMembers(members: List<ChatUserProfile>) {
+        val chatId = _activeChatId.value ?: return
+        viewModelScope.launch {
+            chatRepo.addGroupMembers(chatId, members)
+                .onSuccess { _chatToast.value = "নতুন সদস্য গ্রুপে যোগ করা হয়েছে।" }
+                .onFailure { err -> _chatToast.value = err.toUserFriendlyFirestoreMessage("সদস্য যোগ করা যায়নি।") }
+        }
+    }
+
+    fun leaveActiveGroup(onLeft: () -> Unit) {
+        val chatId = _activeChatId.value ?: return
+        viewModelScope.launch {
+            chatRepo.leaveGroupChat(chatId)
+                .onSuccess {
+                    _chatToast.value = "আপনি গ্রুপ থেকে বের হয়ে গেছেন।"
+                    closeActiveChat()
+                    onLeft()
+                }
+                .onFailure { err ->
+                    _chatToast.value = err.toUserFriendlyFirestoreMessage("গ্রুপ ছাড়া যায়নি।")
+                }
         }
     }
 
@@ -188,6 +256,7 @@ class ChatViewModel(
         val chatId = _activeChatId.value ?: return
         val thread = activeThread.value
         if (thread != null && thread.blockedBy.isNotEmpty()) return
+        if (myChatBlock.value?.isCurrentlyBlocked() == true) return
 
         typingDebounceJob?.cancel()
         if (text.isBlank()) {
@@ -208,6 +277,21 @@ class ChatViewModel(
         }
     }
 
+    private fun checkBlockedBeforeSending(): Boolean {
+        val adminBlock = myChatBlock.value
+        if (adminBlock != null && adminBlock.isCurrentlyBlocked()) {
+            val remaining = formatBlockRemainingTime(adminBlock.remainingMillis())
+            _chatToast.value = "অ্যাডমিন আপনাকে সাময়িক ব্লক করেছেন ($remaining বাকি)।"
+            return true
+        }
+        val thread = activeThread.value
+        if (thread != null && !thread.isGroup && thread.blockedBy.isNotEmpty()) {
+            _chatToast.value = "এই চ্যাটে ব্লক থাকায় বার্তা পাঠানো যাবে না।"
+            return true
+        }
+        return false
+    }
+
     fun sendMessage(
         senderName: String,
         text: String,
@@ -215,16 +299,13 @@ class ChatViewModel(
     ) {
         val chatId = _activeChatId.value ?: return
         val thread = activeThread.value ?: return
-        if (thread.blockedBy.isNotEmpty()) {
-            _chatToast.value = "এই চ্যাটে ব্লক থাকায় বার্তা পাঠানো যাবে না।"
-            return
-        }
+        if (checkBlockedBeforeSending()) return
         val image = _pendingImageDataUri.value.orEmpty()
         val cleanText = text.trim()
         if (cleanText.isEmpty() && image.isEmpty()) return
         if (_isSending.value) return
 
-        val partnerUid = thread.partnerUid(currentUserId)
+        val recipientUids = thread.participantIds.filter { it != currentUserId }
         val replyTarget = _replyingTo.value
 
         viewModelScope.launch {
@@ -233,7 +314,7 @@ class ChatViewModel(
             lastTypingSentAtMs = 0L
             chatRepo.sendMessage(
                 chatId = chatId,
-                partnerUid = partnerUid,
+                recipientUids = recipientUids,
                 senderName = senderName,
                 text = cleanText,
                 imageUrl = image,
@@ -244,6 +325,41 @@ class ChatViewModel(
                 onSentSuccess()
             }.onFailure { err ->
                 _chatToast.value = err.toUserFriendlyFirestoreMessage("বার্তা পাঠানো যায়নি।")
+            }
+            _isSending.value = false
+        }
+    }
+
+    fun sendVoiceMessage(
+        senderName: String,
+        audioDataUri: String,
+        durationSec: Long,
+        onSentSuccess: () -> Unit = {}
+    ) {
+        val chatId = _activeChatId.value ?: return
+        val thread = activeThread.value ?: return
+        if (checkBlockedBeforeSending()) return
+        if (audioDataUri.isBlank() || _isSending.value) return
+
+        val recipientUids = thread.participantIds.filter { it != currentUserId }
+        val replyTarget = _replyingTo.value
+
+        viewModelScope.launch {
+            _isSending.value = true
+            chatRepo.sendMessage(
+                chatId = chatId,
+                recipientUids = recipientUids,
+                senderName = senderName,
+                text = "",
+                imageUrl = "",
+                audioUrl = audioDataUri,
+                audioDurationSec = durationSec,
+                replyTo = replyTarget
+            ).onSuccess {
+                _replyingTo.value = null
+                onSentSuccess()
+            }.onFailure { err ->
+                _chatToast.value = err.toUserFriendlyFirestoreMessage("ভয়েস বার্তা পাঠানো যায়নি।")
             }
             _isSending.value = false
         }
@@ -274,6 +390,7 @@ class ChatViewModel(
     fun toggleBlockPartner() {
         val chatId = _activeChatId.value ?: return
         val thread = activeThread.value ?: return
+        if (thread.isGroup) return
         val blockedByMe = currentUserId in thread.blockedBy
         viewModelScope.launch {
             chatRepo.toggleBlockUser(chatId, blockedByMe)
@@ -294,8 +411,12 @@ class ChatViewModel(
         val thread = activeThread.value ?: return
         val partnerUid = thread.partnerUid(currentUserId)
         val partnerName = thread.partnerName(currentUserId)
+        reportUserById(partnerUid, partnerName, reason, details)
+    }
+
+    fun reportUserById(targetUid: String, targetName: String, reason: String, details: String) {
         viewModelScope.launch {
-            chatRepo.reportChatUser(partnerUid, partnerName, reason, details)
+            chatRepo.reportChatUser(targetUid, targetName, reason, details)
                 .onSuccess {
                     _chatToast.value = "রিপোর্ট অ্যাডমিনের কাছে পাঠানো হয়েছে।"
                 }
