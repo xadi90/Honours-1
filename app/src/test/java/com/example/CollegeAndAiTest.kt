@@ -194,11 +194,51 @@ class SujatAliCollegeRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("college_hero_image", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("college_tab_info_sections").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("college_content_list")
             .performScrollToNode(hasTestTag("college_section_card_notice_with_photo"))
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("college_section_image_notice_with_photo", useUnmergedTree = true)
             .assertExists()
+    }
+
+    @Test
+    fun `college screen shows Facebook-style student post composer and community posts`() {
+        var likedPostId = ""
+        val samplePost = com.example.data.model.CollegePost(
+            id = "post_1",
+            authorId = "student_2",
+            authorName = "Mehedi Hasan",
+            authorDept = "রাষ্ট্রবিজ্ঞান",
+            authorYear = 2L,
+            category = "notes",
+            text = "রাষ্ট্রবিজ্ঞান ২য় বর্ষের নোটস শেয়ার করলাম।",
+            likedBy = listOf("other_user"),
+            commentCount = 3L
+        )
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                SujatAliCollegeScreen(
+                    config = CollegeProfileConfig(),
+                    sections = CollegeSeedCatalog.starterSections,
+                    isBackendAdmin = false,
+                    onBackClick = {},
+                    onCustomizeClick = {},
+                    currentUserId = "student_1",
+                    collegePosts = listOf(samplePost),
+                    onToggleLikePost = { likedPostId = it.id }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("college_tab_student_feed").assertIsDisplayed()
+        composeRule.onNodeWithTag("college_content_list")
+            .performScrollToNode(hasTestTag("college_post_card_post_1"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Mehedi Hasan", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("college_post_like_post_1").performClick()
+        assertEquals("post_1", likedPostId)
     }
 }
 

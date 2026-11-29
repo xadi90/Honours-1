@@ -66,3 +66,36 @@ data class CollegeModerator(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class CollegePost(
+    @DocumentId val id: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorDept: String = "",
+    val authorYear: Long = 1L,
+    val authorPhotoUrl: String = "",
+    val category: String = "general", // general | notice | notes | question | campus
+    val text: String = "",
+    val imageUrl: String = "",
+    val likedBy: List<String> = emptyList(),
+    val commentCount: Long = 0L,
+    val pinned: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CollegePostComment(
+    @DocumentId val id: String = "",
+    val postId: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorDept: String = "",
+    val authorPhotoUrl: String = "",
+    val text: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+

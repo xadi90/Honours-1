@@ -277,12 +277,14 @@ class UserChatUiRobolectricTest {
         }
 
         composeRule.onNodeWithTag("chat_blocked_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_send_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("chat_record_voice_button").assertIsNotEnabled()
     }
 
     @Test
     fun `create group chat dialog selects members and submits group details`() {
         var createdGroupName = ""
+        var createdGroupDesc = ""
+        var createdIsPublic = false
         var createdMemberIds = emptyList<String>()
         val users = listOf(
             ChatUserProfile(userId = "u2", displayName = "Karim Uddin", departmentName = "রাষ্ট্রবিজ্ঞান", yearNumber = 1L),
@@ -299,8 +301,10 @@ class UserChatUiRobolectricTest {
                     onBackClick = {},
                     onOpenThread = {},
                     onStartChatWithUser = {},
-                    onCreateGroupChat = { name, members ->
+                    onCreateGroupChat = { name, desc, _, isPublic, members ->
                         createdGroupName = name
+                        createdGroupDesc = desc
+                        createdIsPublic = isPublic
                         createdMemberIds = members.map { it.userId }
                     }
                 )
@@ -310,12 +314,59 @@ class UserChatUiRobolectricTest {
         composeRule.onNodeWithTag("chat_create_group_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_group_name_input").performTextInput("অনার্স ১ম বর্ষ গ্রুপ")
+        composeRule.onNodeWithTag("chat_group_desc_input").performTextInput("নোটস ও আলোচনা")
         composeRule.onNodeWithTag("chat_group_member_u2").performClick()
         composeRule.onNodeWithTag("chat_group_member_u3").performClick()
         composeRule.onNodeWithTag("chat_group_create_confirm_button").performClick()
 
         assertEquals("অনার্স ১ম বর্ষ গ্রুপ", createdGroupName)
+        assertEquals("নোটস ও আলোচনা", createdGroupDesc)
+        assertTrue(createdIsPublic)
         assertEquals(listOf("u2", "u3"), createdMemberIds)
+    }
+
+    @Test
+    fun `group creation works with zero directory users and public groups tab supports one-tap join`() {
+        var createdName = ""
+        var joinedGroupId = ""
+        val discoverable = listOf(
+            UserChatThread(
+                id = "grp_public_1",
+                isGroup = true,
+                isPublic = true,
+                groupName = "সুজাত আলী কলেজ স্টাডি গ্রুপ",
+                groupDescription = "সব বিভাগের শিক্ষার্থী আলোচনা",
+                participantIds = listOf("u2", "u3")
+            )
+        )
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                UserChatListScreen(
+                    currentUserId = "u1",
+                    chats = emptyList(),
+                    directoryUsers = emptyList(),
+                    isOpeningChat = false,
+                    onBackClick = {},
+                    onOpenThread = {},
+                    onStartChatWithUser = {},
+                    publicGroups = discoverable,
+                    onJoinPublicGroup = { joinedGroupId = it.id },
+                    onCreateGroupChat = { name, _, _, _, _ -> createdName = name }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("chat_create_group_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_group_name_input").performTextInput("নতুন স্টাডি গ্রুপ")
+        composeRule.onNodeWithTag("chat_group_create_confirm_button").performClick()
+        assertEquals("নতুন স্টাডি গ্রুপ", createdName)
+
+        composeRule.onNodeWithTag("chat_tab_groups").performClick()
+        composeRule.onNodeWithTag("chat_public_group_grp_public_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_join_group_grp_public_1").performClick()
+        assertEquals("grp_public_1", joinedGroupId)
     }
 
     @Test

@@ -370,7 +370,9 @@
         "participantDepts": { "type": "object" },
         "participantPhotos": { "type": "object" },
         "isGroup": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
         "groupName": { "type": "string" },
+        "groupDescription": { "type": "string" },
         "groupPhoto": { "type": "string" },
         "createdBy": { "type": "string" },
         "lastMessageText": { "type": "string" },
@@ -400,10 +402,47 @@
         "replyToSenderName": { "type": "string" },
         "replyToPreview": { "type": "string" },
         "readBy": { "type": "array" },
+        "reactions": { "type": "object" },
         "deletedForAll": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderId", "createdAt"]
+    },
+    "CollegePost": {
+      "title": "CollegePost",
+      "description": "Facebook-style student community post in Sujat Ali Honours College portal",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorDept": { "type": "string" },
+        "authorYear": { "type": "integer" },
+        "authorPhotoUrl": { "type": "string" },
+        "category": { "type": "string", "enum": ["general", "notice", "notes", "question", "campus"] },
+        "text": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "likedBy": { "type": "array" },
+        "commentCount": { "type": "integer" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "createdAt", "updatedAt"]
+    },
+    "CollegePostComment": {
+      "title": "CollegePostComment",
+      "description": "Comment on a student college community post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorDept": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "text", "createdAt"]
     },
     "ChatBlockStatus": {
       "title": "ChatBlockStatus",
@@ -478,6 +517,14 @@
       "schema": { "$ref": "#/entities/CollegeSectionBlock" },
       "description": "Customizable sections and cards for Sujat Ali Honours College, Pingna"
     },
+    "/college_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CollegePost" },
+      "description": "Student Facebook-style posts in Sujat Ali Honours College"
+    },
+    "/college_posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CollegePostComment" },
+      "description": "Comments on Sujat Ali Honours College student posts"
+    },
     "/user_reports/{reportId}": {
       "schema": { "$ref": "#/entities/UserReport" },
       "description": "Student content/AI accuracy reports"
@@ -504,7 +551,7 @@
     },
     "/chats/{chatId}": {
       "schema": { "$ref": "#/entities/UserChatThread" },
-      "description": "Direct 1-on-1 and Group student chat threads"
+      "description": "Direct 1-on-1 and Messenger-style Group student chat threads"
     },
     "/chats/{chatId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/UserChatMessage" },

@@ -18,6 +18,8 @@ import com.example.data.model.Announcement
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.BookmarkItem
 import com.example.data.model.CatalogMetaConfig
+import com.example.data.model.CollegePost
+import com.example.data.model.CollegePostComment
 import com.example.data.model.CollegeProfileConfig
 import com.example.data.model.CollegeSectionBlock
 import com.example.data.model.DeveloperProfileConfig
@@ -25,13 +27,22 @@ import com.example.data.model.ModelTestResult
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.repository.FirestoreRepository
+import com.example.data.repository.addCollegePostComment
+import com.example.data.repository.createCollegePost
+import com.example.data.repository.deleteCollegePost
+import com.example.data.repository.deleteCollegePostComment
 import com.example.data.repository.mergeCatalogItems
 import com.example.data.repository.observeAuthPolicy
 import com.example.data.repository.observeCatalogMeta
+import com.example.data.repository.observeCollegePostComments
+import com.example.data.repository.observeCollegePosts
 import com.example.data.repository.observeIsCollegeModerator
+import com.example.data.repository.toggleLikeCollegePost
+import com.example.data.repository.togglePinCollegePost
 import com.example.ui.theme.AppThemeMode
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,9 +50,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalCoroutinesApi::class)
 
 class MainViewModel(
     private val firestoreRepo: FirestoreRepository,
@@ -146,6 +161,30 @@ class MainViewModel(
         }
         .map { list -> list.ifEmpty { CollegeSeedCatalog.starterSections } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CollegeSeedCatalog.starterSections)
+
+    val collegePosts: StateFlow<List<CollegePost>> = firestoreRepo.observeCollegePosts()
+        .catch { error ->
+            unwrapFirestoreErrorOrThrow(error, "college_posts")
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    private val _activePostIdForComments = MutableStateFlow<String?>(null)
+    val activePostIdForComments: StateFlow<String?> = _activePostIdForComments.asStateFlow()
+
+    val activePostComments: StateFlow<List<CollegePostComment>> = _activePostIdForComments
+        .flatMapLatest { postId ->
+            if (postId.isNullOrBlank()) flowOf(emptyList())
+            else firestoreRepo.observeCollegePostComments(postId)
+                .catch { error ->
+                    unwrapFirestoreErrorOrThrow(error, "college_post_comments")
+                    emit(emptyList())
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    private val _isSubmittingCollegePost = MutableStateFlow(false)
+    val isSubmittingCollegePost: StateFlow<Boolean> = _isSubmittingCollegePost.asStateFlow()
 
     private val _isAdmin = MutableStateFlow(firestoreRepo.isBootstrappedAdminUser())
     val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
@@ -278,6 +317,107 @@ class MainViewModel(
                 .onSuccess { _actionMessage.value = "Report submitted. Thank you for helping verify accuracy!" }
                 .onFailure { _actionMessage.value = it.toUserFriendlyFirestoreMessage("Could not submit report.") }
         }
+    }
+
+    fun openPostComments(postId: String) {
+        _activePostIdForComments.value = postId
+    }
+
+    fun closePostComments() {
+        _activePostIdForComments.value = null
+    }
+
+    fun createCollegePost(
+        category: String,
+        text: String,
+        imageUrl: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isSubmittingCollegePost.value) return
+        val currentProfile = (userProfile.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            _isSubmittingCollegePost.value = true
+            firestoreRepo.createCollegePost(currentProfile, category, text, imageUrl)
+                .onSuccess {
+                    _actionMessage.value = "আপনার পোস্টটি কলেজ কমিউনিটিতে প্রকাশিত হয়েছে!"
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _actionMessage.value = err.toUserFriendlyFirestoreMessage("পোস্ট প্রকাশ করা যায়নি।")
+                }
+            _isSubmittingCollegePost.value = false
+        }
+    }
+
+    fun toggleLikeCollegePost(post: CollegePost) {
+        val currentlyLiked = currentUserId in post.likedBy
+        viewModelScope.launch {
+            firestoreRepo.toggleLikeCollegePost(post.id, currentlyLiked)
+                .onFailure { err ->
+                    _actionMessage.value = err.toUserFriendlyFirestoreMessage("লাইক আপডেট করা যায়নি।")
+                }
+        }
+    }
+
+    fun togglePinCollegePost(post: CollegePost) {
+        viewModelScope.launch {
+            firestoreRepo.togglePinCollegePost(post.id, post.pinned)
+                .onSuccess {
+                    _actionMessage.value = if (post.pinned) "পোস্ট আনপিন করা হয়েছে।" else "পোস্টটি পিন করা হয়েছে।"
+                }
+                .onFailure { err ->
+                    _actionMessage.value = err.toUserFriendlyFirestoreMessage("পিন আপডেট করা যায়নি।")
+                }
+        }
+    }
+
+    fun deleteCollegePost(postId: String) {
+        viewModelScope.launch {
+            firestoreRepo.deleteCollegePost(postId)
+                .onSuccess {
+                    if (_activePostIdForComments.value == postId) {
+                        _activePostIdForComments.value = null
+                    }
+                    _actionMessage.value = "পোস্টটি মুছে ফেলা হয়েছে।"
+                }
+                .onFailure { err ->
+                    _actionMessage.value = err.toUserFriendlyFirestoreMessage("পোস্ট মোছা যায়নি।")
+                }
+        }
+    }
+
+    fun addCollegePostComment(
+        postId: String,
+        text: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        val currentProfile = (userProfile.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            firestoreRepo.addCollegePostComment(postId, currentProfile, text)
+                .onSuccess { onSuccess() }
+                .onFailure { err ->
+                    _actionMessage.value = err.toUserFriendlyFirestoreMessage("মন্তব্য যোগ করা যায়নি।")
+                }
+        }
+    }
+
+    fun deleteCollegePostComment(postId: String, commentId: String) {
+        viewModelScope.launch {
+            firestoreRepo.deleteCollegePostComment(postId, commentId)
+                .onSuccess { _actionMessage.value = "মন্তব্যটি মুছে ফেলা হয়েছে।" }
+                .onFailure { err ->
+                    _actionMessage.value = err.toUserFriendlyFirestoreMessage("মন্তব্য মোছা যায়নি।")
+                }
+        }
+    }
+
+    fun reportCollegePost(post: CollegePost, reason: String, details: String) {
+        submitReport(
+            targetType = "college_post",
+            targetId = post.id,
+            reason = "$reason (${post.authorName})".take(180),
+            details = details
+        )
     }
 
     fun submitAiLimitPurchaseRequest(

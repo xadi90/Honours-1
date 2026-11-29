@@ -11,13 +11,17 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,11 +56,13 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -125,6 +131,11 @@ private val RoomHeaderLight = Color(0xFF075E54)
 private val RoomHeaderDark = Color(0xFF1F2C34)
 private val RoomBgLight = Color(0xFFEFEAE2)
 private val RoomBgDark = Color(0xFF0B141A)
+private val MessengerHeaderLight = Color(0xFF0084FF)
+private val MessengerHeaderDark = Color(0xFF182234)
+private val MessengerBgLight = Color(0xFFF3F6FB)
+private val MessengerBgDark = Color(0xFF0D1420)
+private val MessengerBubbleOut = Color(0xFF0084FF)
 private val BubbleOutLight = Color(0xFFD9FDD3)
 private val BubbleOutDark = Color(0xFF005C4B)
 private val BubbleInLight = Color(0xFFFFFFFF)
@@ -159,15 +170,27 @@ fun UserChatRoomScreen(
     onSendVoiceMessage: (audioDataUri: String, durationSec: Long) -> Unit = { _, _ -> },
     onAddGroupMembers: (List<ChatUserProfile>) -> Unit = {},
     onLeaveGroup: () -> Unit = {},
-    onReportSpecificUser: ((targetUid: String, targetName: String, reason: String, details: String) -> Unit)? = null
+    onReportSpecificUser: ((targetUid: String, targetName: String, reason: String, details: String) -> Unit)? = null,
+    onToggleReaction: (UserChatMessage, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
-    val headerColor = if (isDark) RoomHeaderDark else RoomHeaderLight
-    val chatBgColor = if (isDark) RoomBgDark else RoomBgLight
-
     val isGroup = thread?.isGroup == true
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val headerColor = when {
+        isGroup && isDark -> MessengerHeaderDark
+        isGroup -> MessengerHeaderLight
+        isDark -> RoomHeaderDark
+        else -> RoomHeaderLight
+    }
+    val chatBgColor = when {
+        isGroup && isDark -> MessengerBgDark
+        isGroup -> MessengerBgLight
+        isDark -> RoomBgDark
+        else -> RoomBgLight
+    }
+    val accentColor = if (isGroup) MessengerHeaderLight else SendGreen
+
     val roomTitle = thread?.displayTitle(currentUserId).orEmpty().ifBlank { "NU Student" }
     val partnerUid = if (isGroup) "" else thread?.partnerUid(currentUserId).orEmpty()
     val partnerName = if (isGroup) {
@@ -304,7 +327,7 @@ fun UserChatRoomScreen(
                         }
                     ) {
                         if (isGroup) {
-                            GroupChatAvatar(sizeDp = 38)
+                            GroupChatAvatar(photoUrl = thread?.groupPhoto.orEmpty(), sizeDp = 38)
                         } else {
                             ChatAvatar(
                                 name = partnerName,
@@ -326,11 +349,14 @@ fun UserChatRoomScreen(
                             Text(
                                 text = when {
                                     isPartnerTyping -> typingStatusText ?: "টাইপ করছে..."
-                                    isGroup -> "${thread?.participantIds?.size ?: 0} জন সদস্য • ট্যাপ করে দেখুন"
+                                    isGroup -> {
+                                        val scopeLabel = if (thread?.isPublic == true) "পাবলিক গ্রুপ" else "প্রাইভেট গ্রুপ"
+                                        "$scopeLabel • ${thread?.participantIds?.size ?: 0} জন সদস্য"
+                                    }
                                     isPartnerOnline -> "অনলাইন"
                                     else -> formatLastSeen(partnerProfile?.lastSeenAt)
                                 },
-                                color = if (isPartnerTyping) Color(0xFF69F0AE) else Color.White.copy(alpha = 0.82f),
+                                color = if (isPartnerTyping) Color(0xFF69F0AE) else Color.White.copy(alpha = 0.85f),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (isPartnerTyping) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1,
@@ -377,7 +403,7 @@ fun UserChatRoomScreen(
                                         showGroupInfoDialog = true
                                     }
                                 )
-                                if (thread?.createdBy == currentUserId) {
+                                if (thread?.createdBy == currentUserId || thread?.isPublic == true) {
                                     DropdownMenuItem(
                                         text = { Text("নতুন সদস্য যোগ করুন") },
                                         leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
@@ -581,10 +607,12 @@ fun UserChatRoomScreen(
                             val isThisVoicePlaying = playingMessageId == msg.id && isAudioPlaying
                             ChatBubbleRow(
                                 message = msg,
+                                currentUserId = currentUserId,
                                 isGroup = isGroup,
                                 isMine = isMine,
                                 isReadByPartner = isReadByPartner,
                                 isDark = isDark,
+                                accentColor = accentColor,
                                 isVoicePlaying = isThisVoicePlaying,
                                 voiceProgress = if (playingMessageId == msg.id) playbackProgress else 0f,
                                 onToggleVoicePlay = {
@@ -602,6 +630,7 @@ fun UserChatRoomScreen(
                                 onBubbleLongOrTap = {
                                     if (!msg.deletedForAll) selectedMessageForMenu = msg
                                 },
+                                onToggleReaction = { emoji -> onToggleReaction(msg, emoji) },
                                 onImageClick = { src -> zoomedImageSource = src }
                             )
                         }
@@ -628,7 +657,7 @@ fun UserChatRoomScreen(
                             modifier = Modifier
                                 .width(4.dp)
                                 .height(36.dp)
-                                .background(SendGreen, RoundedCornerShape(2.dp))
+                                .background(accentColor, RoundedCornerShape(2.dp))
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -636,7 +665,7 @@ fun UserChatRoomScreen(
                                 text = replyingTo.senderName.ifBlank { "উত্তর" },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = SendGreen
+                                color = accentColor
                             )
                             Text(
                                 text = when {
@@ -772,7 +801,7 @@ fun UserChatRoomScreen(
                             }
                         },
                         shape = CircleShape,
-                        color = SendGreen,
+                        color = accentColor,
                         contentColor = Color.White,
                         shadowElevation = 2.dp,
                         modifier = Modifier
@@ -857,7 +886,7 @@ fun UserChatRoomScreen(
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                                         color = if (isDark) Color.White else Color(0xFF111B21)
                                     ),
-                                    cursorBrush = SolidColor(SendGreen),
+                                    cursorBrush = SolidColor(accentColor),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("chat_message_input")
@@ -880,7 +909,7 @@ fun UserChatRoomScreen(
                             },
                             enabled = canSend,
                             shape = CircleShape,
-                            color = if (canSend) SendGreen else SendGreen.copy(alpha = 0.45f),
+                            color = if (canSend) accentColor else accentColor.copy(alpha = 0.45f),
                             contentColor = Color.White,
                             shadowElevation = 2.dp,
                             modifier = Modifier
@@ -921,7 +950,7 @@ fun UserChatRoomScreen(
                             },
                             enabled = canRecordVoice,
                             shape = CircleShape,
-                            color = if (canRecordVoice) SendGreen else SendGreen.copy(alpha = 0.45f),
+                            color = if (canRecordVoice) accentColor else accentColor.copy(alpha = 0.45f),
                             contentColor = Color.White,
                             shadowElevation = 2.dp,
                             modifier = Modifier
@@ -952,11 +981,46 @@ fun UserChatRoomScreen(
 
     selectedMessageForMenu?.let { target ->
         val isMine = target.senderId == currentUserId
+        val reactionChoices = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+        val myCurrentReaction = target.reactions[currentUserId]
         AlertDialog(
             onDismissRequest = { selectedMessageForMenu = null },
             title = { Text("বার্তা অপশন", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            reactionChoices.forEach { emoji ->
+                                val isSelected = myCurrentReaction == emoji
+                                Surface(
+                                    onClick = {
+                                        selectedMessageForMenu = null
+                                        onToggleReaction(target, emoji)
+                                    },
+                                    shape = CircleShape,
+                                    color = if (isSelected) accentColor.copy(alpha = 0.22f) else Color.Transparent,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("chat_reaction_picker_$emoji")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(text = emoji, style = MaterialTheme.typography.titleMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     TextButton(
                         onClick = {
                             selectedMessageForMenu = null
@@ -1143,18 +1207,65 @@ fun UserChatRoomScreen(
 
     if (showGroupInfoDialog && thread != null) {
         val participants = thread.participantIds
+        val canInviteMembers = thread.createdBy == currentUserId || thread.isPublic
         AlertDialog(
             onDismissRequest = { showGroupInfoDialog = false },
-            title = { Text(thread.displayTitle(currentUserId), fontWeight = FontWeight.Bold) },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GroupChatAvatar(photoUrl = thread.groupPhoto, sizeDp = 42)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = thread.displayTitle(currentUserId),
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (thread.isPublic) Icons.Default.Public else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (thread.isPublic) "পাবলিক মেসেঞ্জার গ্রুপ" else "প্রাইভেট মেসেঞ্জার গ্রুপ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accentColor,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (thread.groupDescription.isNotBlank()) {
+                        Surface(
+                            color = accentColor.copy(alpha = 0.08f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = thread.groupDescription,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = "গ্রুপ সদস্য (${participants.size} জন)",
                         style = MaterialTheme.typography.labelLarge,
-                        color = SendGreen,
+                        color = accentColor,
                         fontWeight = FontWeight.Bold
                     )
-                    LazyColumn(modifier = Modifier.heightIn(max = 260.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
                         items(participants, key = { it }) { uid ->
                             val memberName = thread.participantNames[uid]?.takeIf { it.isNotBlank() } ?: "NU Student"
                             val memberDept = thread.participantDepts[uid].orEmpty()
@@ -1192,13 +1303,13 @@ fun UserChatRoomScreen(
                                 }
                                 if (uid == thread.createdBy) {
                                     Surface(
-                                        color = SendGreen.copy(alpha = 0.14f),
+                                        color = accentColor.copy(alpha = 0.14f),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
                                             text = "তৈরিকারক",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = SendGreen,
+                                            color = accentColor,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -1209,13 +1320,13 @@ fun UserChatRoomScreen(
                 }
             },
             confirmButton = {
-                if (thread.createdBy == currentUserId) {
+                if (canInviteMembers) {
                     Button(
                         onClick = {
                             showGroupInfoDialog = false
                             showAddMembersDialog = true
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = SendGreen)
+                        colors = ButtonDefaults.buttonColors(containerColor = accentColor)
                     ) {
                         Text("সদস্য যোগ করুন")
                     }
@@ -1226,7 +1337,7 @@ fun UserChatRoomScreen(
                 }
             },
             dismissButton = {
-                if (thread.createdBy == currentUserId) {
+                if (canInviteMembers) {
                     TextButton(onClick = { showGroupInfoDialog = false }) {
                         Text("বন্ধ করুন")
                     }
@@ -1285,7 +1396,7 @@ fun UserChatRoomScreen(
                         showAddMembersDialog = false
                     },
                     enabled = selectedNewIds.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = SendGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor)
                 ) {
                     Text("যোগ করুন")
                 }
@@ -1323,32 +1434,45 @@ fun UserChatRoomScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ChatBubbleRow(
     message: UserChatMessage,
+    currentUserId: String,
     isGroup: Boolean,
     isMine: Boolean,
     isReadByPartner: Boolean,
     isDark: Boolean,
+    accentColor: Color,
     isVoicePlaying: Boolean,
     voiceProgress: Float,
     onToggleVoicePlay: () -> Unit,
     onBubbleLongOrTap: () -> Unit,
+    onToggleReaction: (String) -> Unit,
     onImageClick: (String) -> Unit
 ) {
+    val isMessengerBlueBubble = isGroup && isMine
     val bubbleColor = when {
+        isMessengerBlueBubble -> MessengerBubbleOut
         isMine && isDark -> BubbleOutDark
         isMine -> BubbleOutLight
         isDark -> BubbleInDark
         else -> BubbleInLight
     }
-    val textColor = if (isDark) Color(0xFFE9EDEF) else Color(0xFF111B21)
-    val metaColor = if (isDark) Color(0xFF9FB0B9) else Color(0xFF667781)
+    val textColor = when {
+        isMessengerBlueBubble -> Color.White
+        isDark -> Color(0xFFE9EDEF)
+        else -> Color(0xFF111B21)
+    }
+    val metaColor = when {
+        isMessengerBlueBubble -> Color.White.copy(alpha = 0.82f)
+        isDark -> Color(0xFF9FB0B9)
+        else -> Color(0xFF667781)
+    }
     val bubbleShape = if (isMine) {
-        RoundedCornerShape(topStart = 16.dp, topEnd = 4.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+        RoundedCornerShape(topStart = 18.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
     } else {
-        RoundedCornerShape(topStart = 4.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
+        RoundedCornerShape(topStart = 6.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
     }
 
     val senderPalette = remember {
@@ -1361,12 +1485,20 @@ private fun ChatBubbleRow(
         )
     }
     val senderColor = senderPalette[abs(message.senderId.hashCode()) % senderPalette.size]
+    val groupedReactions = remember(message.reactions) {
+        message.reactions.values
+            .filter { it.isNotBlank() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+    }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp),
-        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
+        horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
     ) {
         Surface(
             color = bubbleColor,
@@ -1380,7 +1512,7 @@ private fun ChatBubbleRow(
                     onLongClick = onBubbleLongOrTap
                 )
         ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)) {
                 if (isGroup && !isMine && message.senderName.isNotBlank() && !message.deletedForAll) {
                     Text(
                         text = message.senderName,
@@ -1394,8 +1526,13 @@ private fun ChatBubbleRow(
                 }
 
                 if (message.replyToPreview.isNotBlank() && !message.deletedForAll) {
+                    val replyStripeColor = if (isMessengerBlueBubble) Color.White else accentColor
                     Surface(
-                        color = Color.Black.copy(alpha = if (isDark) 0.25f else 0.06f),
+                        color = if (isMessengerBlueBubble) {
+                            Color.White.copy(alpha = 0.16f)
+                        } else {
+                            Color.Black.copy(alpha = if (isDark) 0.25f else 0.06f)
+                        },
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1406,7 +1543,7 @@ private fun ChatBubbleRow(
                                 modifier = Modifier
                                     .width(3.dp)
                                     .height(28.dp)
-                                    .background(SendGreen, RoundedCornerShape(2.dp))
+                                    .background(replyStripeColor, RoundedCornerShape(2.dp))
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Column {
@@ -1415,7 +1552,7 @@ private fun ChatBubbleRow(
                                         text = message.replyToSenderName,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = SendGreen,
+                                        color = replyStripeColor,
                                         maxLines = 1
                                     )
                                 }
@@ -1455,6 +1592,8 @@ private fun ChatBubbleRow(
                     }
 
                     if (message.audioUrl.isNotBlank()) {
+                        val voiceAccent = if (isMessengerBlueBubble) Color.White else accentColor
+                        val voiceIconBg = if (isMessengerBlueBubble) Color.White.copy(alpha = 0.24f) else accentColor
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1465,7 +1604,7 @@ private fun ChatBubbleRow(
                             Surface(
                                 onClick = onToggleVoicePlay,
                                 shape = CircleShape,
-                                color = SendGreen,
+                                color = voiceIconBg,
                                 contentColor = Color.White,
                                 modifier = Modifier
                                     .size(38.dp)
@@ -1489,7 +1628,7 @@ private fun ChatBubbleRow(
                                         .fillMaxWidth()
                                         .height(4.dp)
                                         .clip(RoundedCornerShape(2.dp)),
-                                    color = SendGreen,
+                                    color = voiceAccent,
                                     trackColor = metaColor.copy(alpha = 0.25f)
                                 )
                                 Row(
@@ -1499,7 +1638,7 @@ private fun ChatBubbleRow(
                                     Icon(
                                         Icons.Default.GraphicEq,
                                         contentDescription = null,
-                                        tint = SendGreen,
+                                        tint = voiceAccent,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
@@ -1536,9 +1675,53 @@ private fun ChatBubbleRow(
                         Icon(
                             imageVector = if (isReadByPartner) Icons.Default.DoneAll else Icons.Default.Done,
                             contentDescription = if (isReadByPartner) "পড়া হয়েছে" else "পাঠানো হয়েছে",
-                            tint = if (isReadByPartner) TickBlue else metaColor,
+                            tint = when {
+                                isReadByPartner && isMessengerBlueBubble -> Color.White
+                                isReadByPartner -> TickBlue
+                                else -> metaColor
+                            },
                             modifier = Modifier.size(15.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        if (groupedReactions.isNotEmpty() && !message.deletedForAll) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .padding(top = 2.dp, start = 6.dp, end = 6.dp)
+                    .testTag("chat_message_reactions_${message.id}")
+            ) {
+                groupedReactions.forEach { (emoji, count) ->
+                    val reactedByMe = message.reactions[currentUserId] == emoji
+                    Surface(
+                        onClick = { onToggleReaction(emoji) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (reactedByMe) accentColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (reactedByMe) accentColor else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        shadowElevation = 1.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(text = emoji, style = MaterialTheme.typography.labelSmall)
+                            if (count > 1) {
+                                Text(
+                                    text = "$count",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (reactedByMe) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }

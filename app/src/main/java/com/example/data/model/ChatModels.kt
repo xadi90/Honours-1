@@ -4,6 +4,7 @@ import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
 
 @Keep
@@ -15,6 +16,7 @@ data class ChatUserProfile(
     val departmentName: String = "",
     val yearNumber: Long = 1L,
     val photoUrl: String = "",
+    @get:PropertyName("isOnline") @PropertyName("isOnline")
     val isOnline: Boolean = false,
     val lastSeenAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -28,8 +30,12 @@ data class UserChatThread(
     val participantNames: Map<String, String> = emptyMap(),
     val participantDepts: Map<String, String> = emptyMap(),
     val participantPhotos: Map<String, String> = emptyMap(),
+    @get:PropertyName("isGroup") @PropertyName("isGroup")
     val isGroup: Boolean = false,
+    @get:PropertyName("isPublic") @PropertyName("isPublic")
+    val isPublic: Boolean = false,
     val groupName: String = "",
+    val groupDescription: String = "",
     val groupPhoto: String = "",
     val createdBy: String = "",
     val lastMessageText: String = "",
@@ -103,6 +109,7 @@ data class UserChatMessage(
     val replyToSenderName: String = "",
     val replyToPreview: String = "",
     val readBy: List<String> = emptyList(),
+    val reactions: Map<String, String> = emptyMap(),
     val deletedForAll: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null
 )

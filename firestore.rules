@@ -398,18 +398,57 @@ service cloud.firestore {
         get(/databases/$(database)/documents/chat_blocks/$(request.auth.uid)).data.blockedUntil > request.time;
     }
 
+    function isValidCollegePost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        (!('authorName' in data) || isBoundedString(data.authorName, 0, 120)) &&
+        (!('authorDept' in data) || isBoundedString(data.authorDept, 0, 120)) &&
+        (!('authorYear' in data) || (data.authorYear is int && data.authorYear >= 1 && data.authorYear <= 4)) &&
+        (!('authorPhotoUrl' in data) || isValidCollegeImage(data.authorPhotoUrl)) &&
+        (!('category' in data) || data.category in ['general', 'notice', 'notes', 'question', 'campus']) &&
+        (!('text' in data) || isBoundedString(data.text, 0, 4000)) &&
+        (!('imageUrl' in data) || isValidCollegeImage(data.imageUrl)) &&
+        (
+          ('text' in data && data.text is string && data.text.size() > 0) ||
+          ('imageUrl' in data && data.imageUrl is string && data.imageUrl.size() > 0)
+        ) &&
+        (!('likedBy' in data) || (data.likedBy is list && data.likedBy.size() <= 500)) &&
+        (!('commentCount' in data) || (data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 5000)) &&
+        (!('pinned' in data) || data.pinned is bool) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt) &&
+        !('email' in data) &&
+        !('phone' in data) &&
+        !('phoneNumber' in data);
+    }
+
+    function isValidCollegePostComment(data) {
+      return (!('postId' in data) || isBoundedString(data.postId, 0, 128)) &&
+        data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        (!('authorName' in data) || isBoundedString(data.authorName, 0, 120)) &&
+        (!('authorDept' in data) || isBoundedString(data.authorDept, 0, 120)) &&
+        (!('authorPhotoUrl' in data) || isValidCollegeImage(data.authorPhotoUrl)) &&
+        isBoundedString(data.text, 1, 1500) &&
+        isValidTimestamp(data.createdAt) &&
+        !('email' in data) &&
+        !('phone' in data) &&
+        !('phoneNumber' in data);
+    }
+
     function isValidChatThread(data) {
       return ('participantIds' in data) &&
         data.participantIds is list &&
         (
           (data.get('isGroup', false) == true && data.participantIds.size() >= 1 && data.participantIds.size() <= 50) ||
           (data.get('isGroup', false) == false && data.participantIds.size() == 2 &&
+           data.get('isPublic', false) == false &&
            data.participantIds[0] is string && data.participantIds[0].size() >= 1 && data.participantIds[0].size() <= 128 &&
            data.participantIds[1] is string && data.participantIds[1].size() >= 1 && data.participantIds[1].size() <= 128 &&
            data.participantIds[0] != data.participantIds[1])
         ) &&
         (!('isGroup' in data) || data.isGroup is bool) &&
+        (!('isPublic' in data) || data.isPublic is bool) &&
         (!('groupName' in data) || isBoundedString(data.groupName, 0, 100)) &&
+        (!('groupDescription' in data) || isBoundedString(data.groupDescription, 0, 300)) &&
         (data.get('isGroup', false) == false || isBoundedString(data.get('groupName', ''), 1, 100)) &&
         (!('groupPhoto' in data) || isValidCollegeImage(data.groupPhoto)) &&
         (!('createdBy' in data) || isBoundedString(data.createdBy, 0, 128)) &&
@@ -444,6 +483,7 @@ service cloud.firestore {
         (!('replyToSenderName' in data) || isBoundedString(data.replyToSenderName, 0, 120)) &&
         (!('replyToPreview' in data) || isBoundedString(data.replyToPreview, 0, 300)) &&
         (!('readBy' in data) || (data.readBy is list && data.readBy.size() <= 50)) &&
+        (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 50)) &&
         (!('deletedForAll' in data) || data.deletedForAll is bool) &&
         isValidTimestamp(data.createdAt);
     }
@@ -620,6 +660,63 @@ service cloud.firestore {
       allow delete: if isCollegeManager() && isValidId(sectionId);
     }
 
+    match /college_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(postId) &&
+        !isSenderGloballyBlocked() &&
+        incoming().authorId == request.auth.uid &&
+        (!('pinned' in incoming()) || incoming().pinned == false || isCollegeManager()) &&
+        (!('likedBy' in incoming()) || incoming().likedBy.size() == 0) &&
+        (!('commentCount' in incoming()) || incoming().commentCount == 0) &&
+        isValidCollegePost(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(postId) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidCollegePost(incoming()) &&
+        (
+          (
+            existing().authorId == request.auth.uid &&
+            !isSenderGloballyBlocked() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'category', 'updatedAt'])
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'updatedAt']) &&
+            incoming().get('likedBy', []).removeAll([request.auth.uid]) == existing().get('likedBy', []).removeAll([request.auth.uid])
+          ) ||
+          (
+            !isSenderGloballyBlocked() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']) &&
+            (
+              incoming().commentCount == existing().get('commentCount', 0) + 1 ||
+              (existing().get('commentCount', 0) > 0 && incoming().commentCount == existing().get('commentCount', 0) - 1)
+            )
+          ) ||
+          (
+            isCollegeManager() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(postId) && (existing().authorId == request.auth.uid || isCollegeManager());
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId);
+        allow list: if isSignedIn() && isValidId(postId);
+        allow create: if isSignedIn() &&
+          isValidId(postId) &&
+          isValidId(commentId) &&
+          !isSenderGloballyBlocked() &&
+          incoming().authorId == request.auth.uid &&
+          exists(/databases/$(database)/documents/college_posts/$(postId)) &&
+          isValidCollegePostComment(incoming());
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
+          (existing().authorId == request.auth.uid || isCollegeManager());
+      }
+    }
+
     match /college_moderators/{moderatorEmail} {
       allow get: if hasVerifiedEmail() && isValidEmailDocId(moderatorEmail) &&
         (moderatorEmail == request.auth.token.email.lower() || isBootstrappedAdmin());
@@ -747,8 +844,36 @@ service cloud.firestore {
         return existing().get('isGroup', false) == true && (
           incoming().participantIds == existing().participantIds ||
           existing().get('createdBy', '') == request.auth.uid ||
+          (existing().get('isPublic', false) == true &&
+            incoming().participantIds.hasAll(existing().participantIds) &&
+            incoming().participantIds.size() <= 50) ||
           existing().participantIds.removeAll([request.auth.uid]) == incoming().participantIds
         );
+      }
+
+      function canSelfJoinPublicGroup() {
+        return existing().get('isGroup', false) == true &&
+          existing().get('isPublic', false) == true &&
+          !(request.auth.uid in existing().participantIds) &&
+          !isSenderGloballyBlocked() &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().get('isGroup', false) == true &&
+          incoming().get('isPublic', false) == true &&
+          incoming().get('createdBy', '') == existing().get('createdBy', '') &&
+          incoming().get('groupName', '') == existing().get('groupName', '') &&
+          incoming().participantIds.size() == existing().participantIds.size() + 1 &&
+          incoming().participantIds.hasAll(existing().participantIds) &&
+          request.auth.uid in incoming().participantIds &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'participantIds', 'participantNames', 'participantDepts',
+            'participantPhotos', 'unreadCounts', 'typingUsers', 'updatedAt'
+          ]) &&
+          incoming().get('participantNames', {}).diff(existing().get('participantNames', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          incoming().get('participantDepts', {}).diff(existing().get('participantDepts', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          incoming().get('participantPhotos', {}).diff(existing().get('participantPhotos', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          incoming().get('unreadCounts', {}).diff(existing().get('unreadCounts', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          incoming().get('typingUsers', {}).diff(existing().get('typingUsers', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          isValidChatThread(incoming());
       }
 
       function parentChatExists() {
@@ -774,28 +899,44 @@ service cloud.firestore {
           parentChatData().blockedBy.size() > 0;
       }
 
-      allow get: if isValidId(chatId) && isSignedIn() && (resource == null || isChatParticipant(existing()));
-      allow list: if isSignedIn() && request.auth.uid in existing().participantIds;
+      allow get: if isValidId(chatId) && isSignedIn() && (
+        resource == null ||
+        isChatParticipant(existing()) ||
+        (existing().get('isGroup', false) == true && existing().get('isPublic', false) == true)
+      );
+      allow list: if isSignedIn() && (
+        request.auth.uid in existing().participantIds ||
+        (existing().get('isGroup', false) == true && existing().get('isPublic', false) == true)
+      );
       allow create: if isValidId(chatId) &&
         isChatParticipant(incoming()) &&
         !isSenderGloballyBlocked() &&
         (!('blockedBy' in incoming()) || incoming().blockedBy.size() == 0) &&
         (incoming().get('isGroup', false) == false || incoming().get('createdBy', '') == request.auth.uid) &&
         isValidChatThread(incoming());
-      allow update: if isValidId(chatId) &&
-        isChatParticipant(existing()) &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().get('isGroup', false) == existing().get('isGroup', false) &&
+      allow update: if isValidId(chatId) && (
         (
-          (existing().get('isGroup', false) == false && incoming().participantIds == existing().participantIds) ||
-          canUpdateParticipantsForGroup()
-        ) &&
-        canUpdateBlockedBy() &&
-        (
-          (existing().get('blockedBy', []).size() == 0 && !isSenderGloballyBlocked()) ||
-          !incoming().diff(existing()).affectedKeys().hasAny(['lastMessageText', 'lastMessageSenderId', 'lastMessageSenderName', 'lastMessageAt'])
-        ) &&
-        isValidChatThread(incoming());
+          isChatParticipant(existing()) &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().get('isGroup', false) == existing().get('isGroup', false) &&
+          incoming().get('createdBy', '') == existing().get('createdBy', '') &&
+          (
+            !incoming().diff(existing()).affectedKeys().hasAny(['groupName', 'groupPhoto', 'groupDescription', 'isPublic']) ||
+            existing().get('createdBy', '') == request.auth.uid
+          ) &&
+          (
+            (existing().get('isGroup', false) == false && incoming().participantIds == existing().participantIds) ||
+            canUpdateParticipantsForGroup()
+          ) &&
+          canUpdateBlockedBy() &&
+          (
+            (existing().get('blockedBy', []).size() == 0 && !isSenderGloballyBlocked()) ||
+            !incoming().diff(existing()).affectedKeys().hasAny(['lastMessageText', 'lastMessageSenderId', 'lastMessageSenderName', 'lastMessageAt'])
+          ) &&
+          isValidChatThread(incoming())
+        ) ||
+        canSelfJoinPublicGroup()
+      );
       allow delete: if isAdmin() && isValidId(chatId);
 
       match /messages/{messageId} {
@@ -822,6 +963,15 @@ service cloud.firestore {
               incoming().readBy.size() <= 50 &&
               request.auth.uid in incoming().readBy &&
               incoming().readBy.hasAll(existing().get('readBy', []))
+            ) ||
+            (
+              !isParentBlocked() &&
+              !isSenderGloballyBlocked() &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) &&
+              incoming().reactions is map &&
+              incoming().reactions.size() <= 50 &&
+              incoming().reactions.diff(existing().get('reactions', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+              (!(request.auth.uid in incoming().reactions) || isBoundedString(incoming().reactions[request.auth.uid], 1, 16))
             ) ||
             (
               existing().senderId == request.auth.uid &&

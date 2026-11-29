@@ -150,6 +150,20 @@ class FirestoreChatRepository(
             }
     }
 
+    fun observePublicGroups(): Flow<List<UserChatThread>> {
+        return db.collection("chats")
+            .whereEqualTo("isGroup", true)
+            .whereEqualTo("isPublic", true)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    runCatching { doc.toObject(UserChatThread::class.java) }.getOrNull()
+                }.sortedByDescending { thread ->
+                    thread.lastMessageAt?.seconds ?: thread.updatedAt?.seconds ?: thread.createdAt?.seconds ?: 0L
+                }
+            }
+    }
+
     fun observeChatThread(chatId: String): Flow<UserChatThread?> {
         return db.collection("chats").document(chatId)
             .snapshots()
@@ -205,7 +219,9 @@ class FirestoreChatRepository(
                     partner.userId to partner.photoUrl.takeIf { isValidCollegeImageInput(it) }.orEmpty()
                 ),
                 "isGroup" to false,
+                "isPublic" to false,
                 "groupName" to "",
+                "groupDescription" to "",
                 "groupPhoto" to "",
                 "createdBy" to myUid,
                 "lastMessageText" to "",
@@ -237,17 +253,23 @@ class FirestoreChatRepository(
 
     suspend fun createGroupChat(
         groupName: String,
-        members: List<ChatUserProfile>,
-        myProfile: UserProfile?
+        members: List<ChatUserProfile> = emptyList(),
+        myProfile: UserProfile?,
+        groupDescription: String = "",
+        groupPhoto: String = "",
+        isPublic: Boolean = true
     ): Result<String> = runCatching {
         val myUid = requireUid()
         val cleanGroupName = groupName.trim().take(90)
         require(cleanGroupName.isNotEmpty()) { "গ্রুপের একটি নাম লিখুন।" }
+        val cleanDescription = groupDescription.trim().take(280)
+        val cleanGroupPhoto = groupPhoto.trim()
+        require(isValidCollegeImageInput(cleanGroupPhoto)) { "গ্রুপের ছবির ফরম্যাট সঠিক নয়।" }
+
         val distinctMembers = members
             .filter { it.userId.isNotBlank() && it.userId != myUid }
             .distinctBy { it.userId }
             .take(49)
-        require(distinctMembers.isNotEmpty()) { "কমপক্ষে একজন সহপাঠী নির্বাচন করুন।" }
 
         val chatId = "grp_${db.collection("chats").document().id}"
         val chatRef = db.collection("chats").document(chatId)
@@ -279,8 +301,10 @@ class FirestoreChatRepository(
             "participantDepts" to deptsMap,
             "participantPhotos" to photosMap,
             "isGroup" to true,
+            "isPublic" to isPublic,
             "groupName" to cleanGroupName,
-            "groupPhoto" to "",
+            "groupDescription" to cleanDescription,
+            "groupPhoto" to cleanGroupPhoto,
             "createdBy" to myUid,
             "lastMessageText" to "$myName গ্রুপটি তৈরি করেছেন",
             "lastMessageSenderId" to myUid,
@@ -294,6 +318,30 @@ class FirestoreChatRepository(
         )
         chatRef.set(groupThreadData).await()
         chatId
+    }.onFailure { if (it is CancellationException) throw it }
+
+    suspend fun joinPublicGroup(
+        chatId: String,
+        myProfile: UserProfile?
+    ): Result<Unit> = runCatching {
+        val myUid = requireUid()
+        val myName = safeDisplayName(myProfile)
+        val myDept = (myProfile?.selectedDepartmentName?.ifBlank { "অনার্স শিক্ষার্থী" } ?: "অনার্স শিক্ষার্থী").take(110)
+        val myPhoto = safePhotoUrl(myProfile)
+        db.collection("chats").document(chatId)
+            .update(
+                mapOf(
+                    "participantIds" to FieldValue.arrayUnion(myUid),
+                    "participantNames.$myUid" to myName,
+                    "participantDepts.$myUid" to myDept,
+                    "participantPhotos.$myUid" to myPhoto,
+                    "unreadCounts.$myUid" to 0L,
+                    "typingUsers.$myUid" to 0L,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            .await()
+        Unit
     }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun addGroupMembers(
@@ -388,6 +436,7 @@ class FirestoreChatRepository(
             "replyToSenderName" to (replyTo?.senderName.orEmpty().take(90)),
             "replyToPreview" to replyPreview,
             "readBy" to listOf(myUid),
+            "reactions" to emptyMap<String, String>(),
             "deletedForAll" to false,
             "createdAt" to FieldValue.serverTimestamp()
         )
@@ -409,6 +458,24 @@ class FirestoreChatRepository(
         batch.set(msgRef, messagePayload)
         batch.update(chatRef, threadUpdates)
         batch.commit().await()
+        Unit
+    }.onFailure { if (it is CancellationException) throw it }
+
+    suspend fun toggleMessageReaction(
+        chatId: String,
+        messageId: String,
+        emoji: String,
+        currentReactions: Map<String, String>
+    ): Result<Unit> = runCatching {
+        val myUid = requireUid()
+        val existingEmoji = currentReactions[myUid]
+        val value: Any = if (existingEmoji == emoji) FieldValue.delete() else emoji.take(16)
+        db.collection("chats")
+            .document(chatId)
+            .collection("messages")
+            .document(messageId)
+            .update("reactions.$myUid", value)
+            .await()
         Unit
     }.onFailure { if (it is CancellationException) throw it }
 

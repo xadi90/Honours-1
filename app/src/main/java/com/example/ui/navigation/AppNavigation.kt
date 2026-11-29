@@ -342,6 +342,9 @@ private fun MainAuthenticatedShell(
     val myPurchaseRequests by mainViewModel.myPurchaseRequests.collectAsStateWithLifecycle()
     val collegeProfile by mainViewModel.collegeProfile.collectAsStateWithLifecycle()
     val collegeSections by mainViewModel.collegeSections.collectAsStateWithLifecycle()
+    val collegePosts by mainViewModel.collegePosts.collectAsStateWithLifecycle()
+    val activePostComments by mainViewModel.activePostComments.collectAsStateWithLifecycle()
+    val isSubmittingCollegePost by mainViewModel.isSubmittingCollegePost.collectAsStateWithLifecycle()
     val isBackendAdmin by mainViewModel.isAdmin.collectAsStateWithLifecycle()
     val isCollegeModerator by mainViewModel.isCollegeModerator.collectAsStateWithLifecycle()
     val canCustomizeCollege = isBackendAdmin || isCollegeModerator
@@ -382,6 +385,7 @@ private fun MainAuthenticatedShell(
     val userProfile = (userProfileState as? UiState.Success)?.data
     val chatDirectoryUsers by chatViewModel.directoryUsers.collectAsStateWithLifecycle()
     val myChats by chatViewModel.myChats.collectAsStateWithLifecycle()
+    val publicGroups by chatViewModel.publicGroups.collectAsStateWithLifecycle()
     val totalUnreadChatCount by chatViewModel.totalUnreadCount.collectAsStateWithLifecycle()
     val activeChatThread by chatViewModel.activeThread.collectAsStateWithLifecycle()
     val activeChatMessages by chatViewModel.activeMessages.collectAsStateWithLifecycle()
@@ -1123,6 +1127,28 @@ private fun MainAuthenticatedShell(
                                 } else {
                                     navController.navigate(AppRoutes.ADMIN_PASSWORD)
                                 }
+                            },
+                            currentUserId = currentUserId,
+                            currentUserProfile = userProfile,
+                            collegePosts = collegePosts,
+                            activePostComments = activePostComments,
+                            isSubmittingPost = isSubmittingCollegePost,
+                            onCreatePost = { category, text, imageUrl, onSuccess ->
+                                mainViewModel.createCollegePost(category, text, imageUrl, onSuccess)
+                            },
+                            onToggleLikePost = { post -> mainViewModel.toggleLikeCollegePost(post) },
+                            onTogglePinPost = { post -> mainViewModel.togglePinCollegePost(post) },
+                            onDeletePost = { postId -> mainViewModel.deleteCollegePost(postId) },
+                            onOpenPostComments = { postId -> mainViewModel.openPostComments(postId) },
+                            onClosePostComments = { mainViewModel.closePostComments() },
+                            onAddPostComment = { postId, text, onSuccess ->
+                                mainViewModel.addCollegePostComment(postId, text, onSuccess)
+                            },
+                            onDeletePostComment = { postId, commentId ->
+                                mainViewModel.deleteCollegePostComment(postId, commentId)
+                            },
+                            onReportPost = { post, reason, details ->
+                                mainViewModel.reportCollegePost(post, reason, details)
                             }
                         )
                     }
@@ -1143,8 +1169,21 @@ private fun MainAuthenticatedShell(
                                     navController.navigate(AppRoutes.userChatRoom(chatId))
                                 }
                             },
-                            onCreateGroupChat = { groupName, members ->
-                                chatViewModel.createGroupChat(groupName, members, userProfile) { chatId ->
+                            publicGroups = publicGroups,
+                            onJoinPublicGroup = { group ->
+                                chatViewModel.joinPublicGroup(group.id, userProfile) { chatId ->
+                                    navController.navigate(AppRoutes.userChatRoom(chatId))
+                                }
+                            },
+                            onCreateGroupChat = { groupName, groupDesc, groupPhoto, isPublic, members ->
+                                chatViewModel.createGroupChat(
+                                    groupName = groupName,
+                                    members = members,
+                                    myProfile = userProfile,
+                                    groupDescription = groupDesc,
+                                    groupPhoto = groupPhoto,
+                                    isPublic = isPublic
+                                ) { chatId ->
                                     navController.navigate(AppRoutes.userChatRoom(chatId))
                                 }
                             }
@@ -1202,6 +1241,9 @@ private fun MainAuthenticatedShell(
                             },
                             onReportSpecificUser = { targetUid, targetName, reason, details ->
                                 chatViewModel.reportUserById(targetUid, targetName, reason, details)
+                            },
+                            onToggleReaction = { msg, emoji ->
+                                chatViewModel.toggleMessageReaction(msg, emoji)
                             }
                         )
                     }

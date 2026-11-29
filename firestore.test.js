@@ -1134,3 +1134,263 @@ test("College moderator can read drafts, update, reorder, and delete college sec
   );
   await assertSucceeds(modDb.collection("college_sections").doc("sec_draft_mod").delete());
 });
+
+test("Messenger-style public groups: 0-extra-member create, discovery, 1-tap self-join, private isolation, and reactions", async () => {
+  const CAROL_UID = "carol_student_3";
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const carolDb = testEnv.authenticatedContext(CAROL_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Alice creates a Public group with 0 extra members (solo creator initially) + Private group
+  await assertSucceeds(
+    aliceDb.collection("chats").doc("grp_public_study").set({
+      participantIds: [ALICE_UID],
+      participantNames: { [ALICE_UID]: "Alice" },
+      participantDepts: { [ALICE_UID]: "রাষ্ট্রবিজ্ঞান" },
+      participantPhotos: { [ALICE_UID]: "" },
+      isGroup: true,
+      isPublic: true,
+      groupName: "অনার্স ১ম বর্ষ পড়াশোনা",
+      groupDescription: "সকল বিভাগের নোটস ও আলোচনা",
+      groupPhoto: "",
+      createdBy: ALICE_UID,
+      lastMessageText: "Alice গ্রুপটি তৈরি করেছেন",
+      lastMessageSenderId: ALICE_UID,
+      lastMessageSenderName: "Alice",
+      lastMessageAt: now,
+      unreadCounts: { [ALICE_UID]: 0 },
+      typingUsers: { [ALICE_UID]: 0 },
+      blockedBy: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("chats").doc("grp_private_only").set({
+      participantIds: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+      participantDepts: { [ALICE_UID]: "বাংলা", [BOB_UID]: "বাংলা" },
+      participantPhotos: { [ALICE_UID]: "", [BOB_UID]: "" },
+      isGroup: true,
+      isPublic: false,
+      groupName: "প্রাইভেট ব্যাচ গ্রুপ",
+      groupDescription: "",
+      groupPhoto: "",
+      createdBy: ALICE_UID,
+      lastMessageText: "Private",
+      lastMessageSenderId: ALICE_UID,
+      lastMessageSenderName: "Alice",
+      lastMessageAt: now,
+      unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+      typingUsers: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+      blockedBy: [],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Carol discovers public groups via exact Kotlin query; cannot read private group
+  const publicQuerySnap = await assertSucceeds(
+    carolDb.collection("chats").where("isGroup", "==", true).where("isPublic", "==", true).get()
+  );
+  if (publicQuerySnap.size !== 1 || publicQuerySnap.docs[0].id !== "grp_public_study") {
+    throw new Error("Expected only public group in discovery query");
+  }
+  await assertFails(carolDb.collection("chats").doc("grp_private_only").get());
+
+  // Carol CANNOT read messages in public group before joining
+  await assertFails(
+    carolDb.collection("chats").doc("grp_public_study").collection("messages").get()
+  );
+
+  // Carol CANNOT self-join private group
+  await assertFails(
+    carolDb.collection("chats").doc("grp_private_only").update({
+      participantIds: [ALICE_UID, BOB_UID, CAROL_UID],
+      [`participantNames.${CAROL_UID}`]: "Carol",
+      [`participantDepts.${CAROL_UID}`]: "ইংরেজি",
+      [`participantPhotos.${CAROL_UID}`]: "",
+      [`unreadCounts.${CAROL_UID}`]: 0,
+      [`typingUsers.${CAROL_UID}`]: 0,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Carol 1-tap self-joins public group (writing only her own UID map entries)
+  await assertSucceeds(
+    carolDb.collection("chats").doc("grp_public_study").update({
+      participantIds: [ALICE_UID, CAROL_UID],
+      [`participantNames.${CAROL_UID}`]: "Carol",
+      [`participantDepts.${CAROL_UID}`]: "ইংরেজি",
+      [`participantPhotos.${CAROL_UID}`]: "",
+      [`unreadCounts.${CAROL_UID}`]: 0,
+      [`typingUsers.${CAROL_UID}`]: 0,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Carol sends a message in the joined group, Alice reacts ❤️, Bob (non-member) cannot react
+  await assertSucceeds(
+    carolDb.collection("chats").doc("grp_public_study").collection("messages").doc("msg_1").set({
+      senderId: CAROL_UID,
+      senderName: "Carol",
+      text: "হ্যালো সবাই!",
+      imageUrl: "",
+      audioUrl: "",
+      audioDurationSec: 0,
+      replyToMessageId: "",
+      replyToSenderName: "",
+      replyToPreview: "",
+      readBy: [CAROL_UID],
+      reactions: {},
+      deletedForAll: false,
+      createdAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("chats").doc("grp_public_study").collection("messages").doc("msg_1").update({
+      [`reactions.${ALICE_UID}`]: "❤️",
+    })
+  );
+  // Carol cannot overwrite Alice's reaction
+  await assertFails(
+    carolDb.collection("chats").doc("grp_public_study").collection("messages").doc("msg_1").update({
+      [`reactions.${ALICE_UID}`]: "😂",
+    })
+  );
+  // Non-member Bob cannot react
+  await assertFails(
+    bobDb.collection("chats").doc("grp_public_study").collection("messages").doc("msg_1").update({
+      [`reactions.${BOB_UID}`]: "👍",
+    })
+  );
+});
+
+test("Sujat Ali College Facebook-style posts & comments: students post/like/comment; moderator pins/deletes", async () => {
+  const MOD_EMAIL = "college.editor@example.com";
+  const adminDb = testEnv.authenticatedContext("admin_uid_post", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const modDb = testEnv.authenticatedContext("mod_uid_post", {
+    email: MOD_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    adminDb.collection("college_moderators").doc(MOD_EMAIL).set({
+      email: MOD_EMAIL,
+      displayName: "College Mod",
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice creates a campus post (with no PII)
+  await assertSucceeds(
+    aliceDb.collection("college_posts").doc("post_1").set({
+      authorId: ALICE_UID,
+      authorName: "Ayesha",
+      authorDept: "রাষ্ট্রবিজ্ঞান",
+      authorYear: 2,
+      authorPhotoUrl: "",
+      category: "notes",
+      text: "আজকের অনার্স ২য় বর্ষের ক্লাস নোট শেয়ার করলাম!",
+      imageUrl: "",
+      likedBy: [],
+      commentCount: 0,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Spoofing authorId or PII or pinning as normal student fails
+  await assertFails(
+    bobDb.collection("college_posts").doc("post_spoof").set({
+      authorId: ALICE_UID,
+      authorName: "Spoof",
+      text: "Fake",
+      likedBy: [],
+      commentCount: 0,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("college_posts").doc("post_pin_fail").set({
+      authorId: BOB_UID,
+      authorName: "Bob",
+      text: "Trying to pin",
+      likedBy: [],
+      commentCount: 0,
+      pinned: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob reads feed, likes post_1, and adds a comment
+  await assertSucceeds(bobDb.collection("college_posts").get());
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("post_1").update({
+      likedBy: [BOB_UID],
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+  // Bob cannot add Alice's UID to likedBy
+  await assertFails(
+    bobDb.collection("college_posts").doc("post_1").update({
+      likedBy: [BOB_UID, ALICE_UID],
+      updatedAt: new Date(Date.now() - 650),
+    })
+  );
+
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("post_1").collection("comments").doc("c_1").set({
+      postId: "post_1",
+      authorId: BOB_UID,
+      authorName: "Rahim",
+      authorDept: "বাংলা",
+      authorPhotoUrl: "",
+      text: "অসংখ্য ধন্যবাদ!",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("post_1").update({
+      commentCount: 1,
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+
+  // Bob cannot delete Alice's post or pin it
+  await assertFails(bobDb.collection("college_posts").doc("post_1").delete());
+  await assertFails(
+    bobDb.collection("college_posts").doc("post_1").update({
+      pinned: true,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Moderator CAN pin post_1 and delete comment/post
+  await assertSucceeds(
+    modDb.collection("college_posts").doc("post_1").update({
+      pinned: true,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertSucceeds(
+    modDb.collection("college_posts").doc("post_1").collection("comments").doc("c_1").delete()
+  );
+  await assertSucceeds(modDb.collection("college_posts").doc("post_1").delete());
+});
+

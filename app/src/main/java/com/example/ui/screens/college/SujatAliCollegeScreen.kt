@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
@@ -56,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,8 +75,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.core.CollegeImage
+import com.example.data.model.CollegePost
+import com.example.data.model.CollegePostComment
 import com.example.data.model.CollegeProfileConfig
 import com.example.data.model.CollegeSectionBlock
+import com.example.data.model.UserProfile
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.HonoursTopBar
 import com.example.ui.theme.CrimsonContainerLight
@@ -98,11 +103,31 @@ fun SujatAliCollegeScreen(
     sections: List<CollegeSectionBlock>,
     isBackendAdmin: Boolean,
     onBackClick: () -> Unit,
-    onCustomizeClick: () -> Unit
+    onCustomizeClick: () -> Unit,
+    currentUserId: String = "",
+    currentUserProfile: UserProfile? = null,
+    collegePosts: List<CollegePost> = emptyList(),
+    activePostComments: List<CollegePostComment> = emptyList(),
+    isSubmittingPost: Boolean = false,
+    onCreatePost: (category: String, text: String, imageUrl: String, onSuccess: () -> Unit) -> Unit = { _, _, _, _ -> },
+    onToggleLikePost: (CollegePost) -> Unit = {},
+    onTogglePinPost: (CollegePost) -> Unit = {},
+    onDeletePost: (String) -> Unit = {},
+    onOpenPostComments: (String) -> Unit = {},
+    onClosePostComments: () -> Unit = {},
+    onAddPostComment: (postId: String, text: String, onSuccess: () -> Unit) -> Unit = { _, _, _ -> },
+    onDeletePostComment: (postId: String, commentId: String) -> Unit = { _, _ -> },
+    onReportPost: (CollegePost, String, String) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
+    var portalModeTab by remember { mutableIntStateOf(0) } // 0 = শিক্ষার্থী পোস্ট (ফিড), 1 = কলেজ তথ্য
     var selectedFilter by remember { mutableStateOf("all") }
+    var selectedPostCategory by remember { mutableStateOf("all") }
     var zoomedImagePair by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showCreatePostDialog by remember { mutableStateOf(false) }
+    var createPostWithPhoto by remember { mutableStateOf(false) }
+    var activeCommentsPostId by remember { mutableStateOf<String?>(null) }
+    var reportingPost by remember { mutableStateOf<CollegePost?>(null) }
 
     val filterOptions = remember {
         listOf(
@@ -114,6 +139,15 @@ fun SujatAliCollegeScreen(
             "principal" to "প্রশাসন",
             "admission" to "ভর্তি ও হেল্প"
         )
+    }
+
+    val postFilterOptions = remember {
+        listOf("all" to "সব পোস্ট") + collegePostCategories
+    }
+
+    val filteredPosts = remember(collegePosts, selectedPostCategory) {
+        if (selectedPostCategory == "all") collegePosts
+        else collegePosts.filter { it.category == selectedPostCategory }
     }
 
     val filteredSections = remember(sections, selectedFilter) {
@@ -363,71 +397,263 @@ fun SujatAliCollegeScreen(
                 }
             }
 
-            // Filter Chips
+            // Facebook-Style Feed vs College Info Switcher
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(filterOptions, key = { it.first }) { (key, label) ->
-                        FilterChip(
-                            selected = selectedFilter == key,
-                            onClick = { selectedFilter = key },
-                            label = { Text(label) }
-                        )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("college_portal_mode_switcher")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val isFeedSelected = portalModeTab == 0
+                        Surface(
+                            onClick = { portalModeTab = 0 },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isFeedSelected) Color(0xFF1877F2) else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("college_tab_student_feed")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.DynamicFeed,
+                                    contentDescription = null,
+                                    tint = if (isFeedSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "ক্যাম্পাস পোস্ট (${collegePosts.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isFeedSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        val isInfoSelected = portalModeTab == 1
+                        Surface(
+                            onClick = { portalModeTab = 1 },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isInfoSelected) Navy800 else Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("college_tab_info_sections")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.AccountBalance,
+                                    contentDescription = null,
+                                    tint = if (isInfoSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "কলেজ তথ্য (${sections.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isInfoSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Dynamic Admin-Arranged Sections
-            if (filteredSections.isEmpty()) {
+            if (portalModeTab == 0) {
+                // Facebook-Style Status/Photo Composer Card
                 item {
-                    EmptyStateView(
-                        icon = Icons.Default.AccountBalance,
-                        title = "এই ক্যাটাগরিতে কোনো কার্ড নেই",
-                        message = if (isBackendAdmin) {
-                            "উপরের সাজান বাটনে ক্লিক করে নতুন কার্ড বা তথ্য যোগ করুন।"
-                        } else {
-                            "অন্য ক্যাটাগরি বেছে নিন অথবা অ্যাডমিনের নতুন আপডেটের জন্য অপেক্ষা করুন।"
+                    CollegePostComposerCard(
+                        currentUserProfile = currentUserProfile,
+                        onOpenComposer = { withPhoto ->
+                            createPostWithPhoto = withPhoto
+                            showCreatePostDialog = true
                         }
                     )
                 }
-            } else {
-                items(groupedRows.size, key = { idx -> groupedRows[idx].joinToString("_") { it.id } }) { idx ->
-                    val rowBlocks = groupedRows[idx]
-                    if (config.layoutMode == "compact" && rowBlocks.size == 1) {
-                        CollegeCompactCard(
-                            block = rowBlocks.first(),
-                            onActionClick = { launchAction(it) },
-                            onImageClick = { imgUrl, title -> zoomedImagePair = imgUrl to title }
-                        )
-                    } else if (rowBlocks.size == 1) {
-                        CollegeSectionCard(
-                            block = rowBlocks.first(),
-                            isCompactGrid = false,
-                            onActionClick = { launchAction(it) },
-                            onImageClick = { imgUrl, title -> zoomedImagePair = imgUrl to title },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            rowBlocks.forEach { block ->
-                                CollegeSectionCard(
-                                    block = block,
-                                    isCompactGrid = true,
-                                    onActionClick = { launchAction(it) },
-                                    onImageClick = { imgUrl, title -> zoomedImagePair = imgUrl to title },
-                                    modifier = Modifier.weight(1f)
-                                )
+
+                // Category Chips for Student Posts
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(postFilterOptions, key = { it.first }) { (key, label) ->
+                            FilterChip(
+                                selected = selectedPostCategory == key,
+                                onClick = { selectedPostCategory = key },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+
+                if (filteredPosts.isEmpty()) {
+                    item {
+                        EmptyStateView(
+                            icon = Icons.Default.DynamicFeed,
+                            title = "এখনো কোনো শিক্ষার্থী পোস্ট নেই",
+                            message = "সুজাত আলী অনার্স কলেজের প্রথম পোস্টটি আপনি শেয়ার করুন — নোটস, ক্যাম্পাস ছবি বা যেকোনো আপডেট লিখুন!",
+                            actionLabel = "প্রথম পোস্ট লিখুন",
+                            onActionClick = {
+                                createPostWithPhoto = false
+                                showCreatePostDialog = true
                             }
-                            if (rowBlocks.size == 1) {
-                                Spacer(modifier = Modifier.weight(1f))
+                        )
+                    }
+                } else {
+                    items(filteredPosts, key = { it.id }) { post ->
+                        CollegePostCard(
+                            post = post,
+                            currentUserId = currentUserId,
+                            canModerate = isBackendAdmin,
+                            onToggleLike = { onToggleLikePost(post) },
+                            onOpenComments = {
+                                activeCommentsPostId = post.id
+                                onOpenPostComments(post.id)
+                            },
+                            onTogglePin = { onTogglePinPost(post) },
+                            onDeletePost = { onDeletePost(post.id) },
+                            onReportPost = { reportingPost = post },
+                            onImageClick = { imgUrl, authorName ->
+                                zoomedImagePair = imgUrl to authorName
+                            }
+                        )
+                    }
+                }
+            } else {
+                // Filter Chips for Official Sections
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filterOptions, key = { it.first }) { (key, label) ->
+                            FilterChip(
+                                selected = selectedFilter == key,
+                                onClick = { selectedFilter = key },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+
+                // Dynamic Admin-Arranged Sections
+                if (filteredSections.isEmpty()) {
+                    item {
+                        EmptyStateView(
+                            icon = Icons.Default.AccountBalance,
+                            title = "এই ক্যাটাগরিতে কোনো কার্ড নেই",
+                            message = if (isBackendAdmin) {
+                                "উপরের সাজান বাটনে ক্লিক করে নতুন কার্ড বা তথ্য যোগ করুন।"
+                            } else {
+                                "অন্য ক্যাটাগরি বেছে নিন অথবা অ্যাডমিনের নতুন আপডেটের জন্য অপেক্ষা করুন।"
+                            }
+                        )
+                    }
+                } else {
+                    items(groupedRows.size, key = { idx -> groupedRows[idx].joinToString("_") { it.id } }) { idx ->
+                        val rowBlocks = groupedRows[idx]
+                        if (config.layoutMode == "compact" && rowBlocks.size == 1) {
+                            CollegeCompactCard(
+                                block = rowBlocks.first(),
+                                onActionClick = { launchAction(it) },
+                                onImageClick = { imgUrl, title -> zoomedImagePair = imgUrl to title }
+                            )
+                        } else if (rowBlocks.size == 1) {
+                            CollegeSectionCard(
+                                block = rowBlocks.first(),
+                                isCompactGrid = false,
+                                onActionClick = { launchAction(it) },
+                                onImageClick = { imgUrl, title -> zoomedImagePair = imgUrl to title },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowBlocks.forEach { block ->
+                                    CollegeSectionCard(
+                                        block = block,
+                                        isCompactGrid = true,
+                                        onActionClick = { launchAction(it) },
+                                        onImageClick = { imgUrl, title -> zoomedImagePair = imgUrl to title },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (rowBlocks.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showCreatePostDialog) {
+        CreateCollegePostDialog(
+            currentUserProfile = currentUserProfile,
+            isSubmitting = isSubmittingPost,
+            initialPickPhoto = createPostWithPhoto,
+            onDismiss = { showCreatePostDialog = false },
+            onSubmitPost = { category, text, imageUrl ->
+                onCreatePost(category, text, imageUrl) {
+                    showCreatePostDialog = false
+                    portalModeTab = 0
+                }
+            }
+        )
+    }
+
+    val activePostForComments = activeCommentsPostId?.let { id ->
+        collegePosts.firstOrNull { it.id == id }
+    }
+    if (activePostForComments != null) {
+        CollegePostCommentsDialog(
+            post = activePostForComments,
+            comments = activePostComments,
+            currentUserId = currentUserId,
+            canModerate = isBackendAdmin,
+            onDismiss = {
+                activeCommentsPostId = null
+                onClosePostComments()
+            },
+            onAddComment = { commentText, clearFn ->
+                onAddPostComment(activePostForComments.id, commentText, clearFn)
+            },
+            onDeleteComment = { commentId ->
+                onDeletePostComment(activePostForComments.id, commentId)
+            }
+        )
+    }
+
+    reportingPost?.let { post ->
+        ReportCollegePostDialog(
+            post = post,
+            onDismiss = { reportingPost = null },
+            onSubmit = { reason, details ->
+                onReportPost(post, reason, details)
+                reportingPost = null
+            }
+        )
     }
 
     zoomedImagePair?.let { (imageSrc, caption) ->

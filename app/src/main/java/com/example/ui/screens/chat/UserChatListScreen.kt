@@ -1,5 +1,10 @@
 package com.example.ui.screens.chat
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,12 +23,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
@@ -31,13 +38,18 @@ import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PersonSearch
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -61,21 +73,26 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.CollegeImage
+import com.example.core.encodePickedImageToDataUri
 import com.example.data.model.ChatUserProfile
 import com.example.data.model.UserChatThread
 import com.example.ui.components.EmptyStateView
 import com.google.firebase.Timestamp
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -83,6 +100,8 @@ import java.util.Locale
 private val WhatsAppHeaderTeal = Color(0xFF075E54)
 private val WhatsAppAccentGreen = Color(0xFF25D366)
 private val WhatsAppDarkHeader = Color(0xFF1F2C34)
+internal val MessengerBlue = Color(0xFF0084FF)
+internal val MessengerPurple = Color(0xFF7B2FF7)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,7 +113,15 @@ fun UserChatListScreen(
     onBackClick: () -> Unit,
     onOpenThread: (UserChatThread) -> Unit,
     onStartChatWithUser: (ChatUserProfile) -> Unit,
-    onCreateGroupChat: (groupName: String, members: List<ChatUserProfile>) -> Unit = { _, _ -> }
+    publicGroups: List<UserChatThread> = emptyList(),
+    onJoinPublicGroup: (UserChatThread) -> Unit = {},
+    onCreateGroupChat: (
+        groupName: String,
+        groupDescription: String,
+        groupPhoto: String,
+        isPublic: Boolean,
+        members: List<ChatUserProfile>
+    ) -> Unit = { _, _, _, _, _ -> }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -118,6 +145,18 @@ fun UserChatListScreen(
             thread.displayTitle(currentUserId).lowercase().contains(cleanQuery) ||
                 thread.partnerDept(currentUserId).lowercase().contains(cleanQuery) ||
                 thread.lastMessageText.lowercase().contains(cleanQuery)
+        }
+    }
+    val myJoinedGroups = remember(filteredChats) {
+        filteredChats.filter { it.isGroup }
+    }
+    val discoverablePublicGroups = remember(publicGroups, currentUserId, cleanQuery) {
+        publicGroups.filter { group ->
+            currentUserId !in group.participantIds && (
+                cleanQuery.isEmpty() ||
+                    group.groupName.lowercase().contains(cleanQuery) ||
+                    group.groupDescription.lowercase().contains(cleanQuery)
+                )
         }
     }
     val filteredUsers = remember(directoryUsers, cleanQuery) {
@@ -167,7 +206,7 @@ fun UserChatListScreen(
                     actions = {
                         IconButton(
                             onClick = { showCreateGroupDialog = true },
-                            enabled = !isOpeningChat && directoryUsers.isNotEmpty(),
+                            enabled = !isOpeningChat,
                             modifier = Modifier.testTag("chat_create_group_button")
                         ) {
                             Icon(
@@ -188,7 +227,7 @@ fun UserChatListScreen(
                         if (selectedTab < tabPositions.size) {
                             TabRowDefaults.SecondaryIndicator(
                                 modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                                color = WhatsAppAccentGreen,
+                                color = if (selectedTab == 1) Color(0xFF60A5FA) else WhatsAppAccentGreen,
                                 height = 3.dp
                             )
                         }
@@ -201,9 +240,9 @@ fun UserChatListScreen(
                         text = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Text("চ্যাট সমূহ", fontWeight = FontWeight.SemiBold)
+                                Text("চ্যাট", fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 if (totalUnread > 0) {
                                     Badge(
                                         containerColor = WhatsAppAccentGreen,
@@ -221,10 +260,24 @@ fun UserChatListScreen(
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
+                        modifier = Modifier.testTag("chat_tab_groups"),
+                        text = {
+                            val groupTotal = myJoinedGroups.size + discoverablePublicGroups.size
+                            Text(
+                                text = if (groupTotal > 0) "গ্রুপ ($groupTotal)" else "গ্রুপসমূহ",
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    )
+                    Tab(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
                         modifier = Modifier.testTag("chat_tab_directory"),
                         text = {
                             Text(
-                                text = "সব শিক্ষার্থী (${directoryUsers.size})",
+                                text = "শিক্ষার্থী (${directoryUsers.size})",
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -237,12 +290,21 @@ fun UserChatListScreen(
         floatingActionButton = {
             if (selectedTab == 0) {
                 FloatingActionButton(
-                    onClick = { selectedTab = 1 },
+                    onClick = { selectedTab = 2 },
                     containerColor = WhatsAppAccentGreen,
                     contentColor = Color(0xFF062E18),
                     modifier = Modifier.testTag("chat_new_fab")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "নতুন চ্যাট শুরু করুন")
+                }
+            } else if (selectedTab == 1) {
+                FloatingActionButton(
+                    onClick = { showCreateGroupDialog = true },
+                    containerColor = MessengerBlue,
+                    contentColor = Color.White,
+                    modifier = Modifier.testTag("chat_new_group_fab")
+                ) {
+                    Icon(Icons.Default.GroupAdd, contentDescription = "নতুন গ্রুপ তৈরি করুন")
                 }
             }
         }
@@ -313,8 +375,12 @@ fun UserChatListScreen(
 
                     FilledTonalButton(
                         onClick = { showCreateGroupDialog = true },
-                        enabled = !isOpeningChat && directoryUsers.isNotEmpty(),
+                        enabled = !isOpeningChat,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MessengerBlue.copy(alpha = 0.14f),
+                            contentColor = MessengerBlue
+                        ),
                         modifier = Modifier.testTag("chat_create_group_pill")
                     ) {
                         Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -324,81 +390,261 @@ fun UserChatListScreen(
                 }
             }
 
-            if (selectedTab == 0) {
-                if (filteredChats.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        EmptyStateView(
-                            icon = Icons.AutoMirrored.Filled.Chat,
-                            title = "এখনো কোনো কথোপকথন নেই",
-                            message = "'সব শিক্ষার্থী' ট্যাব থেকে সহপাঠীকে বেছে নিন অথবা 'নতুন গ্রুপ' বাটনে চাপ দিয়ে গ্রুপ চ্যাট শুরু করুন।",
-                            actionLabel = "সহপাঠী খুঁজুন",
-                            onActionClick = { selectedTab = 1 },
-                            modifier = Modifier.widthIn(max = 540.dp)
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 760.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .testTag("chat_threads_list"),
-                        contentPadding = PaddingValues(bottom = 88.dp)
-                    ) {
-                        items(filteredChats, key = { it.id }) { thread ->
-                            val partnerProfile = if (thread.isGroup) null else onlineMap[thread.partnerUid(currentUserId)]
-                            ChatThreadListItem(
-                                currentUserId = currentUserId,
-                                thread = thread,
-                                isPartnerOnline = partnerProfile?.isOnline == true,
-                                onClick = { onOpenThread(thread) }
+            when (selectedTab) {
+                0 -> {
+                    if (filteredChats.isEmpty() && directoryUsers.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            EmptyStateView(
+                                icon = Icons.AutoMirrored.Filled.Chat,
+                                title = "এখনো কোনো কথোপকথন নেই",
+                                message = "'গ্রুপসমূহ' ট্যাব থেকে মেসেঞ্জার স্টাইলের গ্রুপ তৈরি করুন অথবা 'শিক্ষার্থী' ট্যাব থেকে চ্যাট শুরু করুন।",
+                                actionLabel = "নতুন গ্রুপ তৈরি করুন",
+                                onActionClick = { showCreateGroupDialog = true },
+                                modifier = Modifier.widthIn(max = 540.dp)
                             )
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 760.dp)
+                                .align(Alignment.CenterHorizontally)
+                                .testTag("chat_threads_list"),
+                            contentPadding = PaddingValues(bottom = 88.dp)
+                        ) {
+                            // Messenger-style Active Now & Quick Group Story Strip
+                            if (cleanQuery.isEmpty()) {
+                                item {
+                                    MessengerActiveStrip(
+                                        directoryUsers = directoryUsers,
+                                        enabled = !isOpeningChat,
+                                        onCreateGroupClick = { showCreateGroupDialog = true },
+                                        onUserClick = onStartChatWithUser
+                                    )
+                                }
+                            }
+
+                            if (filteredChats.isEmpty()) {
+                                item {
+                                    EmptyStateView(
+                                        icon = Icons.AutoMirrored.Filled.Chat,
+                                        title = "এখনো কোনো কথোপকথন নেই",
+                                        message = "'শিক্ষার্থী' ট্যাব থেকে সহপাঠীকে বেছে নিন অথবা 'গ্রুপসমূহ' থেকে নতুন গ্রুপ তৈরি/জয়েন করুন।",
+                                        actionLabel = "গ্রুপসমূহ দেখুন",
+                                        onActionClick = { selectedTab = 1 },
+                                        modifier = Modifier.padding(20.dp)
+                                    )
+                                }
+                            } else {
+                                items(filteredChats, key = { it.id }) { thread ->
+                                    val partnerProfile = if (thread.isGroup) null else onlineMap[thread.partnerUid(currentUserId)]
+                                    ChatThreadListItem(
+                                        currentUserId = currentUserId,
+                                        thread = thread,
+                                        isPartnerOnline = partnerProfile?.isOnline == true,
+                                        onClick = { onOpenThread(thread) }
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 78.dp, end = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            } else {
-                if (filteredUsers.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        EmptyStateView(
-                            icon = Icons.Default.PersonSearch,
-                            title = "কোনো শিক্ষার্থী পাওয়া যায়নি",
-                            message = "অন্য শিক্ষার্থীরা অ্যাপে প্রবেশ করলে এখানে তাঁদের নাম দেখা যাবে।",
-                            modifier = Modifier.widthIn(max = 540.dp)
-                        )
-                    }
-                } else {
+
+                1 -> {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 760.dp)
                             .align(Alignment.CenterHorizontally)
-                            .testTag("chat_directory_list"),
-                        contentPadding = PaddingValues(bottom = 24.dp)
+                            .testTag("chat_groups_hub_list"),
+                        contentPadding = PaddingValues(start = 14.dp, top = 6.dp, end = 14.dp, bottom = 92.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(filteredUsers, key = { it.userId }) { user ->
-                            ChatDirectoryUserRow(
-                                user = user,
-                                enabled = !isOpeningChat,
-                                onClick = { onStartChatWithUser(user) }
+                        // Messenger Group Creation Banner
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Brush.linearGradient(listOf(MessengerBlue, MessengerPurple)))
+                                        .padding(16.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = Color.White.copy(alpha = 0.2f),
+                                            modifier = Modifier.size(46.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    Icons.Default.Groups,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(26.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "মেসেঞ্জার স্টাডি গ্রুপ",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = "নিজের গ্রুপ তৈরি করুন অথবা পাবলিক গ্রুপে ১-ট্যাপে জয়েন করে সবাই মিলে চ্যাট করুন।",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.9f)
+                                            )
+                                        }
+                                        Button(
+                                            onClick = { showCreateGroupDialog = true },
+                                            enabled = !isOpeningChat,
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = Color.White,
+                                                contentColor = MessengerBlue
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.testTag("chat_groups_banner_create_button")
+                                        ) {
+                                            Text("তৈরি", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (myJoinedGroups.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "আমার গ্রুপসমূহ (${myJoinedGroups.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MessengerBlue,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            items(myJoinedGroups, key = { "my_${it.id}" }) { group ->
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                                ) {
+                                    ChatThreadListItem(
+                                        currentUserId = currentUserId,
+                                        thread = group,
+                                        isPartnerOnline = false,
+                                        onClick = { onOpenThread(group) }
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
+                            Text(
+                                text = "পাবলিক ও ওপেন গ্রুপ (${discoverablePublicGroups.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 6.dp)
                             )
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 78.dp, end = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        }
+
+                        if (discoverablePublicGroups.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(18.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = if (myJoinedGroups.isEmpty()) {
+                                                "এখনো কোনো পাবলিক গ্রুপ তৈরি হয়নি। প্রথম পাবলিক স্টাডি গ্রুপটি আপনি তৈরি করুন!"
+                                            } else {
+                                                "নতুন কোনো জয়েন-যোগ্য পাবলিক গ্রুপ নেই। চাইলে নতুন একটি গ্রুপ খুলতে পারেন।"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        FilledTonalButton(
+                                            onClick = { showCreateGroupDialog = true },
+                                            enabled = !isOpeningChat
+                                        ) {
+                                            Icon(Icons.Default.GroupAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("নতুন পাবলিক গ্রুপ খুলুন")
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            items(discoverablePublicGroups, key = { "pub_${it.id}" }) { group ->
+                                PublicGroupDiscoverCard(
+                                    group = group,
+                                    enabled = !isOpeningChat,
+                                    onJoinClick = { onJoinPublicGroup(group) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    if (filteredUsers.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            EmptyStateView(
+                                icon = Icons.Default.PersonSearch,
+                                title = "কোনো শিক্ষার্থী পাওয়া যায়নি",
+                                message = "অন্য শিক্ষার্থীরা অ্যাপে প্রবেশ করলে এখানে তাঁদের নাম দেখা যাবে।",
+                                modifier = Modifier.widthIn(max = 540.dp)
                             )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .widthIn(max = 760.dp)
+                                .align(Alignment.CenterHorizontally)
+                                .testTag("chat_directory_list"),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(filteredUsers, key = { it.userId }) { user ->
+                                ChatDirectoryUserRow(
+                                    user = user,
+                                    enabled = !isOpeningChat,
+                                    onClick = { onStartChatWithUser(user) }
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 78.dp, end = 16.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                )
+                            }
                         }
                     }
                 }
@@ -410,11 +656,148 @@ fun UserChatListScreen(
         CreateGroupChatDialog(
             directoryUsers = directoryUsers,
             onDismiss = { showCreateGroupDialog = false },
-            onCreateGroup = { groupName, members ->
+            onCreateGroup = { groupName, groupDesc, groupPhoto, isPublic, members ->
                 showCreateGroupDialog = false
-                onCreateGroupChat(groupName, members)
+                onCreateGroupChat(groupName, groupDesc, groupPhoto, isPublic, members)
             }
         )
+    }
+}
+
+@Composable
+private fun MessengerActiveStrip(
+    directoryUsers: List<ChatUserProfile>,
+    enabled: Boolean,
+    onCreateGroupClick: () -> Unit,
+    onUserClick: (ChatUserProfile) -> Unit
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(64.dp)
+                    .clickable(enabled = enabled, onClick = onCreateGroupClick)
+                    .testTag("chat_quick_create_group_story")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(MessengerBlue, MessengerPurple))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.GroupAdd,
+                        contentDescription = "নতুন গ্রুপ",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "নতুন গ্রুপ",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MessengerBlue,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        items(directoryUsers.take(15), key = { "story_${it.userId}" }) { user ->
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(64.dp)
+                    .clickable(enabled = enabled) { onUserClick(user) }
+            ) {
+                ChatAvatar(
+                    name = user.displayName,
+                    photoUrl = user.photoUrl,
+                    isOnline = user.isOnline,
+                    sizeDp = 54
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = user.displayName.substringBefore(" ").ifBlank { "Student" },
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublicGroupDiscoverCard(
+    group: UserChatThread,
+    enabled: Boolean,
+    onJoinClick: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, MessengerBlue.copy(alpha = 0.22f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("chat_public_group_${group.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            GroupChatAvatar(photoUrl = group.groupPhoto, sizeDp = 52)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = group.groupName.ifBlank { "শিক্ষার্থী গ্রুপ" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (group.groupDescription.isNotBlank()) {
+                    Text(
+                        text = group.groupDescription,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Public, contentDescription = null, tint = MessengerBlue, modifier = Modifier.size(13.dp))
+                    Text(
+                        text = "পাবলিক গ্রুপ • ${group.participantIds.size} জন সদস্য",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MessengerBlue,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Button(
+                onClick = onJoinClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MessengerBlue),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.testTag("chat_join_group_${group.id}")
+            ) {
+                Text("জয়েন", fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
@@ -422,11 +805,34 @@ fun UserChatListScreen(
 private fun CreateGroupChatDialog(
     directoryUsers: List<ChatUserProfile>,
     onDismiss: () -> Unit,
-    onCreateGroup: (groupName: String, members: List<ChatUserProfile>) -> Unit
+    onCreateGroup: (
+        groupName: String,
+        groupDescription: String,
+        groupPhoto: String,
+        isPublic: Boolean,
+        members: List<ChatUserProfile>
+    ) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var groupName by remember { mutableStateOf("") }
+    var groupDescription by remember { mutableStateOf("") }
+    var groupPhoto by remember { mutableStateOf("") }
+    var isProcessingPhoto by remember { mutableStateOf(false) }
+    var isPublic by remember { mutableStateOf(true) }
     var memberQuery by remember { mutableStateOf("") }
     val selectedIds = remember { mutableStateListOf<String>() }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                isProcessingPhoto = true
+                encodePickedImageToDataUri(context, uri)
+                    .onSuccess { groupPhoto = it }
+                isProcessingPhoto = false
+            }
+        }
+    }
 
     val matchingUsers = remember(directoryUsers, memberQuery) {
         val q = memberQuery.trim().lowercase()
@@ -443,8 +849,8 @@ private fun CreateGroupChatDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Groups, contentDescription = null, tint = WhatsAppHeaderTeal)
-                Text("নতুন স্টাডি গ্রুপ তৈরি", fontWeight = FontWeight.Bold)
+                Icon(Icons.Default.Groups, contentDescription = null, tint = MessengerBlue)
+                Text("নতুন মেসেঞ্জার গ্রুপ", fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -452,87 +858,153 @@ private fun CreateGroupChatDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = groupName,
-                    onValueChange = { groupName = it },
-                    label = { Text("গ্রুপের নাম *") },
-                    placeholder = { Text("যেমন: রাষ্ট্রবিজ্ঞান ১ম বর্ষ স্টাডি গ্রুপ") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("chat_group_name_input")
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(MessengerBlue.copy(alpha = 0.14f))
+                            .clickable(enabled = !isProcessingPhoto) {
+                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                            .testTag("chat_group_photo_picker"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            isProcessingPhoto -> CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            groupPhoto.isNotBlank() -> CollegeImage(
+                                imageSource = groupPhoto,
+                                contentDescription = "গ্রুপ ছবি",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            else -> Icon(Icons.Default.AddAPhoto, contentDescription = "গ্রুপ ছবি দিন", tint = MessengerBlue)
+                        }
+                    }
 
-                if (directoryUsers.size > 5) {
                     OutlinedTextField(
-                        value = memberQuery,
-                        onValueChange = { memberQuery = it },
-                        placeholder = { Text("সদস্য খুঁজুন...") },
+                        value = groupName,
+                        onValueChange = { groupName = it },
+                        label = { Text("গ্রুপের নাম *") },
+                        placeholder = { Text("যেমন: রাষ্ট্রবিজ্ঞান স্টাডি গ্রুপ") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("chat_group_name_input")
                     )
                 }
 
-                Text(
-                    text = "সদস্য নির্বাচন করুন (${selectedIds.size} জন নির্বাচিত)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = WhatsAppHeaderTeal
-                )
-
-                LazyColumn(
+                OutlinedTextField(
+                    value = groupDescription,
+                    onValueChange = { groupDescription = it },
+                    label = { Text("গ্রুপ সম্পর্কে (ঐচ্ছিক)") },
+                    placeholder = { Text("নোটস, ক্লাস আলোচনা বা প্রশ্নোত্তর...") },
+                    singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
+                        .testTag("chat_group_desc_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(matchingUsers, key = { it.userId }) { user ->
-                        val isSelected = user.userId in selectedIds
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (isSelected) selectedIds.remove(user.userId)
-                                    else selectedIds.add(user.userId)
-                                }
-                                .padding(vertical = 6.dp)
-                                .testTag("chat_group_member_${user.userId}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { checked ->
-                                    if (checked) {
-                                        if (user.userId !in selectedIds) selectedIds.add(user.userId)
-                                    } else {
-                                        selectedIds.remove(user.userId)
+                    FilterChip(
+                        selected = isPublic,
+                        onClick = { isPublic = true },
+                        leadingIcon = { Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("পাবলিক (সবাই জয়েন করবে)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = !isPublic,
+                        onClick = { isPublic = false },
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("প্রাইভেট", maxLines = 1) }
+                    )
+                }
+
+                if (directoryUsers.isNotEmpty()) {
+                    if (directoryUsers.size > 4) {
+                        OutlinedTextField(
+                            value = memberQuery,
+                            onValueChange = { memberQuery = it },
+                            placeholder = { Text("সহপাঠী খুঁজুন...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Text(
+                        text = "সহপাঠী যোগ করুন (ঐচ্ছিক • ${selectedIds.size} জন)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MessengerBlue
+                    )
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                    ) {
+                        items(matchingUsers, key = { it.userId }) { user ->
+                            val isSelected = user.userId in selectedIds
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (isSelected) selectedIds.remove(user.userId)
+                                        else selectedIds.add(user.userId)
                                     }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("chat_group_member_${user.userId}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        if (checked) {
+                                            if (user.userId !in selectedIds) selectedIds.add(user.userId)
+                                        } else {
+                                            selectedIds.remove(user.userId)
+                                        }
+                                    }
+                                )
+                                ChatAvatar(
+                                    name = user.displayName,
+                                    photoUrl = user.photoUrl,
+                                    isOnline = user.isOnline,
+                                    sizeDp = 34
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = user.displayName.ifBlank { "NU Student" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${user.departmentName.ifBlank { "অনার্স" }} • Year ${user.yearNumber}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                            )
-                            ChatAvatar(
-                                name = user.displayName,
-                                photoUrl = user.photoUrl,
-                                isOnline = user.isOnline,
-                                sizeDp = 36
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = user.displayName.ifBlank { "NU Student" },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${user.departmentName.ifBlank { "অনার্স" }} • Year ${user.yearNumber}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text = "আপনি এখনই গ্রুপটি তৈরি করতে পারবেন — পরে সহপাঠীরা পাবলিক গ্রুপ থেকে জয়েন করতে পারবেন।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         },
@@ -540,10 +1012,16 @@ private fun CreateGroupChatDialog(
             Button(
                 onClick = {
                     val chosen = directoryUsers.filter { it.userId in selectedIds }
-                    onCreateGroup(groupName.trim(), chosen)
+                    onCreateGroup(
+                        groupName.trim(),
+                        groupDescription.trim(),
+                        groupPhoto,
+                        isPublic,
+                        chosen
+                    )
                 },
-                enabled = groupName.trim().isNotEmpty() && selectedIds.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = WhatsAppHeaderTeal),
+                enabled = groupName.trim().isNotEmpty() && !isProcessingPhoto,
+                colors = ButtonDefaults.buttonColors(containerColor = MessengerBlue),
                 modifier = Modifier.testTag("chat_group_create_confirm_button")
             ) {
                 Text("গ্রুপ তৈরি করুন")
@@ -580,7 +1058,7 @@ private fun ChatThreadListItem(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (thread.isGroup) {
-            GroupChatAvatar(sizeDp = 52)
+            GroupChatAvatar(photoUrl = thread.groupPhoto, sizeDp = 52)
         } else {
             ChatAvatar(
                 name = displayTitle,
@@ -611,13 +1089,13 @@ private fun ChatThreadListItem(
                     )
                     if (thread.isGroup) {
                         Surface(
-                            color = WhatsAppHeaderTeal.copy(alpha = 0.14f),
+                            color = MessengerBlue.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
-                                text = "গ্রুপ (${thread.participantIds.size})",
+                                text = "${if (thread.isPublic) "পাবলিক " else ""}গ্রুপ (${thread.participantIds.size})",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = WhatsAppHeaderTeal,
+                                color = MessengerBlue,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
@@ -767,20 +1245,34 @@ private fun ChatDirectoryUserRow(
 }
 
 @Composable
-internal fun GroupChatAvatar(sizeDp: Int = 46) {
-    Box(
-        modifier = Modifier
-            .size(sizeDp.dp)
-            .clip(CircleShape)
-            .background(WhatsAppHeaderTeal),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.Groups,
-            contentDescription = "গ্রুপ চ্যাট",
-            tint = Color.White,
-            modifier = Modifier.size((sizeDp * 0.56f).dp)
+internal fun GroupChatAvatar(
+    photoUrl: String = "",
+    sizeDp: Int = 46
+) {
+    if (photoUrl.isNotBlank()) {
+        CollegeImage(
+            imageSource = photoUrl,
+            contentDescription = "গ্রুপ চ্যাট ছবি",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(CircleShape)
         )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(MessengerBlue, MessengerPurple))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Groups,
+                contentDescription = "গ্রুপ চ্যাট",
+                tint = Color.White,
+                modifier = Modifier.size((sizeDp * 0.56f).dp)
+            )
+        }
     }
 }
 

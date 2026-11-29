@@ -57,6 +57,14 @@ class ChatViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
+    val publicGroups: StateFlow<List<UserChatThread>> = chatRepo.observePublicGroups()
+        .catch { err ->
+            if (err is CancellationException) throw err
+            Log.w(TAG, "observePublicGroups error", err)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     val myChatBlock: StateFlow<ChatBlockStatus?> = chatRepo.observeMyChatBlock()
         .catch { err ->
             if (err is CancellationException) throw err
@@ -179,8 +187,11 @@ class ChatViewModel(
 
     fun createGroupChat(
         groupName: String,
-        members: List<ChatUserProfile>,
+        members: List<ChatUserProfile> = emptyList(),
         myProfile: UserProfile?,
+        groupDescription: String = "",
+        groupPhoto: String = "",
+        isPublic: Boolean = true,
         onCreated: (String) -> Unit
     ) {
         if (_isOpeningChat.value) return
@@ -191,7 +202,14 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             _isOpeningChat.value = true
-            chatRepo.createGroupChat(groupName, members, myProfile)
+            chatRepo.createGroupChat(
+                groupName = groupName,
+                members = members,
+                myProfile = myProfile,
+                groupDescription = groupDescription,
+                groupPhoto = groupPhoto,
+                isPublic = isPublic
+            )
                 .onSuccess { chatId ->
                     _activeChatId.value = chatId
                     _replyingTo.value = null
@@ -201,6 +219,34 @@ class ChatViewModel(
                 }
                 .onFailure { err ->
                     _chatToast.value = err.toUserFriendlyFirestoreMessage("গ্রুপ তৈরি করা যায়নি।")
+                }
+            _isOpeningChat.value = false
+        }
+    }
+
+    fun joinPublicGroup(
+        chatId: String,
+        myProfile: UserProfile?,
+        onJoined: (String) -> Unit
+    ) {
+        if (_isOpeningChat.value) return
+        val block = myChatBlock.value
+        if (block != null && block.isCurrentlyBlocked()) {
+            _chatToast.value = "আপনাকে ${formatBlockRemainingTime(block.remainingMillis())} সময় পর্যন্ত চ্যাট থেকে ব্লক করা হয়েছে।"
+            return
+        }
+        viewModelScope.launch {
+            _isOpeningChat.value = true
+            chatRepo.joinPublicGroup(chatId, myProfile)
+                .onSuccess {
+                    _activeChatId.value = chatId
+                    _replyingTo.value = null
+                    _pendingImageDataUri.value = null
+                    _chatToast.value = "গ্রুপে যোগ দিয়েছেন!"
+                    onJoined(chatId)
+                }
+                .onFailure { err ->
+                    _chatToast.value = err.toUserFriendlyFirestoreMessage("গ্রুপে যোগ দেওয়া যায়নি।")
                 }
             _isOpeningChat.value = false
         }
@@ -384,6 +430,18 @@ class ChatViewModel(
             chatRepo.deleteMessageForEveryone(chatId, messageId)
                 .onSuccess { _chatToast.value = "বার্তা সবার জন্য মুছে ফেলা হয়েছে।" }
                 .onFailure { err -> _chatToast.value = err.toUserFriendlyFirestoreMessage("বার্তা মোছা যায়নি।") }
+        }
+    }
+
+    fun toggleMessageReaction(message: UserChatMessage, emoji: String) {
+        val chatId = _activeChatId.value ?: return
+        if (message.id.isBlank() || message.deletedForAll) return
+        if (checkBlockedBeforeSending()) return
+        viewModelScope.launch {
+            chatRepo.toggleMessageReaction(chatId, message.id, emoji, message.reactions)
+                .onFailure { err ->
+                    _chatToast.value = err.toUserFriendlyFirestoreMessage("রিঅ্যাকশন যোগ করা যায়নি।")
+                }
         }
     }
 
