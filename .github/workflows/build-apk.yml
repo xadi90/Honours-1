@@ -117,7 +117,28 @@ jobs:
           keytool -changealias -alias androiddebugkey -destalias upload -keystore upload-ci.jks -storepass android -keypass android
           gradle assembleRelease --no-daemon --stacktrace
           mkdir -p release-apk
-          cp app/build/outputs/apk/release/app-release.apk release-apk/HonoursSolution.apk
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR=$(find "$SDK_DIR/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/zipalign" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+            "$BUILD_TOOLS_DIR/zipalign" -p -f 4 app/build/outputs/apk/release/app-release.apk release-apk/HonoursSolution-aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks upload-ci.jks \
+              --ks-key-alias upload \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --min-sdk-version 21 \
+              --out release-apk/HonoursSolution.apk \
+              release-apk/HonoursSolution-aligned.apk
+            rm -f release-apk/HonoursSolution-aligned.apk release-apk/HonoursSolution.apk.idsig
+            "$BUILD_TOOLS_DIR/apksigner" verify --verbose release-apk/HonoursSolution.apk
+            "$BUILD_TOOLS_DIR/aapt2" dump badging release-apk/HonoursSolution.apk | head -n 5
+          else
+            cp app/build/outputs/apk/release/app-release.apk release-apk/HonoursSolution.apk
+          fi
+          ls -lh release-apk/HonoursSolution.apk
           rm -f upload-ci.jks
 
       - name: Upload APK Artifact
