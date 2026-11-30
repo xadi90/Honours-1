@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -79,6 +80,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.AdminLockoutState
+import com.example.core.ApkLinkVerification
+import com.example.core.UpdateChecker
 import com.example.core.formatBlockRemainingTime
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.model.AdminLog
@@ -337,8 +340,25 @@ fun AdminDashboardScreen(
     userUsageSummary: AdminUserUsageSummary = AdminUserUsageSummary(),
     onSeedAllPdfs: () -> Unit = {},
     authPolicy: AuthPolicyConfig = AuthPolicyConfig(),
-    onSaveAuthPolicy: (AuthPolicyConfig) -> Unit = {}
+    onSaveAuthPolicy: (AuthPolicyConfig) -> Unit = {},
+    appVersionInfo: Map<String, Any?> = emptyMap(),
+    apkVerification: UiState<ApkLinkVerification> = UiState.Idle,
+    onVerifyApkUrl: (String) -> Unit = {},
+    onPublishAppUpdate: (Int, String, String, String, Boolean) -> Unit = { _, _, _, _, _ -> }
 ) {
+    val currentAppCode = com.example.BuildConfig.VERSION_CODE
+    val savedCode = (appVersionInfo["versionCode"] as? Number)?.toInt() ?: (currentAppCode + 1)
+    val savedName = (appVersionInfo["versionName"] as? String).orEmpty().ifBlank { "1.0.${savedCode}" }
+    val savedUrl = (appVersionInfo["downloadUrl"] as? String).orEmpty().ifBlank { UpdateChecker.DEFAULT_RELEASE_APK_URL }
+    val savedNotes = (appVersionInfo["releaseNotes"] as? String).orEmpty()
+    val savedForce = appVersionInfo["forceUpdate"] as? Boolean ?: false
+
+    var updateCodeInput by remember(savedCode) { mutableStateOf(savedCode.toString()) }
+    var updateNameInput by remember(savedName) { mutableStateOf(savedName) }
+    var updateUrlInput by remember(savedUrl) { mutableStateOf(savedUrl) }
+    var updateNotesInput by remember(savedNotes) { mutableStateOf(savedNotes) }
+    var forceUpdateInput by remember(savedForce) { mutableStateOf(savedForce) }
+
     var modelName by remember(remoteConfig.modelName) { mutableStateOf(remoteConfig.modelName) }
     var sysInstructions by remember(remoteConfig.systemInstructions) { mutableStateOf(remoteConfig.systemInstructions) }
     var maintenanceMode by remember(remoteConfig.maintenanceMode) { mutableStateOf(remoteConfig.maintenanceMode) }
@@ -936,6 +956,126 @@ fun AdminDashboardScreen(
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("ডেভেলপার তথ্য সংরক্ষণ করুন")
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_app_update_publisher_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = "অ্যাপ অটো-আপডেট ও ভার্সন প্রকাশ",
+                            subtitle = "এখানে নতুন ভার্সন ও GitHub Release APK লিংক প্রকাশ করলে অ্যাপ চালু থাকা সকল ইউজার সাথে সাথে অটো-আপডেট পপ-আপ পাবেন।"
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = updateCodeInput,
+                                onValueChange = { updateCodeInput = it.filter(Char::isDigit) },
+                                label = { Text("Version Code") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f).testTag("admin_update_code_input")
+                            )
+                            OutlinedTextField(
+                                value = updateNameInput,
+                                onValueChange = { updateNameInput = it },
+                                label = { Text("Version Name") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.4f).testTag("admin_update_name_input")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = updateUrlInput,
+                            onValueChange = { updateUrlInput = it },
+                            label = { Text("Direct .apk Download URL (GitHub Release)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_update_url_input")
+                        )
+                        OutlinedTextField(
+                            value = updateNotesInput,
+                            onValueChange = { updateNotesInput = it },
+                            label = { Text("রিলিজ নোট / কী কী নতুন যুক্ত হয়েছে") },
+                            maxLines = 3,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_update_notes_input")
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("বাধ্যতামূলক আপডেট (Force Update)", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "চালু করলে আপডেট না করা পর্যন্ত ডায়ালগ বন্ধ করা যাবে না।",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = forceUpdateInput, onCheckedChange = { forceUpdateInput = it })
+                        }
+
+                        if (apkVerification is UiState.Success) {
+                            val check = apkVerification.data
+                            Surface(
+                                color = if (check.isValid) {
+                                    com.example.ui.theme.Emerald600.copy(alpha = 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = check.diagnosticMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (check.isValid) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = { onVerifyApkUrl(updateUrlInput) },
+                                enabled = apkVerification !is UiState.Loading,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("admin_verify_apk_url_button")
+                            ) {
+                                if (apkVerification is UiState.Loading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text("লিংক যাচাই", maxLines = 1)
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    val code = updateCodeInput.toIntOrNull() ?: (currentAppCode + 1)
+                                    onPublishAppUpdate(
+                                        code,
+                                        updateNameInput,
+                                        updateUrlInput,
+                                        updateNotesInput,
+                                        forceUpdateInput
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("admin_publish_update_button")
+                            ) {
+                                Icon(Icons.Default.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("আপডেট পুশ করুন", maxLines = 1)
+                            }
                         }
                     }
                 }

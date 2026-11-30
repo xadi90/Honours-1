@@ -719,26 +719,46 @@ fun SettingsScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         if (info.updateAvailable) {
-                                            Button(
-                                                onClick = {
-                                                    runCatching {
-                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.downloadUrl)))
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Icon(Icons.Default.OpenInBrowser, contentDescription = null)
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Download Latest APK")
-                                            }
-                                        }
-                                    }
-                                }
+                                             Button(
+                                                 onClick = {
+                                                     com.example.core.UpdateChecker.openApkDownloadExternally(
+                                                         context = context,
+                                                         url = info.downloadUrl
+                                                     )
+                                                 },
+                                                 modifier = Modifier.fillMaxWidth()
+                                             ) {
+                                                 Icon(Icons.Default.OpenInBrowser, contentDescription = null)
+                                                 Spacer(modifier = Modifier.width(6.dp))
+                                                 Text("Chrome দিয়ে নতুন APK ডাউনলোড করুন")
+                                             }
+                                         }
+                                     }
+                                 }
                             }
                             is UiState.Error -> {
                                 ErrorStateCard(message = updateState.message, onRetry = onCheckUpdates)
                             }
                             else -> Unit
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Xiaomi/MIUI ফোনে 'packageInfo is null' এড়াতে:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "• সর্বদা GitHub Releases থেকে সরাসরি HonoursSolution.apk ডাউনলোড করুন (Actions-এর .zip নয়)।\n• Messenger বা Telegram-এর ভেতরের ব্রাউজারে নয়, Chrome ব্রাউজারে ডাউনলোড করে Chrome-এর Downloads বা File Manager থেকে ইনস্টল করুন।",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

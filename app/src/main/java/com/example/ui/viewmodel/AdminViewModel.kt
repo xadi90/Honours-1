@@ -6,8 +6,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.AdminLockoutState
+import com.example.core.ApkLinkVerification
 import com.example.core.PdfUtils
 import com.example.core.PreferencesManager
+import com.example.core.UpdateChecker
 import com.example.core.toUserFriendlyFirestoreMessage
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.model.AdminLog
@@ -227,6 +229,19 @@ class AdminViewModel(
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val appVersionInfo: StateFlow<Map<String, Any?>> = firestoreRepo.observeVersionInfoMap()
+        .catch { err ->
+            val firestoreErr = generateSequence(err) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreErr == null && err is CancellationException) throw err
+            emit(emptyMap())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyMap())
+
+    private val _apkVerification = MutableStateFlow<UiState<ApkLinkVerification>>(UiState.Idle)
+    val apkVerification: StateFlow<UiState<ApkLinkVerification>> = _apkVerification.asStateFlow()
 
     val adminDepartments: StateFlow<List<Department>> = combine(
         firestoreRepo.observeAllDepartmentsForAdmin()
@@ -676,6 +691,36 @@ class AdminViewModel(
                 .onFailure { err ->
                     _adminToast.value = err.toUserFriendlyFirestoreMessage("ব্লক তোলা যায়নি।")
                 }
+        }
+    }
+
+    fun verifyApkDownloadUrl(url: String) {
+        viewModelScope.launch {
+            _apkVerification.value = UiState.Loading
+            val res = UpdateChecker.verifyApkDownloadUrl(url)
+            _apkVerification.value = UiState.Success(res)
+        }
+    }
+
+    fun publishAppVersionUpdate(
+        versionCode: Int,
+        versionName: String,
+        downloadUrl: String,
+        releaseNotes: String,
+        forceUpdate: Boolean
+    ) {
+        viewModelScope.launch {
+            firestoreRepo.saveAppVersionInfo(
+                versionCode = versionCode,
+                versionName = versionName,
+                downloadUrl = downloadUrl,
+                releaseNotes = releaseNotes,
+                forceUpdate = forceUpdate
+            ).onSuccess {
+                _adminToast.value = "সকল ব্যবহারকারীর কাছে v$versionName অটো-আপডেট পুশ করা হয়েছে!"
+            }.onFailure { err ->
+                _adminToast.value = err.toUserFriendlyFirestoreMessage("অ্যাপ আপডেট প্রকাশ করা যায়নি।")
+            }
         }
     }
 }

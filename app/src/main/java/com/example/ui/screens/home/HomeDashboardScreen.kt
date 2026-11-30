@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
@@ -138,7 +139,9 @@ fun HomeDashboardScreen(
     collegeSubtitleEn: String = "Sujat Ali Honours College, Pingna",
     onCollegePortalClick: () -> Unit = {},
     unreadChatCount: Int = 0,
-    onUserChatClick: () -> Unit = {}
+    onUserChatClick: () -> Unit = {},
+    campusUnreadCount: Int = 0,
+    onCampusBookClick: () -> Unit = {}
 ) {
     val studentName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "NU Student"
     val recentPdfs = remember(pdfs, recentPdfIds) {
@@ -555,6 +558,74 @@ fun HomeDashboardScreen(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Open Sujat Ali Honours College",
                         tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // CampusBook (Facebook-style Social Network Card)
+        item {
+            val fbBlue = Color(0xFF1877F2)
+            Card(
+                onClick = onCampusBookClick,
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = fbBlue),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_campus_book_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.size(50.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Public,
+                                contentDescription = "CampusBook",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "CampusBook • ক্যাম্পাসবুক",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            if (campusUnreadCount > 0) {
+                                Badge(
+                                    containerColor = Color.White,
+                                    contentColor = fbBlue
+                                ) {
+                                    Text("$campusUnreadCount")
+                                }
+                            }
+                        }
+                        Text(
+                            text = "স্টোরি, রঙিন পোস্ট, ৭টি রিঅ্যাকশন, বন্ধু তৈরি ও নোটিফিকেশন",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Open CampusBook",
+                        tint = Color.White
                     )
                 }
             }

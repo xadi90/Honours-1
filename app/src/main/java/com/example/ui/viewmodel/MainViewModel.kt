@@ -206,6 +206,11 @@ class MainViewModel(
     private val _updateState = MutableStateFlow<UiState<AppUpdateInfo>>(UiState.Idle)
     val updateState: StateFlow<UiState<AppUpdateInfo>> = _updateState.asStateFlow()
 
+    private val _updatePromptInfo = MutableStateFlow<AppUpdateInfo?>(null)
+    val updatePromptInfo: StateFlow<AppUpdateInfo?> = _updatePromptInfo.asStateFlow()
+
+    private var dismissedUpdateVersionName: String? = null
+
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
 
@@ -213,6 +218,38 @@ class MainViewModel(
         viewModelScope.launch {
             firestoreRepo.ensureUserProfileExists()
             _isAdmin.value = firestoreRepo.checkIsAdmin()
+        }
+        viewModelScope.launch {
+            firestoreRepo.observeVersionInfoMap()
+                .catch { error ->
+                    unwrapFirestoreErrorOrThrow(error, "version_info")
+                    emit(emptyMap())
+                }
+                .collect { versionMap ->
+                    val remoteCode = (versionMap["versionCode"] as? Number)?.toInt()
+                    val remoteName = versionMap["versionName"] as? String
+                    val remoteNotes = versionMap["releaseNotes"] as? String
+                    val remoteUrl = versionMap["downloadUrl"] as? String
+                    val remoteForce = versionMap["forceUpdate"] as? Boolean ?: false
+                    runCatching {
+                        UpdateChecker.checkForUpdates(
+                            remoteVersionCode = remoteCode,
+                            remoteVersionName = remoteName,
+                            remoteNotes = remoteNotes,
+                            remoteDownloadUrl = remoteUrl,
+                            remoteForceUpdate = remoteForce
+                        )
+                    }.onSuccess { info ->
+                        _updateState.value = UiState.Success(info)
+                        if (info.updateAvailable &&
+                            (info.forceUpdate || dismissedUpdateVersionName != info.latestVersionName)
+                        ) {
+                            _updatePromptInfo.value = info
+                        } else if (!info.updateAvailable) {
+                            _updatePromptInfo.value = null
+                        }
+                    }
+                }
         }
     }
 
@@ -452,6 +489,13 @@ class MainViewModel(
         }
     }
 
+    fun dismissUpdatePrompt() {
+        val current = _updatePromptInfo.value
+        if (current != null && current.forceUpdate) return
+        dismissedUpdateVersionName = current?.latestVersionName
+        _updatePromptInfo.value = null
+    }
+
     fun checkForAppUpdates() {
         viewModelScope.launch {
             _updateState.value = UiState.Loading
@@ -461,8 +505,18 @@ class MainViewModel(
                 val remoteName = versionMap["versionName"] as? String
                 val remoteNotes = versionMap["releaseNotes"] as? String
                 val remoteUrl = versionMap["downloadUrl"] as? String
-                val info = UpdateChecker.checkForUpdates(remoteCode, remoteName, remoteNotes, remoteUrl)
+                val remoteForce = versionMap["forceUpdate"] as? Boolean ?: false
+                val info = UpdateChecker.checkForUpdates(
+                    remoteVersionCode = remoteCode,
+                    remoteVersionName = remoteName,
+                    remoteNotes = remoteNotes,
+                    remoteDownloadUrl = remoteUrl,
+                    remoteForceUpdate = remoteForce
+                )
                 _updateState.value = UiState.Success(info)
+                if (info.updateAvailable) {
+                    _updatePromptInfo.value = info
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

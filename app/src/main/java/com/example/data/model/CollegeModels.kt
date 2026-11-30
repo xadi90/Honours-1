@@ -80,11 +80,41 @@ data class CollegePost(
     val text: String = "",
     val imageUrl: String = "",
     val likedBy: List<String> = emptyList(),
+    val reactions: Map<String, String> = emptyMap(),
+    val bgStyle: String = "",
+    val feeling: String = "",
+    val shareCount: Long = 0L,
     val commentCount: Long = 0L,
     val pinned: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    fun myReaction(uid: String): String? {
+        if (uid.isBlank()) return null
+        val mapped = reactions[uid]?.takeIf { it.isNotBlank() }
+        if (mapped != null) return mapped
+        return if (uid in likedBy) "👍" else null
+    }
+
+    fun totalReactionCount(): Int = (reactions.keys + likedBy).toSet().size
+
+    fun topReactionEmojis(): List<String> {
+        val counts = linkedMapOf<String, Int>()
+        for ((_, emoji) in reactions) {
+            if (emoji.isNotBlank()) {
+                counts[emoji] = (counts[emoji] ?: 0) + 1
+            }
+        }
+        val legacyThumbs = likedBy.count { it !in reactions.keys }
+        if (legacyThumbs > 0) {
+            counts["👍"] = (counts["👍"] ?: 0) + legacyThumbs
+        }
+        return counts.entries
+            .sortedByDescending { it.value }
+            .take(3)
+            .map { it.key }
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

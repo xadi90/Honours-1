@@ -87,7 +87,7 @@ import java.util.Locale
 
 private val FacebookBlue = Color(0xFF1877F2)
 
-internal val collegePostCategories = listOf(
+val collegePostCategories = listOf(
     "general" to "সাধারণ",
     "campus" to "ক্যাম্পাস",
     "notes" to "নোটস",
@@ -95,7 +95,7 @@ internal val collegePostCategories = listOf(
     "notice" to "নোটিশ"
 )
 
-internal fun postCategoryLabel(key: String): String =
+fun postCategoryLabel(key: String): String =
     collegePostCategories.firstOrNull { it.first == key }?.second ?: "সাধারণ"
 
 @Composable
@@ -707,7 +707,7 @@ internal fun CreateCollegePostDialog(
 }
 
 @Composable
-internal fun CollegePostCommentsDialog(
+fun CollegePostCommentsDialog(
     post: CollegePost,
     comments: List<CollegePostComment>,
     currentUserId: String,
@@ -876,7 +876,7 @@ internal fun CollegePostCommentsDialog(
 }
 
 @Composable
-internal fun ReportCollegePostDialog(
+fun ReportCollegePostDialog(
     post: CollegePost,
     onDismiss: () -> Unit,
     onSubmit: (reason: String, details: String) -> Unit
@@ -925,7 +925,7 @@ internal fun ReportCollegePostDialog(
     )
 }
 
-internal fun formatPostRelativeTime(timestamp: Timestamp?): String {
+fun formatPostRelativeTime(timestamp: Timestamp?): String {
     val date: Date = timestamp?.toDate() ?: return "এখনই"
     val diffSec = ((System.currentTimeMillis() - date.time) / 1000L).coerceAtLeast(0L)
     return when {

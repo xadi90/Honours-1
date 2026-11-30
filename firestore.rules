@@ -412,6 +412,10 @@ service cloud.firestore {
           ('imageUrl' in data && data.imageUrl is string && data.imageUrl.size() > 0)
         ) &&
         (!('likedBy' in data) || (data.likedBy is list && data.likedBy.size() <= 500)) &&
+        (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 500)) &&
+        (!('bgStyle' in data) || isBoundedString(data.bgStyle, 0, 30)) &&
+        (!('feeling' in data) || isBoundedString(data.feeling, 0, 60)) &&
+        (!('shareCount' in data) || (data.shareCount is int && data.shareCount >= 0 && data.shareCount <= 50000)) &&
         (!('commentCount' in data) || (data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 5000)) &&
         (!('pinned' in data) || data.pinned is bool) &&
         isValidTimestamp(data.createdAt) &&
@@ -419,6 +423,55 @@ service cloud.firestore {
         !('email' in data) &&
         !('phone' in data) &&
         !('phoneNumber' in data);
+    }
+
+    function isValidCampusStory(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+        (!('authorName' in data) || isBoundedString(data.authorName, 0, 120)) &&
+        (!('authorDept' in data) || isBoundedString(data.authorDept, 0, 120)) &&
+        (!('authorPhotoUrl' in data) || isValidCollegeImage(data.authorPhotoUrl)) &&
+        (!('text' in data) || isBoundedString(data.text, 0, 400)) &&
+        (!('imageUrl' in data) || isValidCollegeImage(data.imageUrl)) &&
+        (
+          ('text' in data && data.text is string && data.text.size() > 0) ||
+          ('imageUrl' in data && data.imageUrl is string && data.imageUrl.size() > 0)
+        ) &&
+        (!('bgStyle' in data) || isBoundedString(data.bgStyle, 0, 30)) &&
+        (!('viewedBy' in data) || (data.viewedBy is list && data.viewedBy.size() <= 500)) &&
+        isValidTimestamp(data.createdAt) &&
+        !('email' in data) &&
+        !('phone' in data) &&
+        !('phoneNumber' in data);
+    }
+
+    function isValidCampusFriendship(data) {
+      return ('userIds' in data) &&
+        data.userIds is list &&
+        data.userIds.size() == 2 &&
+        data.userIds[0] is string && data.userIds[0].size() >= 1 && data.userIds[0].size() <= 128 &&
+        data.userIds[1] is string && data.userIds[1].size() >= 1 && data.userIds[1].size() <= 128 &&
+        data.userIds[0] != data.userIds[1] &&
+        data.requesterId in data.userIds &&
+        data.receiverId in data.userIds &&
+        data.requesterId != data.receiverId &&
+        data.status in ['pending', 'accepted'] &&
+        (!('userNames' in data) || data.userNames is map) &&
+        (!('userDepts' in data) || data.userDepts is map) &&
+        (!('userPhotos' in data) || data.userPhotos is map) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCampusNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
+        (!('actorName' in data) || isBoundedString(data.actorName, 0, 120)) &&
+        (!('actorPhotoUrl' in data) || isValidCollegeImage(data.actorPhotoUrl)) &&
+        data.type in ['reaction', 'comment', 'friend_request', 'friend_accept'] &&
+        (!('targetId' in data) || isBoundedString(data.targetId, 0, 128)) &&
+        isBoundedString(data.message, 1, 300) &&
+        data.isRead is bool &&
+        isValidTimestamp(data.createdAt);
     }
 
     function isValidCollegePostComment(data) {
@@ -669,6 +722,8 @@ service cloud.firestore {
         incoming().authorId == request.auth.uid &&
         (!('pinned' in incoming()) || incoming().pinned == false || isCollegeManager()) &&
         (!('likedBy' in incoming()) || incoming().likedBy.size() == 0) &&
+        (!('reactions' in incoming()) || incoming().reactions.size() == 0) &&
+        (!('shareCount' in incoming()) || incoming().shareCount == 0) &&
         (!('commentCount' in incoming()) || incoming().commentCount == 0) &&
         isValidCollegePost(incoming());
       allow update: if isSignedIn() &&
@@ -680,11 +735,23 @@ service cloud.firestore {
           (
             existing().authorId == request.auth.uid &&
             !isSenderGloballyBlocked() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'category', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'category', 'bgStyle', 'feeling', 'updatedAt'])
           ) ||
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'updatedAt']) &&
-            incoming().get('likedBy', []).removeAll([request.auth.uid]) == existing().get('likedBy', []).removeAll([request.auth.uid])
+            incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'reactions', 'updatedAt']) &&
+            incoming().get('likedBy', []).removeAll([request.auth.uid]) == existing().get('likedBy', []).removeAll([request.auth.uid]) &&
+            (
+              !incoming().diff(existing()).affectedKeys().hasAny(['reactions']) ||
+              (
+                incoming().get('reactions', {}).diff(existing().get('reactions', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                (!(request.auth.uid in incoming().get('reactions', {})) || isBoundedString(incoming().get('reactions', {})[request.auth.uid], 1, 16))
+              )
+            )
+          ) ||
+          (
+            !isSenderGloballyBlocked() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['shareCount', 'updatedAt']) &&
+            incoming().shareCount == existing().get('shareCount', 0) + 1
           ) ||
           (
             !isSenderGloballyBlocked() &&
@@ -988,6 +1055,73 @@ service cloud.firestore {
           isAdmin()
         );
       }
+    }
+
+    // --- CampusBook (Facebook-style Social Network: Stories, Friendships, Notifications) ---
+    match /campus_stories/{storyId} {
+      allow get: if isSignedIn() && isValidId(storyId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(storyId) &&
+        !isSenderGloballyBlocked() &&
+        incoming().authorId == request.auth.uid &&
+        (!('viewedBy' in incoming()) || incoming().viewedBy.size() == 0) &&
+        isValidCampusStory(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(storyId) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidCampusStory(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['viewedBy']) &&
+        incoming().get('viewedBy', []).removeAll([request.auth.uid]) == existing().get('viewedBy', []).removeAll([request.auth.uid]);
+      allow delete: if isSignedIn() && isValidId(storyId) && (existing().authorId == request.auth.uid || isCollegeManager());
+    }
+
+    match /campus_friendships/{pairId} {
+      allow get: if isSignedIn() && isValidId(pairId) && (resource == null || request.auth.uid in resource.data.userIds);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.userIds;
+      allow create: if isSignedIn() &&
+        isValidId(pairId) &&
+        !isSenderGloballyBlocked() &&
+        incoming().requesterId == request.auth.uid &&
+        request.auth.uid in incoming().userIds &&
+        incoming().status == 'pending' &&
+        isValidCampusFriendship(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(pairId) &&
+        request.auth.uid in existing().userIds &&
+        existing().receiverId == request.auth.uid &&
+        existing().status == 'pending' &&
+        incoming().status == 'accepted' &&
+        incoming().userIds == existing().userIds &&
+        incoming().requesterId == existing().requesterId &&
+        incoming().receiverId == existing().receiverId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'userNames', 'userDepts', 'userPhotos', 'updatedAt']) &&
+        isValidCampusFriendship(incoming());
+      allow delete: if isSignedIn() && isValidId(pairId) && request.auth.uid in existing().userIds;
+    }
+
+    match /campus_notifications/{notifId} {
+      allow get: if isSignedIn() && isValidId(notifId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() &&
+        isValidId(notifId) &&
+        !isSenderGloballyBlocked() &&
+        incoming().actorId == request.auth.uid &&
+        incoming().userId != request.auth.uid &&
+        incoming().isRead == false &&
+        isValidCampusNotification(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(notifId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().actorId == existing().actorId &&
+        incoming().type == existing().type &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) &&
+        incoming().isRead is bool;
+      allow delete: if isSignedIn() && isValidId(notifId) && existing().userId == request.auth.uid;
     }
   }
 }

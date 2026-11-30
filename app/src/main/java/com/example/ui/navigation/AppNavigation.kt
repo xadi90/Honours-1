@@ -28,11 +28,14 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,6 +82,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.core.NetworkMonitor
 import com.example.core.PreferencesManager
+import com.example.core.UpdateChecker
 import com.example.core.ensureFirebaseReady
 import com.example.core.signOut
 import com.example.data.catalog.AcademicSeedCatalog
@@ -86,6 +90,7 @@ import com.example.data.model.AnswerLength
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.UiState
 import com.example.data.repository.AiRepository
+import com.example.data.repository.FirestoreCampusBookRepository
 import com.example.data.repository.FirestoreChatRepository
 import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.observeAuthPolicy
@@ -130,11 +135,13 @@ import com.example.ui.screens.profile.AboutDeveloperScreen
 import com.example.ui.screens.profile.BookmarkScreen
 import com.example.ui.screens.profile.ProfileScreen
 import com.example.ui.screens.profile.SettingsScreen
+import com.example.ui.screens.social.CampusBookScreen
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.HonoursSolutionTheme
 import com.example.ui.viewmodel.AcademicViewModel
 import com.example.ui.viewmodel.AdminViewModel
 import com.example.ui.viewmodel.AiViewModel
+import com.example.ui.viewmodel.CampusBookViewModel
 import com.example.ui.viewmodel.ChatViewModel
 import com.example.ui.viewmodel.MainViewModel
 import com.google.firebase.Firebase
@@ -272,6 +279,7 @@ private fun MainAuthenticatedShell(
 
     val firestoreRepo = remember(appContext) { FirestoreRepository(appContext) }
     val chatRepo = remember(appContext) { FirestoreChatRepository(appContext) }
+    val campusRepo = remember(appContext) { FirestoreCampusBookRepository(appContext) }
     val aiRepo = remember { AiRepository() }
     val networkMonitor = remember(appContext) { NetworkMonitor(appContext) }
 
@@ -325,6 +333,16 @@ private fun MainAuthenticatedShell(
         }
     )
 
+    val campusBookViewModel: CampusBookViewModel = viewModel(
+        key = "campus_book_$currentUserId",
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return CampusBookViewModel(firestoreRepo, campusRepo, currentUserId) as T
+            }
+        }
+    )
+
     // Collect Live StateFlows
     val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
     val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
@@ -349,6 +367,7 @@ private fun MainAuthenticatedShell(
     val isCollegeModerator by mainViewModel.isCollegeModerator.collectAsStateWithLifecycle()
     val canCustomizeCollege = isBackendAdmin || isCollegeModerator
     val updateState by mainViewModel.updateState.collectAsStateWithLifecycle()
+    val updatePromptInfo by mainViewModel.updatePromptInfo.collectAsStateWithLifecycle()
     val mainActionMsg by mainViewModel.actionMessage.collectAsStateWithLifecycle()
 
     val departmentsState by academicViewModel.departments.collectAsStateWithLifecycle()
@@ -396,6 +415,14 @@ private fun MainAuthenticatedShell(
     val isOpeningChat by chatViewModel.isOpeningChat.collectAsStateWithLifecycle()
     val chatToast by chatViewModel.chatToast.collectAsStateWithLifecycle()
     val myChatBlock by chatViewModel.myChatBlock.collectAsStateWithLifecycle()
+
+    val campusStories by campusBookViewModel.stories.collectAsStateWithLifecycle()
+    val campusFriendships by campusBookViewModel.friendships.collectAsStateWithLifecycle()
+    val campusNotifications by campusBookViewModel.notifications.collectAsStateWithLifecycle()
+    val unreadCampusNotifCount by campusBookViewModel.unreadNotificationCount.collectAsStateWithLifecycle()
+    val isSubmittingCampusStory by campusBookViewModel.isSubmittingStory.collectAsStateWithLifecycle()
+    val isSubmittingCampusPost by campusBookViewModel.isSubmittingPost.collectAsStateWithLifecycle()
+    val campusToast by campusBookViewModel.campusToast.collectAsStateWithLifecycle()
 
     val departments = (departmentsState as? UiState.Success)?.data ?: AcademicSeedCatalog.defaultDepartments
     val subjects = (subjectsState as? UiState.Success)?.data ?: AcademicSeedCatalog.starterSubjects
@@ -456,6 +483,12 @@ private fun MainAuthenticatedShell(
         chatToast?.let { msg ->
             snackbarHostState.showSnackbar(msg)
             chatViewModel.clearChatToast()
+        }
+    }
+    LaunchedEffect(campusToast) {
+        campusToast?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
+            campusBookViewModel.clearToast()
         }
     }
 
@@ -561,6 +594,13 @@ private fun MainAuthenticatedShell(
                         selected = currentRoute == AppRoutes.SUJAT_ALI_COLLEGE,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.SUJAT_ALI_COLLEGE) },
                         icon = { Icon(Icons.Default.AccountBalance, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("ক্যাম্পাসবুক (CampusBook)") },
+                        selected = currentRoute == AppRoutes.CAMPUS_BOOK,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.CAMPUS_BOOK) },
+                        icon = { Icon(Icons.Default.Public, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
@@ -724,7 +764,9 @@ private fun MainAuthenticatedShell(
                             collegeSubtitleEn = collegeProfile.collegeNameEn,
                             onCollegePortalClick = { navController.navigate(AppRoutes.SUJAT_ALI_COLLEGE) },
                             unreadChatCount = totalUnreadChatCount,
-                            onUserChatClick = { navController.navigate(AppRoutes.USER_CHAT_LIST) }
+                            onUserChatClick = { navController.navigate(AppRoutes.USER_CHAT_LIST) },
+                            campusUnreadCount = unreadCampusNotifCount,
+                            onCampusBookClick = { navController.navigate(AppRoutes.CAMPUS_BOOK) }
                         )
                     }
 
@@ -1153,6 +1195,99 @@ private fun MainAuthenticatedShell(
                         )
                     }
 
+                    composable(AppRoutes.CAMPUS_BOOK) {
+                        val bookmarkedPostIds = remember(bookmarks) {
+                            bookmarks.filter { it.itemType == "college_post" }.map { it.targetId }.toSet()
+                        }
+                        val activePostIdForComments by mainViewModel.activePostIdForComments.collectAsStateWithLifecycle()
+                        CampusBookScreen(
+                            currentUserId = currentUserId,
+                            currentUserProfile = userProfile,
+                            canModerate = canCustomizeCollege,
+                            posts = collegePosts,
+                            stories = campusStories,
+                            friendships = campusFriendships,
+                            notifications = campusNotifications,
+                            directoryUsers = chatDirectoryUsers,
+                            activePostIdForComments = activePostIdForComments,
+                            activePostComments = activePostComments,
+                            bookmarkedPostIds = bookmarkedPostIds,
+                            unreadChatCount = totalUnreadChatCount,
+                            isSubmittingPost = isSubmittingCampusPost,
+                            isSubmittingStory = isSubmittingCampusStory,
+                            onBackClick = { navController.popBackStack() },
+                            onOpenMessenger = { navController.navigate(AppRoutes.USER_CHAT_LIST) },
+                            onMessageUser = { partner ->
+                                chatViewModel.openChatWithUser(partner, userProfile) { chatId ->
+                                    navController.navigate(AppRoutes.userChatRoom(chatId))
+                                }
+                            },
+                            onEditProfile = { navigateTopTab(AppRoutes.PROFILE) },
+                            onCreatePost = { category, text, imageUrl, bgStyle, feeling, onSuccess ->
+                                campusBookViewModel.createSocialPost(
+                                    profile = userProfile,
+                                    category = category,
+                                    text = text,
+                                    imageUrl = imageUrl,
+                                    bgStyle = bgStyle,
+                                    feeling = feeling,
+                                    onSuccess = onSuccess
+                                )
+                            },
+                            onReactToPost = { post, emoji ->
+                                campusBookViewModel.reactToPost(post, emoji, userProfile)
+                            },
+                            onSharePost = { post ->
+                                campusBookViewModel.recordPostShare(post.id)
+                            },
+                            onToggleBookmarkPost = { post ->
+                                mainViewModel.toggleBookmark(
+                                    itemType = "college_post",
+                                    targetId = post.id,
+                                    title = post.authorName.ifBlank { "CampusBook পোস্ট" },
+                                    subtitle = post.text.take(80).ifBlank { post.authorDept }
+                                )
+                            },
+                            onTogglePinPost = { post -> mainViewModel.togglePinCollegePost(post) },
+                            onDeletePost = { postId -> mainViewModel.deleteCollegePost(postId) },
+                            onReportPost = { post, reason, details ->
+                                mainViewModel.reportCollegePost(post, reason, details)
+                            },
+                            onOpenComments = { postId -> mainViewModel.openPostComments(postId) },
+                            onCloseComments = { mainViewModel.closePostComments() },
+                            onAddComment = { post, commentText, onSuccess ->
+                                campusBookViewModel.addSocialComment(post, userProfile, commentText, onSuccess)
+                            },
+                            onDeleteComment = { postId, commentId ->
+                                mainViewModel.deleteCollegePostComment(postId, commentId)
+                            },
+                            onCreateStory = { text, imageUrl, bgStyle, onSuccess ->
+                                campusBookViewModel.createStory(userProfile, text, imageUrl, bgStyle, onSuccess)
+                            },
+                            onMarkStoryViewed = { storyId ->
+                                campusBookViewModel.markStoryViewed(storyId)
+                            },
+                            onDeleteStory = { storyId ->
+                                campusBookViewModel.deleteStory(storyId)
+                            },
+                            onSendFriendRequest = { target ->
+                                campusBookViewModel.sendFriendRequest(userProfile, target)
+                            },
+                            onAcceptFriendRequest = { req ->
+                                campusBookViewModel.acceptFriendRequest(req, userProfile)
+                            },
+                            onRemoveFriendship = { pairId, msg ->
+                                campusBookViewModel.removeFriendship(pairId, msg)
+                            },
+                            onMarkNotificationRead = { notifId ->
+                                campusBookViewModel.markNotificationRead(notifId)
+                            },
+                            onMarkAllNotificationsRead = {
+                                campusBookViewModel.markAllNotificationsRead()
+                            }
+                        )
+                    }
+
                     composable(AppRoutes.USER_CHAT_LIST) {
                         UserChatListScreen(
                             currentUserId = currentUserId,
@@ -1297,6 +1432,8 @@ private fun MainAuthenticatedShell(
                         val adminSubjects by adminViewModel.adminSubjects.collectAsStateWithLifecycle()
                         val adminPdfs by adminViewModel.adminPdfs.collectAsStateWithLifecycle()
                         val adminAuthPolicy by adminViewModel.authPolicy.collectAsStateWithLifecycle()
+                        val appVersionInfo by adminViewModel.appVersionInfo.collectAsStateWithLifecycle()
+                        val apkVerification by adminViewModel.apkVerification.collectAsStateWithLifecycle()
                         val openReportsCount = (reportsState as? UiState.Success)?.data?.count { it.status == "open" } ?: 0
                         val pendingPurchasesCount = (purchaseRequestsState as? UiState.Success)?.data?.count { it.status == "pending" } ?: 0
                         AdminDashboardScreen(
@@ -1325,7 +1462,13 @@ private fun MainAuthenticatedShell(
                             userUsageSummary = usageSummary,
                             onSeedAllPdfs = { adminViewModel.seedAllHonoursPdfs() },
                             authPolicy = adminAuthPolicy,
-                            onSaveAuthPolicy = { adminViewModel.saveAuthPolicy(it) }
+                            onSaveAuthPolicy = { adminViewModel.saveAuthPolicy(it) },
+                            appVersionInfo = appVersionInfo,
+                            apkVerification = apkVerification,
+                            onVerifyApkUrl = { url -> adminViewModel.verifyApkDownloadUrl(url) },
+                            onPublishAppUpdate = { code, name, url, notes, force ->
+                                adminViewModel.publishAppVersionUpdate(code, name, url, notes, force)
+                            }
                         )
                     }
 
@@ -1449,16 +1592,79 @@ private fun MainAuthenticatedShell(
             config = aiLimitConfig,
             myRequests = myPurchaseRequests,
             onDismiss = { aiViewModel.dismissBuyLimitPrompt() },
-            onSubmitRequest = { pkgTitle, credits, price, method, sender, trx ->
-                mainViewModel.submitAiLimitPurchaseRequest(
-                    packageTitle = pkgTitle,
-                    creditsAmount = credits,
-                    priceBdt = price,
-                    paymentMethod = method,
-                    senderNumber = sender,
-                    transactionId = trx
-                )
-            }
-        )
+                onSubmitRequest = { pkgTitle, credits, price, method, sender, trx ->
+                    mainViewModel.submitAiLimitPurchaseRequest(
+                        packageTitle = pkgTitle,
+                        creditsAmount = credits,
+                        priceBdt = price,
+                        paymentMethod = method,
+                        senderNumber = sender,
+                        transactionId = trx
+                    )
+                }
+            )
+        }
+
+        val liveUpdatePrompt = updatePromptInfo
+        if (liveUpdatePrompt != null && liveUpdatePrompt.updateAvailable) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!liveUpdatePrompt.forceUpdate) {
+                        mainViewModel.dismissUpdatePrompt()
+                    }
+                },
+                icon = {
+                    Icon(
+                        Icons.Default.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = {
+                    Text(
+                        text = "নতুন আপডেট চলে এসেছে! (v${liveUpdatePrompt.latestVersionName})",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column {
+                        Text(
+                            text = liveUpdatePrompt.releaseNotes.ifBlank {
+                                "অ্যাপের নতুন ভার্সন প্রকাশিত হয়েছে। সর্বশেষ ফিচার ও দ্রুত পারফরম্যান্সের জন্য এখনই আপডেট করুন।"
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "টিপস: Xiaomi ফোনে কোনো সমস্যা ছাড়া ইনস্টল করতে Chrome দিয়ে ডাউনলোড হয়ে গেলে Chrome Downloads থেকেই Install করুন।",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            UpdateChecker.openApkDownloadExternally(
+                                context = context,
+                                url = liveUpdatePrompt.downloadUrl
+                            )
+                        },
+                        modifier = Modifier.testTag("auto_update_download_button")
+                    ) {
+                        Text("এখনই আপডেট করুন")
+                    }
+                },
+                dismissButton = {
+                    if (!liveUpdatePrompt.forceUpdate) {
+                        TextButton(
+                            onClick = { mainViewModel.dismissUpdatePrompt() },
+                            modifier = Modifier.testTag("auto_update_later_button")
+                        ) {
+                            Text("পরে করবো")
+                        }
+                    }
+                }
+            )
+        }
     }
-}

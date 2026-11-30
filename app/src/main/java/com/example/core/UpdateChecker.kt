@@ -1,5 +1,8 @@
 package com.example.core
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,18 +19,28 @@ data class AppUpdateInfo(
     val releaseNotes: String,
     val downloadUrl: String,
     val updateAvailable: Boolean,
-    val sourceLabel: String
+    val sourceLabel: String,
+    val forceUpdate: Boolean = false
+)
+
+data class ApkLinkVerification(
+    val isValid: Boolean,
+    val statusCode: Int,
+    val contentLengthBytes: Long,
+    val diagnosticMessage: String
 )
 
 object UpdateChecker {
     private const val GITHUB_RELEASES_API =
         "https://api.github.com/repos/xadi90/Honours-1/releases/latest"
-    private const val DIRECT_GITHUB_APK_URL =
+    const val DEFAULT_RELEASE_APK_URL =
         "https://github.com/xadi90/Honours-1/releases/latest/download/HonoursSolution.apk"
     private const val OFFICIAL_WEBSITE_URL = "https://honours-solution.pages.dev"
 
     private val client by lazy {
         OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .build()
@@ -37,14 +50,18 @@ object UpdateChecker {
         remoteVersionCode: Int? = null,
         remoteVersionName: String? = null,
         remoteNotes: String? = null,
-        remoteDownloadUrl: String? = null
+        remoteDownloadUrl: String? = null,
+        remoteForceUpdate: Boolean = false
     ): AppUpdateInfo = withContext(Dispatchers.IO) {
         val currentCode = BuildConfig.VERSION_CODE
         val currentName = BuildConfig.VERSION_NAME
 
-        // 1. Prefer Firestore-managed version_info when populated by Admin
+        // 1. Prefer Firestore-managed version_info when populated by Admin (instant push)
         if (remoteVersionCode != null && remoteVersionCode > 0 && !remoteVersionName.isNullOrBlank()) {
-            val url = remoteDownloadUrl?.takeIf { it.startsWith("https://") } ?: DIRECT_GITHUB_APK_URL
+            val url = remoteDownloadUrl?.trim()?.takeIf { it.startsWith("https://") }
+                ?: DEFAULT_RELEASE_APK_URL
+            val isNewer = remoteVersionCode > currentCode ||
+                compareSemanticVersions(remoteVersionName, currentName) > 0
             return@withContext AppUpdateInfo(
                 currentVersionCode = currentCode,
                 currentVersionName = currentName,
@@ -52,12 +69,13 @@ object UpdateChecker {
                 latestVersionName = remoteVersionName,
                 releaseNotes = remoteNotes.orEmpty(),
                 downloadUrl = url,
-                updateAvailable = remoteVersionCode > currentCode,
-                sourceLabel = "Official Honours Solution Server"
+                updateAvailable = isNewer,
+                sourceLabel = "Official Honours Solution Server",
+                forceUpdate = remoteForceUpdate && isNewer
             )
         }
 
-        // 2. Fallback to GitHub Releases API check (prefers direct .apk asset URL)
+        // 2. Fallback to GitHub Releases API check (prefers direct .apk binary asset URL)
         try {
             val request = Request.Builder()
                 .url(GITHUB_RELEASES_API)
@@ -91,7 +109,8 @@ object UpdateChecker {
                         releaseNotes = notes,
                         downloadUrl = directApkUrl.ifBlank { htmlUrl },
                         updateAvailable = isNewer,
-                        sourceLabel = "GitHub Releases"
+                        sourceLabel = "GitHub Releases",
+                        forceUpdate = false
                     )
                 }
             }
@@ -106,11 +125,103 @@ object UpdateChecker {
             releaseNotes = "You are running the latest installed version.",
             downloadUrl = OFFICIAL_WEBSITE_URL,
             updateAvailable = false,
-            sourceLabel = "Installed Build"
+            sourceLabel = "Installed Build",
+            forceUpdate = false
         )
     }
 
-    private fun compareSemanticVersions(remote: String, local: String): Int {
+    suspend fun verifyApkDownloadUrl(url: String): ApkLinkVerification = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        if (!cleanUrl.startsWith("https://")) {
+            return@withContext ApkLinkVerification(
+                isValid = false,
+                statusCode = 0,
+                contentLengthBytes = 0L,
+                diagnosticMessage = "ডাউনলোড লিংকটি অবশ্যই https:// দিয়ে শুরু হতে হবে।"
+            )
+        }
+        return@withContext try {
+            val req = Request.Builder()
+                .url(cleanUrl)
+                .header("Range", "bytes=0-63")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val code = resp.code
+                val contentType = resp.header("Content-Type").orEmpty().lowercase()
+                val contentRange = resp.header("Content-Range").orEmpty()
+                val reportedSize = contentRange.substringAfterLast("/", "")
+                    .toLongOrNull()
+                    ?: resp.header("Content-Length")?.toLongOrNull()
+                    ?: 0L
+                val headBytes = resp.body?.bytes() ?: ByteArray(0)
+                val hasZipMagic = headBytes.size >= 2 &&
+                    headBytes[0] == 0x50.toByte() &&
+                    headBytes[1] == 0x4B.toByte()
+                val looksHtml = "text/html" in contentType ||
+                    String(headBytes.take(32).toByteArray()).lowercase().let {
+                        "<html" in it || "<!doctype" in it
+                    }
+
+                when {
+                    code !in 200..299 -> ApkLinkVerification(
+                        isValid = false,
+                        statusCode = code,
+                        contentLengthBytes = reportedSize,
+                        diagnosticMessage = "HTTP $code: লিংক পাওয়া যায়নি। GitHub repo টি Public আছে কিনা ও Latest Release-এ .apk ফাইল আছে কিনা দেখুন।"
+                    )
+                    looksHtml || !hasZipMagic -> ApkLinkVerification(
+                        isValid = false,
+                        statusCode = code,
+                        contentLengthBytes = reportedSize,
+                        diagnosticMessage = "লিংকটি সরাসরি APK ফাইল নয় (ওয়েবপেইজ/HTML রিটার্ন করছে)। এই কারণেই ফোনে packageInfo is null আসে!"
+                    )
+                    else -> {
+                        val sizeMb = if (reportedSize > 0L) {
+                            String.format("%.1f MB", reportedSize / (1024.0 * 1024.0))
+                        } else {
+                            "Verified APK"
+                        }
+                        ApkLinkVerification(
+                            isValid = true,
+                            statusCode = code,
+                            contentLengthBytes = reportedSize,
+                            diagnosticMessage = "APK লিংক সম্পূর্ণ সঠিক ($sizeMb • Valid ZIP/APK)!"
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            ApkLinkVerification(
+                isValid = false,
+                statusCode = 0,
+                contentLengthBytes = 0L,
+                diagnosticMessage = "নেটওয়ার্ক ত্রুটি: ${e.localizedMessage ?: "লিংক যাচাই করা যায়নি"}"
+            )
+        }
+    }
+
+    fun openApkDownloadExternally(context: Context, url: String): Boolean {
+        val cleanUrl = url.trim().ifBlank { DEFAULT_RELEASE_APK_URL }
+        val baseIntent = Intent(Intent.ACTION_VIEW, Uri.parse(cleanUrl)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        // Prefer Chrome directly on Xiaomi/MIUI so it never opens inside Messenger/Telegram WebView
+        val chromeIntent = Intent(baseIntent).apply {
+            setPackage("com.android.chrome")
+        }
+        return runCatching {
+            context.startActivity(chromeIntent)
+            true
+        }.getOrElse {
+            runCatching {
+                context.startActivity(baseIntent)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    internal fun compareSemanticVersions(remote: String, local: String): Int {
         val rParts = remote.split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
         val lParts = local.split(".").map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
         val maxLen = maxOf(rParts.size, lParts.size)

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 private val ALLOWED_POST_CATEGORIES = setOf("general", "notice", "notes", "question", "campus")
+private val ALLOWED_BG_STYLES = setOf("", "fb_blue", "sunset", "emerald", "purple", "crimson", "gold")
 
 private fun FirestoreRepository.resolvePostAuthorName(profile: UserProfile?): String {
     val fromProfile = profile?.displayName?.trim().orEmpty()
@@ -77,7 +78,9 @@ suspend fun FirestoreRepository.createCollegePost(
     profile: UserProfile?,
     category: String,
     text: String,
-    imageUrl: String = ""
+    imageUrl: String = "",
+    bgStyle: String = "",
+    feeling: String = ""
 ): Result<Unit> {
     val docRef = db.collection("college_posts").document()
     return try {
@@ -91,6 +94,8 @@ suspend fun FirestoreRepository.createCollegePost(
             "ছবির ফরম্যাট বা সাইজ সঠিক নয়।"
         }
         val safeCategory = if (category in ALLOWED_POST_CATEGORIES) category else "general"
+        val safeBgStyle = if (cleanImage.isBlank() && bgStyle in ALLOWED_BG_STYLES) bgStyle else ""
+        val safeFeeling = feeling.trim().take(50)
 
         docRef.set(
             mapOf(
@@ -103,6 +108,10 @@ suspend fun FirestoreRepository.createCollegePost(
                 "text" to cleanText,
                 "imageUrl" to cleanImage,
                 "likedBy" to emptyList<String>(),
+                "reactions" to emptyMap<String, String>(),
+                "bgStyle" to safeBgStyle,
+                "feeling" to safeFeeling,
+                "shareCount" to 0L,
                 "commentCount" to 0L,
                 "pinned" to false,
                 "createdAt" to FieldValue.serverTimestamp(),
@@ -121,14 +130,46 @@ suspend fun FirestoreRepository.createCollegePost(
 suspend fun FirestoreRepository.toggleLikeCollegePost(
     postId: String,
     currentlyLiked: Boolean
+): Result<Unit> = setCollegePostReaction(
+    postId = postId,
+    emoji = "👍",
+    currentlySameReaction = currentlyLiked
+)
+
+suspend fun FirestoreRepository.setCollegePostReaction(
+    postId: String,
+    emoji: String,
+    currentlySameReaction: Boolean
 ): Result<Unit> {
     val path = "college_posts/$postId"
     return try {
         val uid = requireUserId()
-        val likeOp = if (currentlyLiked) FieldValue.arrayRemove(uid) else FieldValue.arrayUnion(uid)
+        val safeEmoji = emoji.trim().take(8).ifBlank { "👍" }
+        val likeOp = if (currentlySameReaction) FieldValue.arrayRemove(uid) else FieldValue.arrayUnion(uid)
+        val reactionOp: Any = if (currentlySameReaction) FieldValue.delete() else safeEmoji
         db.document(path).update(
             mapOf(
                 "likedBy" to likeOp,
+                "reactions.$uid" to reactionOp,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, path)
+        Result.failure(e)
+    }
+}
+
+suspend fun FirestoreRepository.incrementCollegePostShare(postId: String): Result<Unit> {
+    val path = "college_posts/$postId"
+    return try {
+        requireUserId()
+        db.document(path).update(
+            mapOf(
+                "shareCount" to FieldValue.increment(1L),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()

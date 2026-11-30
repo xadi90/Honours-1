@@ -1394,3 +1394,189 @@ test("Sujat Ali College Facebook-style posts & comments: students post/like/comm
   await assertSucceeds(modDb.collection("college_posts").doc("post_1").delete());
 });
 
+test("App Auto-Update version_info & CampusBook social features: reactions, colored posts, stories, friendships, notifications", async () => {
+  const CAROL_UID = "carol_campus_3";
+  const adminDb = testEnv.authenticatedContext("admin_uid_cb", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const carolDb = testEnv.authenticatedContext(CAROL_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // 1. Auto-update app_settings/version_info: student cannot write, admin can write, student can read
+  await assertFails(
+    aliceDb.collection("app_settings").doc("version_info").set({
+      versionCode: 99,
+      versionName: "9.9.9",
+      downloadUrl: "https://example.com/fake.apk",
+      forceUpdate: true,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("app_settings").doc("version_info").set({
+      versionCode: 15,
+      versionName: "1.0.5",
+      downloadUrl: "https://github.com/xadi90/Honours-1/releases/latest/download/HonoursSolution.apk",
+      releaseNotes: "ক্যাম্পাসবুক ও অটো-আপডেট",
+      forceUpdate: true,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("app_settings").doc("version_info").get());
+
+  // 2. CampusBook CollegePost: bgStyle, feeling, multi-emoji reactions, shareCount +1
+  await assertSucceeds(
+    aliceDb.collection("college_posts").doc("cb_post_1").set({
+      authorId: ALICE_UID,
+      authorName: "Ayesha",
+      authorDept: "রাষ্ট্রবিজ্ঞান",
+      authorYear: 2,
+      authorPhotoUrl: "",
+      category: "campus",
+      text: "শুভ সকাল সুজাত আলী অনার্স কলেজ!",
+      imageUrl: "",
+      bgStyle: "sunset",
+      feeling: "খুশি 😊",
+      likedBy: [],
+      reactions: {},
+      shareCount: 0,
+      commentCount: 0,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob reacts with ❤️ and updates likedBy; Bob cannot overwrite Alice's reaction
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("cb_post_1").update({
+      likedBy: [BOB_UID],
+      [`reactions.${BOB_UID}`]: "❤️",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+  await assertFails(
+    bobDb.collection("college_posts").doc("cb_post_1").update({
+      likedBy: [BOB_UID],
+      [`reactions.${ALICE_UID}`]: "😡",
+      updatedAt: new Date(Date.now() - 750),
+    })
+  );
+
+  // Share counter increments by +1 only; +5 jump fails
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("cb_post_1").update({
+      shareCount: 1,
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+  await assertFails(
+    bobDb.collection("college_posts").doc("cb_post_1").update({
+      shareCount: 6,
+      updatedAt: new Date(Date.now() - 650),
+    })
+  );
+
+  // 3. CampusBook Stories: student creates, Bob marks self viewedBy (spoofing Carol denied), owner deletes
+  await assertSucceeds(
+    aliceDb.collection("campus_stories").doc("story_1").set({
+      authorId: ALICE_UID,
+      authorName: "Ayesha",
+      authorDept: "রাষ্ট্রবিজ্ঞান",
+      authorPhotoUrl: "",
+      text: "আজ ক্যাম্পাসে দারুণ দিন!",
+      imageUrl: "",
+      bgStyle: "fb_blue",
+      viewedBy: [],
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(bobDb.collection("campus_stories").get());
+  await assertSucceeds(
+    bobDb.collection("campus_stories").doc("story_1").update({
+      viewedBy: [BOB_UID],
+    })
+  );
+  await assertFails(
+    bobDb.collection("campus_stories").doc("story_1").update({
+      viewedBy: [BOB_UID, CAROL_UID],
+    })
+  );
+  await assertFails(bobDb.collection("campus_stories").doc("story_1").delete());
+  await assertSucceeds(aliceDb.collection("campus_stories").doc("story_1").delete());
+
+  // 4. CampusBook Friendships: non-existent check, pending request, receiver-only accept, outsider denied
+  const pairId = ALICE_UID <= BOB_UID ? `${ALICE_UID}_${BOB_UID}` : `${BOB_UID}_${ALICE_UID}`;
+  await assertSucceeds(aliceDb.collection("campus_friendships").doc(pairId).get());
+  await assertSucceeds(
+    aliceDb.collection("campus_friendships").doc(pairId).set({
+      userIds: [ALICE_UID, BOB_UID],
+      requesterId: ALICE_UID,
+      receiverId: BOB_UID,
+      status: "pending",
+      userNames: { [ALICE_UID]: "Ayesha", [BOB_UID]: "Rahim" },
+      userDepts: { [ALICE_UID]: "রাষ্ট্রবিজ্ঞান", [BOB_UID]: "ইতিহাস" },
+      userPhotos: { [ALICE_UID]: "", [BOB_UID]: "" },
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  // Outsider Carol cannot read or write; requester Alice cannot self-accept
+  await assertFails(carolDb.collection("campus_friendships").doc(pairId).get());
+  await assertFails(
+    aliceDb.collection("campus_friendships").doc(pairId).update({
+      status: "accepted",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  // Receiver Bob accepts; then participant Alice can unfriend (delete)
+  await assertSucceeds(
+    bobDb.collection("campus_friendships").doc(pairId).update({
+      status: "accepted",
+      updatedAt: new Date(Date.now() - 450),
+    })
+  );
+  await assertSucceeds(aliceDb.collection("campus_friendships").doc(pairId).delete());
+
+  // 5. CampusBook Notifications: actor creates unread for recipient; self-notify or spoofed read denied
+  await assertFails(
+    aliceDb.collection("campus_notifications").doc("notif_self").set({
+      userId: ALICE_UID,
+      actorId: ALICE_UID,
+      actorName: "Ayesha",
+      actorPhotoUrl: "",
+      type: "reaction",
+      targetId: "cb_post_1",
+      message: "Self",
+      isRead: false,
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("campus_notifications").doc("notif_1").set({
+      userId: ALICE_UID,
+      actorId: BOB_UID,
+      actorName: "Rahim",
+      actorPhotoUrl: "",
+      type: "reaction",
+      targetId: "cb_post_1",
+      message: "Rahim আপনার পোস্টে ❤️ দিয়েছেন",
+      isRead: false,
+      createdAt: now,
+    })
+  );
+  await assertFails(carolDb.collection("campus_notifications").doc("notif_1").get());
+  await assertSucceeds(
+    aliceDb.collection("campus_notifications").where("userId", "==", ALICE_UID).get()
+  );
+  await assertSucceeds(
+    aliceDb.collection("campus_notifications").doc("notif_1").update({
+      isRead: true,
+    })
+  );
+});
+
+

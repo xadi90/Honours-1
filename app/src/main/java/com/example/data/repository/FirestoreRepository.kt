@@ -610,6 +610,11 @@ class FirestoreRepository(
                 )
             }
 
+    fun observeVersionInfoMap(): Flow<Map<String, Any?>> =
+        db.collection("app_settings").document("version_info")
+            .snapshots()
+            .map { snap -> snap.data ?: emptyMap() }
+
     suspend fun getVersionInfoMap(): Map<String, Any?> {
         return try {
             val snap = db.collection("app_settings").document("version_info").get().await()
@@ -1239,6 +1244,44 @@ class FirestoreRepository(
                 SetOptions.merge()
             ).await()
             logAdminAction("UPDATE_DEVELOPER_PROFILE", "Updated developer info ($cleanName)")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveAppVersionInfo(
+        versionCode: Int,
+        versionName: String,
+        downloadUrl: String,
+        releaseNotes: String,
+        forceUpdate: Boolean
+    ): Result<Unit> {
+        val path = "app_settings/version_info"
+        return try {
+            requireUserId()
+            val cleanCode = versionCode.coerceAtLeast(1)
+            val cleanName = versionName.trim().take(40).ifBlank { "1.0.$cleanCode" }
+            val cleanUrl = downloadUrl.trim().take(500)
+                .ifBlank { com.example.core.UpdateChecker.DEFAULT_RELEASE_APK_URL }
+            require(cleanUrl.startsWith("https://")) {
+                "ডাউনলোড লিংকটি অবশ্যই https:// দিয়ে শুরু হতে হবে।"
+            }
+            db.document(path).set(
+                mapOf(
+                    "versionCode" to cleanCode.toLong(),
+                    "versionName" to cleanName,
+                    "downloadUrl" to cleanUrl,
+                    "releaseNotes" to releaseNotes.trim().take(1500),
+                    "forceUpdate" to forceUpdate,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+            logAdminAction("PUBLISH_APP_UPDATE", "v$cleanName (code=$cleanCode, force=$forceUpdate)")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

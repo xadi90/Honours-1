@@ -422,6 +422,10 @@
         "text": { "type": "string" },
         "imageUrl": { "type": "string" },
         "likedBy": { "type": "array" },
+        "reactions": { "type": "object" },
+        "bgStyle": { "type": "string" },
+        "feeling": { "type": "string" },
+        "shareCount": { "type": "integer" },
         "commentCount": { "type": "integer" },
         "pinned": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -458,6 +462,57 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "blockedUntil", "durationMinutes", "updatedAt"]
+    },
+    "CampusStory": {
+      "title": "CampusStory",
+      "description": "24-hour CampusBook student story",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorDept": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "bgStyle": { "type": "string" },
+        "viewedBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "createdAt"]
+    },
+    "CampusFriendship": {
+      "title": "CampusFriendship",
+      "description": "Bidirectional CampusBook friendship request or accepted friend connection",
+      "type": "object",
+      "properties": {
+        "userIds": { "type": "array" },
+        "requesterId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "userNames": { "type": "object" },
+        "userDepts": { "type": "object" },
+        "userPhotos": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userIds", "requesterId", "receiverId", "status", "createdAt", "updatedAt"]
+    },
+    "CampusNotification": {
+      "title": "CampusNotification",
+      "description": "CampusBook social notification (reactions, comments, friend requests)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "actorId": { "type": "string" },
+        "actorName": { "type": "string" },
+        "actorPhotoUrl": { "type": "string" },
+        "type": { "type": "string", "enum": ["reaction", "comment", "friend_request", "friend_accept"] },
+        "targetId": { "type": "string" },
+        "message": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actorId", "type", "message", "isRead", "createdAt"]
     }
   },
   "firestore": {
@@ -556,6 +611,18 @@
     "/chats/{chatId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/UserChatMessage" },
       "description": "Messages inside a student chat thread"
+    },
+    "/campus_stories/{storyId}": {
+      "schema": { "$ref": "#/entities/CampusStory" },
+      "description": "CampusBook 24-hour social stories"
+    },
+    "/campus_friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/CampusFriendship" },
+      "description": "CampusBook friend requests and friend lists"
+    },
+    "/campus_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/CampusNotification" },
+      "description": "CampusBook activity notifications"
     }
   }
 }
