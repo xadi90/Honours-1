@@ -1640,5 +1640,176 @@ test("App Auto-Update version_info & CampusBook social features: reactions, colo
   );
 });
 
+test("High Security + Disguised Twitter features: Study Threads, 1-tap Echo/Repost, Quote-Post & Safe URL Rules", async () => {
+  const CAROL_UID = "carol_sec_3";
+  const adminDb = testEnv.authenticatedContext("admin_uid_sec", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const carolDb = testEnv.authenticatedContext(CAROL_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // 1. Unsafe actionUrl (javascript:, http://) blocked on college_sections; https:// and mailto: succeed
+  await assertFails(
+    adminDb.collection("college_sections").doc("sec_xss").set({
+      blockType: "notice",
+      title: "Bad Action Link",
+      actionUrl: "javascript:alert(1)",
+      status: "published",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    adminDb.collection("college_sections").doc("sec_http").set({
+      blockType: "notice",
+      title: "Cleartext Link",
+      actionUrl: "http://untrusted.example.com/apk",
+      status: "published",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("college_sections").doc("sec_mailto").set({
+      blockType: "link",
+      title: "কলেজ অফিস ইমেইল",
+      actionUrl: "mailto:office@sujatalicollege.edu.bd",
+      status: "published",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 2. app_settings/version_info requires strict https:// downloadUrl
+  await assertFails(
+    adminDb.collection("app_settings").doc("version_info").set({
+      versionCode: 20,
+      versionName: "2.0.0",
+      downloadUrl: "http://insecure.example.com/app.apk",
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("app_settings").doc("version_info").set({
+      versionCode: 20,
+      versionName: "2.0.0",
+      downloadUrl: "https://github.com/xadi90/Honours-1/releases/download/v2.0.0/HonoursSolution.apk",
+      updatedAt: now,
+    })
+  );
+
+  // 3. Study Note Thread ("নোট সিরিজ"): max 4 follow-up parts allowed, 5 parts denied
+  await assertFails(
+    aliceDb.collection("college_posts").doc("thread_too_long").set({
+      authorId: ALICE_UID,
+      authorName: "Ayesha",
+      authorDept: "রাষ্ট্রবিজ্ঞান",
+      authorYear: 2,
+      category: "notes",
+      text: "পর্ব ১",
+      threadItems: ["পর্ব ২", "পর্ব ৩", "পর্ব ৪", "পর্ব ৫", "পর্ব ৬"],
+      likedBy: [],
+      commentCount: 0,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("college_posts").doc("thread_ok").set({
+      authorId: ALICE_UID,
+      authorName: "Ayesha",
+      authorDept: "রাষ্ট্রবিজ্ঞান",
+      authorYear: 2,
+      category: "notes",
+      text: "পর্ব ১: অ্যারিস্টটলের রাষ্ট্রচিন্তা পরিচিতি",
+      threadItems: [
+        "পর্ব ২: সরকারের শ্রেণিবিভাগ",
+        "পর্ব ৩: পরীক্ষার সম্ভাব্য প্রশ্ন"
+      ],
+      hashtags: ["#নোটস"],
+      likedBy: [],
+      repostedBy: [],
+      repostCount: 0,
+      shareCount: 0,
+      commentCount: 0,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 4. 1-tap Echo (Repost): Bob echoes (+1 with own UID); Carol tampering repostCount (+2) or adding Bob fails
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("thread_ok").update({
+      repostedBy: [BOB_UID],
+      repostCount: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    carolDb.collection("college_posts").doc("thread_ok").update({
+      repostedBy: [BOB_UID, CAROL_UID],
+      repostCount: 5,
+      updatedAt: new Date(Date.now() - 450),
+    })
+  );
+  await assertFails(
+    carolDb.collection("college_posts").doc("thread_ok").update({
+      repostedBy: [CAROL_UID],
+      repostCount: 2,
+      updatedAt: new Date(Date.now() - 440),
+    })
+  );
+  // Bob can remove own echo (-1)
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("thread_ok").update({
+      repostedBy: [],
+      repostCount: 0,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // 5. Quote-post + "repost" alert notification
+  await assertSucceeds(
+    carolDb.collection("college_posts").doc("quote_ok").set({
+      authorId: CAROL_UID,
+      authorName: "Carol",
+      authorDept: "ইতিহাস",
+      authorYear: 1,
+      category: "notes",
+      text: "খুবই কাজের নোট সিরিজ!",
+      quotedPostId: "thread_ok",
+      quotedAuthorName: "Ayesha",
+      quotedAuthorDept: "রাষ্ট্রবিজ্ঞান",
+      quotedText: "পর্ব ১: অ্যারিস্টটলের রাষ্ট্রচিন্তা পরিচিতি",
+      likedBy: [],
+      repostedBy: [],
+      repostCount: 0,
+      shareCount: 0,
+      commentCount: 0,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    carolDb.collection("campus_notifications").doc("notif_repost_1").set({
+      userId: ALICE_UID,
+      actorId: CAROL_UID,
+      actorName: "Carol",
+      actorPhotoUrl: "",
+      type: "repost",
+      targetId: "thread_ok",
+      message: "Carol আপনার পোস্টটি কোট-শেয়ার করেছেন।",
+      isRead: false,
+      createdAt: now,
+    })
+  );
+});
+
 
 

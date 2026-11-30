@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
@@ -93,6 +94,7 @@ import com.example.data.repository.AiRepository
 import com.example.data.repository.FirestoreCampusBookRepository
 import com.example.data.repository.FirestoreChatRepository
 import com.example.data.repository.FirestoreRepository
+import com.example.data.repository.FootballRepository
 import com.example.data.repository.observeAuthPolicy
 import com.example.ui.components.LoadingStateBox
 import com.example.ui.components.OfflineStatusBanner
@@ -121,6 +123,7 @@ import com.example.ui.screens.exams.McqPracticeScreen
 import com.example.ui.screens.exams.ModelTestScreen
 import com.example.ui.screens.exams.PreviousQuestionScreen
 import com.example.ui.screens.exams.SuggestionScreen
+import com.example.ui.screens.football.FootballCenterScreen
 import com.example.ui.screens.home.GlobalSearchScreen
 import com.example.ui.screens.home.HomeDashboardScreen
 import com.example.ui.screens.library.AllDepartmentsPdfLibraryScreen
@@ -143,6 +146,7 @@ import com.example.ui.viewmodel.AdminViewModel
 import com.example.ui.viewmodel.AiViewModel
 import com.example.ui.viewmodel.CampusBookViewModel
 import com.example.ui.viewmodel.ChatViewModel
+import com.example.ui.viewmodel.FootballViewModel
 import com.example.ui.viewmodel.MainViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -611,6 +615,13 @@ private fun MainAuthenticatedShell(
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
+                        label = { Text("ফুটবল লাইভ স্কোর (Football)") },
+                        selected = currentRoute == AppRoutes.FOOTBALL_CENTER,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.FOOTBALL_CENTER) },
+                        icon = { Icon(Icons.Default.SportsSoccer, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
                         label = { Text("রাষ্ট্রবিজ্ঞান বিভাগ (১ম–৪র্থ বর্ষ)") },
                         selected = currentRoute == AppRoutes.POLITICAL_SCIENCE,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.POLITICAL_SCIENCE) },
@@ -766,7 +777,8 @@ private fun MainAuthenticatedShell(
                             unreadChatCount = totalUnreadChatCount,
                             onUserChatClick = { navController.navigate(AppRoutes.USER_CHAT_LIST) },
                             campusUnreadCount = unreadCampusNotifCount,
-                            onCampusBookClick = { navController.navigate(AppRoutes.CAMPUS_BOOK) }
+                            onCampusBookClick = { navController.navigate(AppRoutes.CAMPUS_BOOK) },
+                            onFootballCenterClick = { navController.navigate(AppRoutes.FOOTBALL_CENTER) }
                         )
                     }
 
@@ -1223,7 +1235,7 @@ private fun MainAuthenticatedShell(
                                 }
                             },
                             onEditProfile = { navigateTopTab(AppRoutes.PROFILE) },
-                            onCreatePost = { category, text, imageUrl, bgStyle, feeling, pollOptions, hashtags, onSuccess ->
+                            onCreatePost = { category, text, imageUrl, bgStyle, feeling, pollOptions, hashtags, threadItems, quotedPost, onSuccess ->
                                 campusBookViewModel.createSocialPost(
                                     profile = userProfile,
                                     category = category,
@@ -1233,10 +1245,12 @@ private fun MainAuthenticatedShell(
                                     feeling = feeling,
                                     pollOptions = pollOptions,
                                     hashtags = hashtags,
+                                    threadItems = threadItems,
+                                    quotedPost = quotedPost,
                                     onSuccess = onSuccess
                                 )
                             },
-                            onEditPost = { postId, category, text, bgStyle, feeling, hashtags, onSuccess ->
+                            onEditPost = { postId, category, text, bgStyle, feeling, hashtags, threadItems, onSuccess ->
                                 campusBookViewModel.editSocialPost(
                                     postId = postId,
                                     category = category,
@@ -1244,8 +1258,12 @@ private fun MainAuthenticatedShell(
                                     bgStyle = bgStyle,
                                     feeling = feeling,
                                     hashtags = hashtags,
+                                    threadItems = threadItems,
                                     onSuccess = onSuccess
                                 )
+                            },
+                            onEchoRepost = { post ->
+                                campusBookViewModel.toggleEchoRepost(post, userProfile)
                             },
                             onVotePoll = { post, optionIndex ->
                                 campusBookViewModel.voteOnPoll(post, optionIndex)
@@ -1301,6 +1319,23 @@ private fun MainAuthenticatedShell(
                             onMarkAllNotificationsRead = {
                                 campusBookViewModel.markAllNotificationsRead()
                             }
+                        )
+                    }
+
+                    composable(AppRoutes.FOOTBALL_CENTER) {
+                        val footballRepo = remember { FootballRepository() }
+                        val footballViewModel: FootballViewModel = viewModel(
+                            key = "football_center",
+                            factory = object : ViewModelProvider.Factory {
+                                @Suppress("UNCHECKED_CAST")
+                                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                                    return FootballViewModel(footballRepo, prefs) as T
+                                }
+                            }
+                        )
+                        FootballCenterScreen(
+                            viewModel = footballViewModel,
+                            onBackClick = { navController.popBackStack() }
                         )
                     }
 

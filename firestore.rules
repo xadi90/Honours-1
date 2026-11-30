@@ -324,6 +324,17 @@ service cloud.firestore {
       );
     }
 
+    function isValidSafeActionUrl(url) {
+      return url is string && (
+        url == '' ||
+        (url.size() <= 500 && (
+          url.matches('^https://.*') ||
+          url.matches('^mailto:.*') ||
+          url.matches('^tel:.*')
+        ))
+      );
+    }
+
     function isValidCollegeSection(data) {
       return data.blockType in ['notice', 'principal', 'department', 'routine', 'faculty', 'admission', 'link', 'custom'] &&
         isBoundedString(data.title, 1, 200) &&
@@ -334,7 +345,7 @@ service cloud.firestore {
         (!('accentStyle' in data) || data.accentStyle in ['primary', 'gold', 'emerald', 'teal', 'crimson']) &&
         (!('layoutSpan' in data) || data.layoutSpan in ['full', 'half']) &&
         (!('actionLabel' in data) || isBoundedString(data.actionLabel, 0, 80)) &&
-        (!('actionUrl' in data) || isBoundedString(data.actionUrl, 0, 500)) &&
+        (!('actionUrl' in data) || isValidSafeActionUrl(data.actionUrl)) &&
         (!('imageUrl' in data) || isValidCollegeImage(data.imageUrl)) &&
         (!('pinned' in data) || data.pinned is bool) &&
         (!('sortOrder' in data) || data.sortOrder is int) &&
@@ -407,12 +418,25 @@ service cloud.firestore {
         (!('category' in data) || data.category in ['general', 'notice', 'notes', 'question', 'campus']) &&
         (!('text' in data) || isBoundedString(data.text, 0, 4000)) &&
         (!('imageUrl' in data) || isValidCollegeImage(data.imageUrl)) &&
+        (!('threadItems' in data) || (
+          data.threadItems is list &&
+          data.threadItems.size() <= 4 &&
+          (data.threadItems.size() == 0 || isBoundedString(data.threadItems[0], 1, 1250))
+        )) &&
+        (!('quotedPostId' in data) || isBoundedString(data.quotedPostId, 0, 128)) &&
+        (!('quotedAuthorName' in data) || isBoundedString(data.quotedAuthorName, 0, 120)) &&
+        (!('quotedAuthorDept' in data) || isBoundedString(data.quotedAuthorDept, 0, 120)) &&
+        (!('quotedText' in data) || isBoundedString(data.quotedText, 0, 600)) &&
         (
           ('text' in data && data.text is string && data.text.size() > 0) ||
-          ('imageUrl' in data && data.imageUrl is string && data.imageUrl.size() > 0)
+          ('imageUrl' in data && data.imageUrl is string && data.imageUrl.size() > 0) ||
+          ('quotedPostId' in data && data.quotedPostId is string && data.quotedPostId.size() > 0) ||
+          ('pollOptions' in data && data.pollOptions is list && data.pollOptions.size() >= 2)
         ) &&
         (!('likedBy' in data) || (data.likedBy is list && data.likedBy.size() <= 500)) &&
         (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 500)) &&
+        (!('repostedBy' in data) || (data.repostedBy is list && data.repostedBy.size() <= 500)) &&
+        (!('repostCount' in data) || (data.repostCount is int && data.repostCount >= 0 && data.repostCount <= 50000)) &&
         (!('bgStyle' in data) || isBoundedString(data.bgStyle, 0, 30)) &&
         (!('feeling' in data) || isBoundedString(data.feeling, 0, 60)) &&
         (!('pollOptions' in data) || (data.pollOptions is list && data.pollOptions.size() <= 4)) &&
@@ -426,6 +450,26 @@ service cloud.firestore {
         !('email' in data) &&
         !('phone' in data) &&
         !('phoneNumber' in data);
+    }
+
+    function isValidCollegePostEdit(data) {
+      return (!('category' in data) || data.category in ['general', 'notice', 'notes', 'question', 'campus']) &&
+        (!('text' in data) || isBoundedString(data.text, 0, 4000)) &&
+        (!('imageUrl' in data) || isValidCollegeImage(data.imageUrl)) &&
+        (!('bgStyle' in data) || isBoundedString(data.bgStyle, 0, 30)) &&
+        (!('feeling' in data) || isBoundedString(data.feeling, 0, 60)) &&
+        (!('hashtags' in data) || (data.hashtags is list && data.hashtags.size() <= 6)) &&
+        (!('threadItems' in data) || (
+          data.threadItems is list &&
+          data.threadItems.size() <= 4 &&
+          (data.threadItems.size() == 0 || isBoundedString(data.threadItems[0], 1, 1250))
+        )) &&
+        (
+          ('text' in data && data.text is string && data.text.size() > 0) ||
+          ('imageUrl' in data && data.imageUrl is string && data.imageUrl.size() > 0) ||
+          ('quotedPostId' in data && data.quotedPostId is string && data.quotedPostId.size() > 0) ||
+          ('pollOptions' in data && data.pollOptions is list && data.pollOptions.size() >= 2)
+        );
     }
 
     function isValidCampusStory(data) {
@@ -470,7 +514,7 @@ service cloud.firestore {
         data.actorId is string && data.actorId.size() >= 1 && data.actorId.size() <= 128 &&
         (!('actorName' in data) || isBoundedString(data.actorName, 0, 120)) &&
         (!('actorPhotoUrl' in data) || isValidCollegeImage(data.actorPhotoUrl)) &&
-        data.type in ['reaction', 'comment', 'friend_request', 'friend_accept'] &&
+        data.type in ['reaction', 'comment', 'repost', 'friend_request', 'friend_accept'] &&
         (!('targetId' in data) || isBoundedString(data.targetId, 0, 128)) &&
         isBoundedString(data.message, 1, 300) &&
         data.isRead is bool &&
@@ -726,6 +770,8 @@ service cloud.firestore {
         (!('pinned' in incoming()) || incoming().pinned == false || isCollegeManager()) &&
         (!('likedBy' in incoming()) || incoming().likedBy.size() == 0) &&
         (!('reactions' in incoming()) || incoming().reactions.size() == 0) &&
+        (!('repostedBy' in incoming()) || incoming().repostedBy.size() == 0) &&
+        (!('repostCount' in incoming()) || incoming().repostCount == 0) &&
         (!('pollVotes' in incoming()) || incoming().pollVotes.size() == 0) &&
         (!('shareCount' in incoming()) || incoming().shareCount == 0) &&
         (!('commentCount' in incoming()) || incoming().commentCount == 0) &&
@@ -734,50 +780,79 @@ service cloud.firestore {
         isValidId(postId) &&
         incoming().authorId == existing().authorId &&
         incoming().createdAt == existing().createdAt &&
-        isValidCollegePost(incoming()) &&
+        isValidTimestamp(incoming().updatedAt) &&
         (
           (
-            existing().authorId == request.auth.uid &&
-            !isSenderGloballyBlocked() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'category', 'bgStyle', 'feeling', 'hashtags', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) &&
+            incoming().pinned is bool &&
+            isCollegeManager()
           ) ||
           (
-            incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'reactions', 'updatedAt']) &&
-            incoming().get('likedBy', []).removeAll([request.auth.uid]) == existing().get('likedBy', []).removeAll([request.auth.uid]) &&
             (
-              !incoming().diff(existing()).affectedKeys().hasAny(['reactions']) ||
               (
-                incoming().get('reactions', {}).diff(existing().get('reactions', {})).affectedKeys().hasOnly([request.auth.uid]) &&
-                (!(request.auth.uid in incoming().get('reactions', {})) || isBoundedString(incoming().get('reactions', {})[request.auth.uid], 1, 16))
+                existing().authorId == request.auth.uid &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'category', 'bgStyle', 'feeling', 'hashtags', 'threadItems', 'updatedAt']) &&
+                isValidCollegePostEdit(incoming())
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'reactions', 'updatedAt']) &&
+                (!('likedBy' in incoming()) || (incoming().likedBy is list && incoming().likedBy.size() <= 500)) &&
+                (!('reactions' in incoming()) || (incoming().reactions is map && incoming().reactions.size() <= 500)) &&
+                incoming().get('likedBy', []).removeAll([request.auth.uid]) == existing().get('likedBy', []).removeAll([request.auth.uid]) &&
+                (
+                  !incoming().diff(existing()).affectedKeys().hasAny(['reactions']) ||
+                  (
+                    incoming().get('reactions', {}).diff(existing().get('reactions', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                    (!(request.auth.uid in incoming().get('reactions', {})) || isBoundedString(incoming().get('reactions', {})[request.auth.uid], 1, 16))
+                  )
+                )
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['repostedBy', 'repostCount', 'updatedAt']) &&
+                incoming().repostedBy is list && incoming().repostedBy.size() <= 500 &&
+                incoming().repostCount is int && incoming().repostCount >= 0 && incoming().repostCount <= 50000 &&
+                incoming().repostedBy.removeAll([request.auth.uid]) == existing().get('repostedBy', []).removeAll([request.auth.uid]) &&
+                (
+                  (
+                    !(request.auth.uid in existing().get('repostedBy', [])) &&
+                    (request.auth.uid in incoming().repostedBy) &&
+                    incoming().repostCount == existing().get('repostCount', 0) + 1
+                  ) ||
+                  (
+                    (request.auth.uid in existing().get('repostedBy', [])) &&
+                    !(request.auth.uid in incoming().repostedBy) &&
+                    existing().get('repostCount', 0) > 0 &&
+                    incoming().repostCount == existing().get('repostCount', 0) - 1
+                  )
+                )
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['pollVotes', 'updatedAt']) &&
+                existing().get('pollOptions', []).size() >= 2 &&
+                incoming().pollVotes is map && incoming().pollVotes.size() <= 1000 &&
+                incoming().pollVotes.diff(existing().get('pollVotes', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+                request.auth.uid in incoming().pollVotes &&
+                incoming().pollVotes[request.auth.uid] is int &&
+                incoming().pollVotes[request.auth.uid] >= 0 &&
+                incoming().pollVotes[request.auth.uid] < existing().get('pollOptions', []).size()
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['shareCount', 'updatedAt']) &&
+                incoming().shareCount is int &&
+                incoming().shareCount <= 50000 &&
+                incoming().shareCount == existing().get('shareCount', 0) + 1
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']) &&
+                incoming().commentCount is int &&
+                incoming().commentCount <= 5000 &&
+                (
+                  incoming().commentCount == existing().get('commentCount', 0) + 1 ||
+                  (existing().get('commentCount', 0) > 0 && incoming().commentCount == existing().get('commentCount', 0) - 1)
+                )
               )
-            )
-          ) ||
-          (
-            !isSenderGloballyBlocked() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['pollVotes', 'updatedAt']) &&
-            existing().get('pollOptions', []).size() >= 2 &&
-            incoming().get('pollVotes', {}).diff(existing().get('pollVotes', {})).affectedKeys().hasOnly([request.auth.uid]) &&
-            request.auth.uid in incoming().get('pollVotes', {}) &&
-            incoming().get('pollVotes', {})[request.auth.uid] is int &&
-            incoming().get('pollVotes', {})[request.auth.uid] >= 0 &&
-            incoming().get('pollVotes', {})[request.auth.uid] < existing().get('pollOptions', []).size()
-          ) ||
-          (
-            !isSenderGloballyBlocked() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['shareCount', 'updatedAt']) &&
-            incoming().shareCount == existing().get('shareCount', 0) + 1
-          ) ||
-          (
-            !isSenderGloballyBlocked() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']) &&
-            (
-              incoming().commentCount == existing().get('commentCount', 0) + 1 ||
-              (existing().get('commentCount', 0) > 0 && incoming().commentCount == existing().get('commentCount', 0) - 1)
-            )
-          ) ||
-          (
-            isCollegeManager() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+            ) &&
+            !isSenderGloballyBlocked()
           )
         );
       allow delete: if isSignedIn() && isValidId(postId) && (existing().authorId == request.auth.uid || isCollegeManager());
@@ -839,8 +914,15 @@ service cloud.firestore {
           (!('emailJsPublicKey' in incoming()) || isBoundedString(incoming().emailJsPublicKey, 0, 120))
         ) ||
         (
+          settingId == 'version_info' &&
+          isAdmin() &&
+          (!('downloadUrl' in incoming()) || (incoming().downloadUrl is string && incoming().downloadUrl.size() <= 500 && incoming().downloadUrl.matches('^https://.*'))) &&
+          (!('versionCode' in incoming()) || (incoming().versionCode is int && incoming().versionCode >= 1))
+        ) ||
+        (
           settingId != 'sujat_ali_college' &&
           settingId != 'auth_policy' &&
+          settingId != 'version_info' &&
           isAdmin()
         )
       );

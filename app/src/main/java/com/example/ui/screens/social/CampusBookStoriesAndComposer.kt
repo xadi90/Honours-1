@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -311,6 +314,7 @@ internal fun CampusBookComposerCard(
         startWithColors: Boolean,
         startWithFeelings: Boolean,
         startWithPoll: Boolean,
+        startWithThread: Boolean,
         initialCategory: String
     ) -> Unit
 ) {
@@ -333,7 +337,7 @@ internal fun CampusBookComposerCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ChatAvatar(
@@ -343,7 +347,7 @@ internal fun CampusBookComposerCard(
                     sizeDp = 42
                 )
                 Surface(
-                    onClick = { onOpenComposer(false, false, false, false, "campus") },
+                    onClick = { onOpenComposer(false, false, false, false, false, "campus") },
                     shape = RoundedCornerShape(16.dp),
                     color = CampusClubTeal.copy(alpha = 0.07f),
                     border = BorderStroke(1.dp, CampusClubTeal.copy(alpha = 0.22f)),
@@ -353,17 +357,34 @@ internal fun CampusBookComposerCard(
                         .testTag("campus_composer_prompt_button")
                 ) {
                     Text(
-                        text = "${myName.substringBefore(" ")}, আজকের নোট, প্রশ্ন বা পোল শেয়ার করুন...",
+                        text = "${myName.substringBefore(" ")}, আজকের নোট সিরিজ, প্রশ্ন বা পোল লিখুন...",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
                     )
+                }
+                Surface(
+                    onClick = { onOpenComposer(false, false, true, false, false, "campus") },
+                    shape = CircleShape,
+                    color = CampusClubGold.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("campus_composer_feeling_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Default.Mood,
+                            contentDescription = "অনুভূতি",
+                            tint = Color(0xFFB45309),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
-            // 4-Tile Studio Action Dock (Photo | Live Poll | Color Quote | Study Q&A)
+            // 4-Tile Studio Action Dock (Photo | Study Thread | Live Poll | Color Card)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -373,16 +394,25 @@ internal fun CampusBookComposerCard(
                     icon = Icons.Default.PhotoLibrary,
                     container = CampusClubEmerald.copy(alpha = 0.12f),
                     tint = CampusClubEmerald,
-                    onClick = { onOpenComposer(true, false, false, false, "campus") },
+                    onClick = { onOpenComposer(true, false, false, false, false, "campus") },
                     modifier = Modifier.weight(1f),
                     testTag = "campus_composer_photo_btn"
+                )
+                StudioActionChip(
+                    label = "নোট সিরিজ",
+                    icon = Icons.AutoMirrored.Filled.LibraryBooks,
+                    container = CampusClubTeal.copy(alpha = 0.13f),
+                    tint = CampusClubTeal,
+                    onClick = { onOpenComposer(false, false, false, false, true, "notes") },
+                    modifier = Modifier.weight(1.1f),
+                    testTag = "campus_composer_thread_btn"
                 )
                 StudioActionChip(
                     label = "লাইভ পোল",
                     icon = Icons.Default.BarChart,
                     container = CampusClubIndigo.copy(alpha = 0.12f),
                     tint = CampusClubIndigo,
-                    onClick = { onOpenComposer(false, false, false, true, "campus") },
+                    onClick = { onOpenComposer(false, false, false, true, false, "campus") },
                     modifier = Modifier.weight(1.1f),
                     testTag = "campus_composer_poll_btn"
                 )
@@ -391,18 +421,9 @@ internal fun CampusBookComposerCard(
                     icon = Icons.Default.Palette,
                     container = CampusClubCoral.copy(alpha = 0.12f),
                     tint = CampusClubCoral,
-                    onClick = { onOpenComposer(false, true, false, false, "campus") },
+                    onClick = { onOpenComposer(false, true, false, false, false, "campus") },
                     modifier = Modifier.weight(1.1f),
                     testTag = "campus_composer_color_btn"
-                )
-                StudioActionChip(
-                    label = "অনুভূতি",
-                    icon = Icons.Default.Mood,
-                    container = CampusClubGold.copy(alpha = 0.16f),
-                    tint = Color(0xFFB45309),
-                    onClick = { onOpenComposer(false, false, true, false, "campus") },
-                    modifier = Modifier.weight(1f),
-                    testTag = "campus_composer_feeling_btn"
                 )
             }
         }
@@ -449,10 +470,12 @@ private fun StudioActionChip(
 internal fun CampusSocialPostComposerDialog(
     currentUserProfile: UserProfile?,
     editingPost: CollegePost? = null,
+    quotingPost: CollegePost? = null,
     initialStartWithPhoto: Boolean,
     initialStartWithColors: Boolean,
     initialStartWithFeelings: Boolean,
     initialStartWithPoll: Boolean,
+    initialStartWithThread: Boolean = false,
     initialCategory: String = "campus",
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
@@ -463,31 +486,53 @@ internal fun CampusSocialPostComposerDialog(
         bgStyle: String,
         feeling: String,
         pollOptions: List<String>,
-        hashtags: List<String>
+        hashtags: List<String>,
+        threadItems: List<String>
     ) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isEditMode = editingPost != null
+    val isQuoteMode = quotingPost != null && !isEditMode
 
-    var text by remember(editingPost?.id) { mutableStateOf(editingPost?.text.orEmpty()) }
-    var category by remember(editingPost?.id) { mutableStateOf(editingPost?.category ?: initialCategory) }
-    var selectedBgStyle by remember(editingPost?.id) {
+    var text by remember(editingPost?.id, quotingPost?.id) { mutableStateOf(editingPost?.text.orEmpty()) }
+    var category by remember(editingPost?.id, quotingPost?.id) { mutableStateOf(editingPost?.category ?: initialCategory) }
+    var selectedBgStyle by remember(editingPost?.id, quotingPost?.id) {
         mutableStateOf(
-            editingPost?.bgStyle ?: if (initialStartWithColors && !initialStartWithPoll) "emerald" else ""
+            if (isQuoteMode || initialStartWithThread) ""
+            else editingPost?.bgStyle ?: if (initialStartWithColors && !initialStartWithPoll) "emerald" else ""
         )
     }
-    var selectedFeeling by remember(editingPost?.id) { mutableStateOf(editingPost?.feeling.orEmpty()) }
+    var selectedFeeling by remember(editingPost?.id, quotingPost?.id) { mutableStateOf(editingPost?.feeling.orEmpty()) }
     var showFeelingPicker by remember { mutableStateOf(initialStartWithFeelings) }
-    var imageDataUri by remember(editingPost?.id) { mutableStateOf(editingPost?.imageUrl.orEmpty()) }
+    var imageDataUri by remember(editingPost?.id, quotingPost?.id) { mutableStateOf(editingPost?.imageUrl.orEmpty()) }
     var isProcessingPhoto by remember { mutableStateOf(false) }
     var photoError by remember { mutableStateOf<String?>(null) }
 
-    var enablePoll by remember(editingPost?.id) { mutableStateOf(initialStartWithPoll && !isEditMode) }
-    val pollInputs = remember(editingPost?.id) {
+    var enablePoll by remember(editingPost?.id, quotingPost?.id) {
+        mutableStateOf(initialStartWithPoll && !isEditMode && !isQuoteMode)
+    }
+    val pollInputs = remember(editingPost?.id, quotingPost?.id) {
         mutableStateListOf("", "")
     }
-    val selectedHashtags = remember(editingPost?.id) {
+    var enableThread by remember(editingPost?.id, initialStartWithThread) {
+        mutableStateOf(
+            !isQuoteMode && (
+                initialStartWithThread || !(editingPost?.threadItems.isNullOrEmpty())
+                )
+        )
+    }
+    val threadInputs = remember(editingPost?.id, initialStartWithThread) {
+        mutableStateListOf<String>().apply {
+            val existing = editingPost?.threadItems.orEmpty()
+            if (existing.isNotEmpty()) {
+                addAll(existing.take(4))
+            } else if (initialStartWithThread) {
+                add("")
+            }
+        }
+    }
+    val selectedHashtags = remember(editingPost?.id, quotingPost?.id) {
         mutableStateListOf<String>().apply {
             addAll(editingPost?.hashtags.orEmpty())
         }
@@ -544,7 +589,12 @@ internal fun CampusSocialPostComposerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isEditMode) "পোস্ট এডিট করুন" else "ক্যাম্পাস স্টুডিও • নতুন পোস্ট",
+                        text = when {
+                            isEditMode -> "পোস্ট এডিট করুন"
+                            isQuoteMode -> "মতামতসহ কোট-পোস্ট"
+                            enableThread -> "নোট সিরিজ • সংযুক্ত পোস্ট"
+                            else -> "ক্যাম্পাস স্টুডিও • নতুন পোস্ট"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = CampusClubDeep
@@ -589,8 +639,44 @@ internal fun CampusSocialPostComposerDialog(
                     }
                 }
 
+                // Attached Quote-Post Preview Card (if quoting)
+                if (quotingPost != null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CampusClubEmerald.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, CampusClubEmerald.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.Default.FormatQuote, contentDescription = null, tint = CampusClubEmerald, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "${quotingPost.authorName.ifBlank { "শিক্ষার্থী" }} (${quotingPost.authorDept})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = CampusClubDeep
+                                )
+                            }
+                            Text(
+                                text = quotingPost.text.ifBlank { "📊 লাইভ পোল / 📷 ক্যাম্পাস ছবি" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
                 // Main text OR Gradient card preview
-                if (selectedBgStyle.isNotBlank() && imageDataUri.isBlank() && !enablePoll) {
+                val hasActiveThread = enableThread && threadInputs.any { it.isNotBlank() }
+                if (selectedBgStyle.isNotBlank() && imageDataUri.isBlank() && !enablePoll && !isQuoteMode && !hasActiveThread) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -624,11 +710,23 @@ internal fun CampusSocialPostComposerDialog(
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text(if (enablePoll) "পোলের প্রশ্ন লিখুন" else "ক্যাম্পাসের জন্য কিছু লিখুন") },
+                        label = {
+                            Text(
+                                when {
+                                    isQuoteMode -> "আপনার মতামত লিখুন"
+                                    enablePoll -> "পোলের প্রশ্ন লিখুন"
+                                    enableThread -> "পর্ব ১ (মূল ভূমিকা বা নোট)"
+                                    else -> "ক্যাম্পাসের জন্য কিছু লিখুন"
+                                }
+                            )
+                        },
                         placeholder = {
                             Text(
-                                if (enablePoll) "যেমন: কালকের অনার্স ক্লাস টেস্ট কখন হলে ভালো হয়?"
-                                else "পড়াশোনার নোট, প্রশ্ন, সাজেশন বা ক্যাম্পাস অভিজ্ঞতা লিখুন..."
+                                when {
+                                    isQuoteMode -> "এই পোস্টটি নিয়ে আপনার নিজের মন্তব্য বা অভিজ্ঞতা যোগ করুন..."
+                                    enablePoll -> "যেমন: কালকের অনার্স ক্লাস টেস্ট কখন হলে ভালো হয়?"
+                                    else -> "পড়াশোনার নোট, প্রশ্ন, সাজেশন বা ক্যাম্পাস অভিজ্ঞতা লিখুন..."
+                                }
                             )
                         },
                         minLines = 3,
@@ -639,8 +737,69 @@ internal fun CampusSocialPostComposerDialog(
                     )
                 }
 
+                // Connected Study Thread ("নোট সিরিজ") Builder
+                if (enableThread && !isQuoteMode) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CampusClubTeal.copy(alpha = 0.06f),
+                        border = BorderStroke(1.dp, CampusClubTeal.copy(alpha = 0.28f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "📚 নোট সিরিজের পরবর্তী অংশ (${threadInputs.size}/৪)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CampusClubTeal
+                                )
+                                IconButton(
+                                    onClick = { enableThread = false },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "নোট সিরিজ বন্ধ করুন", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            threadInputs.forEachIndexed { idx, value ->
+                                OutlinedTextField(
+                                    value = value,
+                                    onValueChange = { threadInputs[idx] = it.take(800) },
+                                    label = { Text("পর্ব ${idx + 2}") },
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    trailingIcon = {
+                                        IconButton(onClick = { threadInputs.removeAt(idx) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "পর্ব সরান", modifier = Modifier.size(18.dp))
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("campus_composer_thread_input_$idx")
+                                )
+                            }
+                            if (threadInputs.size < 4) {
+                                OutlinedButton(
+                                    onClick = { threadInputs.add("") },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("আরও একটি পর্ব যোগ করুন")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Interactive Poll Builder
-                if (!isEditMode && enablePoll) {
+                if (!isEditMode && !isQuoteMode && enablePoll) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = CampusClubIndigo.copy(alpha = 0.06f),
@@ -699,8 +858,8 @@ internal fun CampusSocialPostComposerDialog(
                     }
                 }
 
-                // Background color swatches (when not photo or poll)
-                if (imageDataUri.isBlank() && !enablePoll) {
+                // Background color swatches (when standard single post without photo/poll/quote/thread)
+                if (imageDataUri.isBlank() && !enablePoll && !isQuoteMode && !hasActiveThread) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("কার্ড থিম রঙ:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -758,20 +917,40 @@ internal fun CampusSocialPostComposerDialog(
                     }
                 }
 
-                // Feeling, Poll Toggle & Photo Buttons
+                // Feeling, Thread Toggle, Poll Toggle & Photo Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
                         onClick = { showFeelingPicker = !showFeelingPicker },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Mood, contentDescription = null, tint = CampusClubGold, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (selectedFeeling.isBlank()) "অনুভূতি" else selectedFeeling, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Default.Mood, contentDescription = null, tint = CampusClubGold, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(if (selectedFeeling.isBlank()) "অনুভূতি" else selectedFeeling, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (!isEditMode) {
+                    if (!isQuoteMode) {
+                        OutlinedButton(
+                            onClick = {
+                                enableThread = !enableThread
+                                if (enableThread) {
+                                    selectedBgStyle = ""
+                                    if (threadInputs.isEmpty()) threadInputs.add("")
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1.05f)
+                                .testTag("campus_composer_toggle_thread")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.LibraryBooks, contentDescription = null, tint = CampusClubTeal, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("সিরিজ", fontSize = 11.sp, maxLines = 1)
+                        }
+                    }
+                    if (!isEditMode && !isQuoteMode) {
                         OutlinedButton(
                             onClick = {
                                 enablePoll = !enablePoll
@@ -780,24 +959,26 @@ internal fun CampusSocialPostComposerDialog(
                                     selectedBgStyle = ""
                                 }
                             },
-                            modifier = Modifier.weight(1f)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(0.9f)
                         ) {
-                            Icon(Icons.Default.BarChart, contentDescription = null, tint = CampusClubIndigo, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (enablePoll) "পোল চালু" else "পোল দিন", maxLines = 1)
+                            Icon(Icons.Default.BarChart, contentDescription = null, tint = CampusClubIndigo, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text("পোল", fontSize = 11.sp, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = {
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
                             enabled = !isProcessingPhoto,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(0.9f)
                                 .testTag("campus_composer_attach_photo")
                         ) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = CampusClubEmerald, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isProcessingPhoto) "..." else "ছবি", maxLines = 1)
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = CampusClubEmerald, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(if (isProcessingPhoto) "..." else "ছবি", fontSize = 11.sp, maxLines = 1)
                         }
                     }
                 }
@@ -841,12 +1022,22 @@ internal fun CampusSocialPostComposerDialog(
                     }
                 }
 
-                val cleanPollOptions = if (enablePoll && !isEditMode) {
+                val cleanPollOptions = if (enablePoll && !isEditMode && !isQuoteMode) {
                     pollInputs.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                 } else emptyList()
+                val cleanThreadItems = if (enableThread && !isQuoteMode) {
+                    threadInputs.map { it.trim() }.filter { it.isNotEmpty() }.take(4)
+                } else emptyList()
+                val finalBgStyle = if (cleanThreadItems.isNotEmpty() || isQuoteMode) "" else selectedBgStyle
                 val canSubmit = !isSubmitting && !isProcessingPhoto && (
-                    if (isEditMode) text.isNotBlank()
+                    if (isEditMode) (
+                        text.isNotBlank() ||
+                            !editingPost?.imageUrl.isNullOrBlank() ||
+                            editingPost?.hasPoll() == true ||
+                            editingPost?.isQuotePost() == true
+                        )
                     else if (enablePoll) cleanPollOptions.size >= 2 && text.isNotBlank()
+                    else if (isQuoteMode) true
                     else (text.isNotBlank() || imageDataUri.isNotBlank())
                 )
 
@@ -856,10 +1047,11 @@ internal fun CampusSocialPostComposerDialog(
                             category,
                             text,
                             imageDataUri,
-                            selectedBgStyle,
+                            finalBgStyle,
                             selectedFeeling,
                             cleanPollOptions,
-                            selectedHashtags.toList()
+                            selectedHashtags.toList(),
+                            cleanThreadItems
                         )
                     },
                     enabled = canSubmit,
@@ -877,9 +1069,13 @@ internal fun CampusSocialPostComposerDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                     }
                     Text(
-                        if (isEditMode) "পরিবর্তন সেভ করুন"
-                        else if (enablePoll) "লাইভ পোল প্রকাশ করুন"
-                        else "ক্যাম্পাসবুকে প্রকাশ করুন",
+                        when {
+                            isEditMode -> "পরিবর্তন সেভ করুন"
+                            isQuoteMode -> "কোট-পোস্ট প্রকাশ করুন"
+                            cleanThreadItems.isNotEmpty() -> "নোট সিরিজ (${cleanThreadItems.size + 1} পর্ব) প্রকাশ করুন"
+                            enablePoll -> "লাইভ পোল প্রকাশ করুন"
+                            else -> "ক্যাম্পাসবুকে প্রকাশ করুন"
+                        },
                         fontWeight = FontWeight.Bold
                     )
                 }

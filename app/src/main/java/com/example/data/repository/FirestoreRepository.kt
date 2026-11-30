@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.R
+import com.example.core.AppSecurityGuard
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
 import com.example.data.catalog.AcademicSeedCatalog
@@ -125,12 +126,12 @@ class FirestoreRepository(
             val uid = requireUserId()
             db.collection("app_settings").document("admin_security").set(
                 mapOf(
-                    "pinHash" to sha256(cleanPin),
+                    "pinHash" to AppSecurityGuard.hashAdminPinPbkdf2(cleanPin),
                     "updatedBy" to uid,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            logAdminAction("ADMIN_PIN_SET", "Initialized backend admin PIN hash")
+            logAdminAction("ADMIN_PIN_SET", "Initialized salted PBKDF2 backend admin PIN")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -148,7 +149,21 @@ class FirestoreRepository(
             if (storedHash.isNullOrBlank()) {
                 Result.failure(IllegalStateException("Admin PIN not initialized on backend yet."))
             } else {
-                Result.success(sha256(enteredPin.trim()) == storedHash)
+                val matched = AppSecurityGuard.verifyAdminPinHash(enteredPin, storedHash)
+                if (matched && !storedHash.startsWith("pbkdf2_v2$")) {
+                    // Transparently upgrade legacy unsalted hash to salted PBKDF2 on verified admin unlock
+                    runCatching {
+                        val uid = auth.currentUser?.uid.orEmpty()
+                        db.collection("app_settings").document("admin_security").set(
+                            mapOf(
+                                "pinHash" to AppSecurityGuard.hashAdminPinPbkdf2(enteredPin),
+                                "updatedBy" to uid,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                }
+                Result.success(matched)
             }
         } catch (e: CancellationException) {
             throw e
@@ -1265,11 +1280,9 @@ class FirestoreRepository(
             requireUserId()
             val cleanCode = versionCode.coerceAtLeast(1)
             val cleanName = versionName.trim().take(40).ifBlank { "1.0.$cleanCode" }
-            val cleanUrl = downloadUrl.trim().take(500)
-                .ifBlank { com.example.core.UpdateChecker.DEFAULT_RELEASE_APK_URL }
-            require(cleanUrl.startsWith("https://")) {
-                "ডাউনলোড লিংকটি অবশ্যই https:// দিয়ে শুরু হতে হবে।"
-            }
+            val cleanUrl = AppSecurityGuard.sanitizeHttpsUrl(
+                downloadUrl.trim().ifBlank { com.example.core.UpdateChecker.DEFAULT_RELEASE_APK_URL }
+            ) ?: throw IllegalArgumentException("ডাউনলোড লিংকটি অবশ্যই নিরাপদ https:// পাবলিক ডোমেইন হতে হবে।")
             db.document(path).set(
                 mapOf(
                     "versionCode" to cleanCode.toLong(),

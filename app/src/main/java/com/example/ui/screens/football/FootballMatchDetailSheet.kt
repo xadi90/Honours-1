@@ -1,0 +1,768 @@
+package com.example.ui.screens.football
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.FootballMatch
+import com.example.data.model.FootballMatchSummary
+import com.example.data.model.MatchLineupPlayer
+import com.example.data.model.MatchLineupTeam
+import com.example.data.model.MatchStatItem
+import com.example.data.model.MatchState
+import com.example.data.model.MatchTimelineEvent
+import com.example.data.model.UiState
+import com.example.ui.theme.CrimsonError
+import com.example.ui.theme.Emerald600
+import com.example.ui.theme.Gold500
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FootballMatchDetailSheet(
+    match: FootballMatch,
+    detailState: UiState<FootballMatchSummary>?,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedSubTab by remember { mutableIntStateOf(0) }
+    val subTabs = listOf("ঘটনা", "পরিসংখ্যান", "লাইনআপ", "H2H ও ফর্ম")
+
+    val summary = (detailState as? UiState.Success)?.data
+    val displayMatch = summary?.match ?: match
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 420.dp, max = 720.dp)
+        ) {
+            // Stadium Scoreboard Hero Header
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(FootballPalette.heroBrush)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = displayMatch.leagueName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = FootballPalette.TrophyGold,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onToggleFavorite,
+                                modifier = Modifier.testTag("detail_favorite_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                                    contentDescription = "প্রিয়",
+                                    tint = if (isFavorite) Gold500 else Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                            IconButton(
+                                onClick = onRefresh,
+                                modifier = Modifier.testTag("detail_refresh_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "রিফ্রেশ",
+                                    tint = Color.White
+                                )
+                            }
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("detail_close_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "বন্ধ করুন",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            TeamCrestBadge(
+                                teamName = displayMatch.homeTeam.shortName.ifBlank { displayMatch.homeTeam.name },
+                                logoUrl = displayMatch.homeTeam.logoUrl,
+                                sizeDp = 52
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = displayMatch.homeTeam.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            when (displayMatch.matchState) {
+                                MatchState.LIVE -> LivePulsingBadge(
+                                    label = displayMatch.displayClock.ifBlank { "LIVE" }
+                                )
+                                MatchState.UPCOMING -> Text(
+                                    text = displayMatch.localKickoffLabel.ifBlank { "আসন্ন" },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = FootballPalette.TrophyGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                MatchState.FINISHED -> Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.White.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = displayMatch.statusDetail.ifBlank { "FULL TIME" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = if (displayMatch.matchState == MatchState.UPCOMING) {
+                                    "VS"
+                                } else {
+                                    "${displayMatch.homeTeam.score.ifBlank { "0" }} : ${displayMatch.awayTeam.score.ifBlank { "0" }}"
+                                },
+                                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            TeamCrestBadge(
+                                teamName = displayMatch.awayTeam.shortName.ifBlank { displayMatch.awayTeam.name },
+                                logoUrl = displayMatch.awayTeam.logoUrl,
+                                sizeDp = 52
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = displayMatch.awayTeam.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+
+            SecondaryTabRow(selectedTabIndex = selectedSubTab) {
+                subTabs.forEachIndexed { idx, label ->
+                    Tab(
+                        selected = selectedSubTab == idx,
+                        onClick = { selectedSubTab = idx },
+                        text = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (selectedSubTab == idx) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    )
+                }
+            }
+
+            if (detailState is UiState.Loading) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = Emerald600)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("ম্যাচের বিস্তারিত তথ্য লোড হচ্ছে...", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            } else {
+                val safeSummary = summary ?: FootballMatchSummary(match = displayMatch)
+                when (selectedSubTab) {
+                    0 -> MatchTimelineAndInfoTab(safeSummary, modifier = Modifier.weight(1f))
+                    1 -> MatchStatsTab(safeSummary, modifier = Modifier.weight(1f))
+                    2 -> MatchLineupsTab(safeSummary.lineups, modifier = Modifier.weight(1f))
+                    else -> MatchFormAndH2HTab(safeSummary, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchTimelineAndInfoTab(
+    summary: FootballMatchSummary,
+    modifier: Modifier = Modifier
+) {
+    val events = summary.timeline
+    val m = summary.match
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(12.dp)
+                ) {
+                    if (m.venueName.isNotBlank()) {
+                        InfoMetaRow(
+                            icon = Icons.Default.LocationOn,
+                            label = "ভেন্যু",
+                            value = listOf(m.venueName, m.venueCity).filter { it.isNotBlank() }.joinToString(", ")
+                        )
+                    }
+                    if (summary.attendance.isNotBlank()) {
+                        InfoMetaRow(Icons.Default.Groups, "দর্শক", summary.attendance)
+                    }
+                    if (summary.refereeName.isNotBlank()) {
+                        InfoMetaRow(Icons.Default.Person, "রেফারি", summary.refereeName)
+                    }
+                    if (m.broadcastLabel.isNotBlank()) {
+                        InfoMetaRow(Icons.Default.Tv, "সম্প্রচার", m.broadcastLabel)
+                    }
+                    if (m.venueName.isBlank() && summary.attendance.isBlank() && summary.refereeName.isBlank() && m.broadcastLabel.isBlank()) {
+                        Text(
+                            text = "${m.leagueName} • ${m.statusDetail.ifBlank { m.localKickoffLabel }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (events.isEmpty()) {
+            item {
+                Text(
+                    text = if (m.matchState == MatchState.UPCOMING) {
+                        "ম্যাচ শুরু হলে গোল, কার্ড ও পরিবর্তনের লাইভ টাইমলাইন এখানে দেখা যাবে।"
+                    } else {
+                        "এই ম্যাচের বিস্তারিত মিনিট-বাই-মিনিট টাইমলাইন এখনো প্রকাশিত হয়নি।"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp)
+                )
+            }
+        } else {
+            items(events, key = { it.id }) { ev ->
+                TimelineEventRow(ev = ev, isHome = ev.teamId == m.homeTeam.id)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoMetaRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = Emerald600, modifier = Modifier.size(16.dp))
+        Text(
+            text = "$label:",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun TimelineEventRow(ev: MatchTimelineEvent, isHome: Boolean) {
+    val iconEmoji = when (ev.eventType) {
+        "goal" -> "⚽"
+        "yellow_card" -> "🟨"
+        "red_card" -> "🟥"
+        "substitution" -> "🔄"
+        else -> "•"
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (ev.eventType == "goal") Emerald600.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    text = ev.clock,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (ev.eventType == "goal") Emerald600 else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            Text(text = iconEmoji, fontSize = 18.sp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = ev.primaryText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (ev.secondaryText.isNotBlank() || ev.teamName.isNotBlank()) {
+                    Text(
+                        text = listOf(ev.teamName, ev.secondaryText).filter { it.isNotBlank() }.joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (ev.teamName.isNotBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isHome) Emerald600.copy(alpha = 0.12f) else Gold500.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = if (isHome) "H" else "A",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isHome) Emerald600 else Gold500,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchStatsTab(
+    summary: FootballMatchSummary,
+    modifier: Modifier = Modifier
+) {
+    val stats = summary.stats
+    if (stats.isEmpty()) {
+        Box(contentAlignment = Alignment.Center, modifier = modifier.fillMaxWidth().padding(24.dp)) {
+            Text(
+                text = "ম্যাচ পরিসংখ্যান (বল দখল, শট, কর্নার) ম্যাচ চলাকালীন বা শেষে পাওয়া যাবে।",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        items(stats, key = { it.label }) { item ->
+            StatComparisonBar(item)
+        }
+    }
+}
+
+@Composable
+private fun StatComparisonBar(item: MatchStatItem) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = item.homeValue,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = Emerald600
+            )
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = item.awayValue,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color = Gold500
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .weight(item.homeFraction.coerceIn(0.05f, 0.95f))
+                    .background(Emerald600)
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .weight((1f - item.homeFraction).coerceIn(0.05f, 0.95f))
+                    .background(Gold500)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MatchLineupsTab(
+    lineups: List<MatchLineupTeam>,
+    modifier: Modifier = Modifier
+) {
+    if (lineups.isEmpty()) {
+        Box(contentAlignment = Alignment.Center, modifier = modifier.fillMaxWidth().padding(24.dp)) {
+            Text(
+                text = "ম্যাচের শুরুর আগে (সাধারণত ৪৫-৬০ মিনিট আগে) উভয় দলের একাদশ ও ফর্মেশন যুক্ত হয়।",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+    var selectedTeamIdx by remember { mutableIntStateOf(0) }
+    val activeTeam = lineups.getOrElse(selectedTeamIdx) { lineups.first() }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            lineups.forEachIndexed { idx, team ->
+                FilterChip(
+                    selected = selectedTeamIdx == idx,
+                    onClick = { selectedTeamIdx = idx },
+                    label = {
+                        Text(
+                            text = "${team.teamName} (${team.formation})",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item {
+                Text(
+                    text = "মূল একাদশ (Starting XI • ${activeTeam.formation})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Emerald600
+                )
+            }
+            items(activeTeam.starters) { player ->
+                LineupPlayerRow(player)
+            }
+            if (activeTeam.substitutes.isNotEmpty()) {
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "বদলি খেলোয়াড় (Substitutes)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Gold500
+                    )
+                }
+                items(activeTeam.substitutes) { player ->
+                    LineupPlayerRow(player)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LineupPlayerRow(player: MatchLineupPlayer) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = if (player.isStarter) FootballPalette.PitchDeep else MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = player.jersey.ifBlank { "•" },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (player.isStarter) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                text = buildString {
+                    append(player.name)
+                    if (player.isCaptain) append(" (C)")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (player.isStarter) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.weight(1f)
+            )
+            if (player.subbedInOut.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (player.subbedInOut == "ইন") Emerald600.copy(alpha = 0.14f) else CrimsonError.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = player.subbedInOut,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (player.subbedInOut == "ইন") Emerald600 else CrimsonError,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            if (player.position.isNotBlank()) {
+                Text(
+                    text = player.position,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchFormAndH2HTab(
+    summary: FootballMatchSummary,
+    modifier: Modifier = Modifier
+) {
+    val m = summary.match
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "সাম্প্রতিক ম্যাচ ফর্ম (শেষ ৫ ম্যাচ)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(m.homeTeam.shortName.ifBlank { m.homeTeam.name }, fontWeight = FontWeight.SemiBold)
+                        if (m.homeTeam.recentForm.isNotBlank()) {
+                            RecentFormDots(m.homeTeam.recentForm)
+                        } else {
+                            Text("তথ্য নেই", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(m.awayTeam.shortName.ifBlank { m.awayTeam.name }, fontWeight = FontWeight.SemiBold)
+                        if (m.awayTeam.recentForm.isNotBlank()) {
+                            RecentFormDots(m.awayTeam.recentForm)
+                        } else {
+                            Text("তথ্য নেই", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (summary.headToHead.isNotEmpty()) {
+            item {
+                Text(
+                    text = "পূর্ববর্তী মুখোমুখি লড়াই (Head-to-Head)",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            items(summary.headToHead) { h2h ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = listOf(h2h.homeName, h2h.awayName).filter { it.isNotBlank() }.joinToString(" vs "),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = listOf(h2h.dateLabel, h2h.competition).filter { it.isNotBlank() }.joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Emerald600.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = h2h.scoreLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Emerald600,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

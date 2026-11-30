@@ -72,7 +72,8 @@ import com.example.ui.screens.college.ReportCollegePostDialog
 import com.example.ui.screens.college.collegePostCategories
 
 private val feedModeOptions = listOf(
-    "latest" to "✨ সাম্প্রতিক",
+    "latest" to "✨ সবার ক্যাম্পাস",
+    "circle" to "💚 আমার সার্কেল",
     "trending" to "🔥 জনপ্রিয়",
     "polls" to "📊 লাইভ পোল",
     "saved" to "🔖 সংরক্ষিত"
@@ -106,6 +107,8 @@ fun CampusBookScreen(
         feeling: String,
         pollOptions: List<String>,
         hashtags: List<String>,
+        threadItems: List<String>,
+        quotedPost: CollegePost?,
         onSuccess: () -> Unit
     ) -> Unit,
     onEditPost: (
@@ -115,8 +118,10 @@ fun CampusBookScreen(
         bgStyle: String,
         feeling: String,
         hashtags: List<String>,
+        threadItems: List<String>,
         onSuccess: () -> Unit
     ) -> Unit,
+    onEchoRepost: (CollegePost) -> Unit = {},
     onVotePoll: (CollegePost, Int) -> Unit,
     onReactToPost: (CollegePost, String) -> Unit,
     onSharePost: (CollegePost) -> Unit,
@@ -145,26 +150,57 @@ fun CampusBookScreen(
     var feedMode by remember { mutableStateOf("latest") }
     var activeHashtagFilter by remember { mutableStateOf<String?>(null) }
     var activeDeptFilter by remember { mutableStateOf<String?>(null) }
+    var showWelcomeBanner by remember { mutableStateOf(true) }
 
     var showComposer by remember { mutableStateOf(false) }
     var editingPostTarget by remember { mutableStateOf<CollegePost?>(null) }
+    var quotingPostTarget by remember { mutableStateOf<CollegePost?>(null) }
     var composerWithPhoto by remember { mutableStateOf(false) }
     var composerWithColors by remember { mutableStateOf(false) }
     var composerWithFeelings by remember { mutableStateOf(false) }
     var composerWithPoll by remember { mutableStateOf(false) }
+    var composerWithThread by remember { mutableStateOf(false) }
     var composerInitialCategory by remember { mutableStateOf("campus") }
 
     var showStoryCreator by remember { mutableStateOf(false) }
     var activeStoryViewerIndex by remember { mutableStateOf<Int?>(null) }
     var reportingPost by remember { mutableStateOf<CollegePost?>(null) }
+    var inspectingAuthorProfile by remember { mutableStateOf<ChatUserProfile?>(null) }
     var lightboxImage by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val unreadNotificationsCount = remember(notifications) { notifications.count { !it.isRead } }
+    val friendshipByPartner = remember(friendships, currentUserId) {
+        friendships.associateBy { it.partnerUid(currentUserId) }
+    }
+    val acceptedFriendIds = remember(friendships, currentUserId) {
+        friendships.filter { it.status == "accepted" }.map { it.partnerUid(currentUserId) }.toSet()
+    }
     val pendingRequestsCount = remember(friendships, currentUserId) {
         friendships.count { it.status == "pending" && it.receiverId == currentUserId }
     }
     val acceptedFriendsCount = remember(friendships) {
         friendships.count { it.status == "accepted" }
+    }
+    val trendingTags = remember(posts) {
+        posts.flatMap { it.hashtags }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(8)
+            .map { it.key to it.value }
+    }
+    val openAuthorPreview: (CollegePost) -> Unit = { post ->
+        if (post.authorId.isNotBlank()) {
+            inspectingAuthorProfile = directoryUsers.firstOrNull { it.userId == post.authorId }
+                ?: ChatUserProfile(
+                    userId = post.authorId,
+                    displayName = post.authorName.ifBlank { "শিক্ষার্থী" },
+                    departmentName = post.authorDept.ifBlank { "অনার্স শিক্ষার্থী" },
+                    yearNumber = post.authorYear,
+                    photoUrl = post.authorPhotoUrl
+                )
+        }
     }
 
     val filteredPosts = remember(
@@ -174,7 +210,9 @@ fun CampusBookScreen(
         feedMode,
         activeHashtagFilter,
         activeDeptFilter,
-        bookmarkedPostIds
+        bookmarkedPostIds,
+        acceptedFriendIds,
+        currentUserId
     ) {
         val q = searchQuery.trim().lowercase()
         val base = posts.filter { post ->
@@ -183,6 +221,7 @@ fun CampusBookScreen(
                 post.text.contains(activeHashtagFilter.orEmpty(), ignoreCase = true)
             val deptMatch = activeDeptFilter == null || post.authorDept.equals(activeDeptFilter, ignoreCase = true)
             val modeMatch = when (feedMode) {
+                "circle" -> post.authorId == currentUserId || post.authorId in acceptedFriendIds
                 "polls" -> post.hasPoll()
                 "saved" -> post.id in bookmarkedPostIds
                 else -> true
@@ -191,12 +230,14 @@ fun CampusBookScreen(
                 post.text.lowercase().contains(q) ||
                 post.authorName.lowercase().contains(q) ||
                 post.authorDept.lowercase().contains(q) ||
+                post.quotedText.lowercase().contains(q) ||
+                post.threadItems.any { it.lowercase().contains(q) } ||
                 post.hashtags.any { it.lowercase().contains(q) }
             catMatch && tagMatch && deptMatch && modeMatch && queryMatch
         }
         if (feedMode == "trending") {
             base.sortedByDescending {
-                it.totalReactionCount() * 2 + it.commentCount.toInt() + it.totalPollVotes()
+                it.totalReactionCount() * 2 + it.repostCount.toInt() * 2 + it.commentCount.toInt() + it.totalPollVotes()
             }
         } else {
             base
@@ -307,10 +348,12 @@ fun CampusBookScreen(
                     Surface(
                         onClick = {
                             editingPostTarget = null
+                            quotingPostTarget = null
                             composerWithPhoto = false
                             composerWithColors = false
                             composerWithFeelings = false
                             composerWithPoll = false
+                            composerWithThread = false
                             composerInitialCategory = "campus"
                             showComposer = true
                         },
@@ -361,6 +404,26 @@ fun CampusBookScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp)
                     ) {
+                        if (showWelcomeBanner) {
+                            item(key = "welcome_banner") {
+                                CampusFriendlyWelcomeBanner(
+                                    firstName = currentUserProfile?.displayName?.substringBefore(" ").orEmpty(),
+                                    onQuickCompose = {
+                                        editingPostTarget = null
+                                        quotingPostTarget = null
+                                        composerWithPhoto = false
+                                        composerWithColors = false
+                                        composerWithFeelings = false
+                                        composerWithPoll = false
+                                        composerWithThread = true
+                                        composerInitialCategory = "notes"
+                                        showComposer = true
+                                    },
+                                    onDismiss = { showWelcomeBanner = false }
+                                )
+                            }
+                        }
+
                         item(key = "stories") {
                             CampusStoriesStrip(
                                 currentUserId = currentUserId,
@@ -374,16 +437,30 @@ fun CampusBookScreen(
                         item(key = "composer") {
                             CampusBookComposerCard(
                                 currentUserProfile = currentUserProfile,
-                                onOpenComposer = { photo, colors, feelings, poll, cat ->
+                                onOpenComposer = { photo, colors, feelings, poll, thread, cat ->
                                     editingPostTarget = null
+                                    quotingPostTarget = null
                                     composerWithPhoto = photo
                                     composerWithColors = colors
                                     composerWithFeelings = feelings
                                     composerWithPoll = poll
+                                    composerWithThread = thread
                                     composerInitialCategory = cat
                                     showComposer = true
                                 }
                             )
+                        }
+
+                        if (trendingTags.isNotEmpty()) {
+                            item(key = "trending_buzz_strip") {
+                                CampusBuzzTrendingStrip(
+                                    trendingTags = trendingTags,
+                                    activeTag = activeHashtagFilter,
+                                    onSelectTag = { tag ->
+                                        activeHashtagFilter = if (activeHashtagFilter == tag) null else tag
+                                    }
+                                )
+                            }
                         }
 
                         item(key = "mode_and_category_filters") {
@@ -468,23 +545,50 @@ fun CampusBookScreen(
                             }
                         } else {
                             items(filteredPosts, key = { it.id }) { post ->
+                                val friendRel = friendshipByPartner[post.authorId]
+                                val quickTarget = directoryUsers.firstOrNull { it.userId == post.authorId }
+                                    ?: ChatUserProfile(
+                                        userId = post.authorId,
+                                        displayName = post.authorName.ifBlank { "শিক্ষার্থী" },
+                                        departmentName = post.authorDept.ifBlank { "অনার্স শিক্ষার্থী" },
+                                        yearNumber = post.authorYear,
+                                        photoUrl = post.authorPhotoUrl
+                                    )
                                 CampusBookPostCard(
                                     post = post,
                                     currentUserId = currentUserId,
                                     canModerate = canModerate,
                                     isBookmarked = post.id in bookmarkedPostIds,
+                                    friendStatus = friendRel?.status,
+                                    onAuthorClick = { openAuthorPreview(post) },
+                                    onQuickConnect = if (post.authorId.isNotBlank() && post.authorId != currentUserId && friendRel == null) {
+                                        { onSendFriendRequest(quickTarget) }
+                                    } else null,
                                     onSelectReaction = { emoji -> onReactToPost(post, emoji) },
                                     onVotePoll = { idx -> onVotePoll(post, idx) },
                                     onHashtagClick = { tag ->
                                         activeHashtagFilter = if (activeHashtagFilter == tag) null else tag
                                     },
                                     onOpenComments = { onOpenComments(post.id) },
+                                    onEchoRepost = { onEchoRepost(post) },
+                                    onQuotePost = {
+                                        editingPostTarget = null
+                                        quotingPostTarget = post
+                                        composerWithPhoto = false
+                                        composerWithColors = false
+                                        composerWithFeelings = false
+                                        composerWithPoll = false
+                                        composerWithThread = false
+                                        composerInitialCategory = post.category.ifBlank { "campus" }
+                                        showComposer = true
+                                    },
                                     onSharePost = {
                                         onSharePost(post)
                                         shareCampusPostExternally(context, post)
                                     },
                                     onToggleBookmark = { onToggleBookmarkPost(post) },
                                     onEditPost = {
+                                        quotingPostTarget = null
                                         editingPostTarget = post
                                         showComposer = true
                                     },
@@ -505,6 +609,7 @@ fun CampusBookScreen(
                         directoryUsers = directoryUsers,
                         bookmarkedPostIds = bookmarkedPostIds,
                         canModerate = canModerate,
+                        onAuthorClick = openAuthorPreview,
                         onVotePoll = onVotePoll,
                         onSelectDepartment = { dept ->
                             activeDeptFilter = dept
@@ -519,12 +624,25 @@ fun CampusBookScreen(
                         onMessageUser = onMessageUser,
                         onSelectReaction = onReactToPost,
                         onOpenComments = { post -> onOpenComments(post.id) },
+                        onEchoRepost = onEchoRepost,
+                        onQuotePost = { post ->
+                            editingPostTarget = null
+                            quotingPostTarget = post
+                            composerWithPhoto = false
+                            composerWithColors = false
+                            composerWithFeelings = false
+                            composerWithPoll = false
+                            composerWithThread = false
+                            composerInitialCategory = post.category.ifBlank { "campus" }
+                            showComposer = true
+                        },
                         onSharePost = { post ->
                             onSharePost(post)
                             shareCampusPostExternally(context, post)
                         },
                         onToggleBookmark = onToggleBookmarkPost,
                         onEditPost = { post ->
+                            quotingPostTarget = null
                             editingPostTarget = post
                             showComposer = true
                         },
@@ -569,10 +687,12 @@ fun CampusBookScreen(
                         onEditProfile = onEditProfile,
                         onOpenComposer = {
                             editingPostTarget = null
+                            quotingPostTarget = null
                             composerWithPhoto = false
                             composerWithColors = false
                             composerWithFeelings = false
                             composerWithPoll = false
+                            composerWithThread = false
                             composerInitialCategory = "campus"
                             showComposer = true
                         },
@@ -583,12 +703,25 @@ fun CampusBookScreen(
                             selectedTab = 0
                         },
                         onOpenComments = { post -> onOpenComments(post.id) },
+                        onEchoRepost = onEchoRepost,
+                        onQuotePost = { post ->
+                            editingPostTarget = null
+                            quotingPostTarget = post
+                            composerWithPhoto = false
+                            composerWithColors = false
+                            composerWithFeelings = false
+                            composerWithPoll = false
+                            composerWithThread = false
+                            composerInitialCategory = post.category.ifBlank { "campus" }
+                            showComposer = true
+                        },
                         onSharePost = { post ->
                             onSharePost(post)
                             shareCampusPostExternally(context, post)
                         },
                         onToggleBookmark = onToggleBookmarkPost,
                         onEditPost = { post ->
+                            quotingPostTarget = null
                             editingPostTarget = post
                             showComposer = true
                         },
@@ -666,31 +799,50 @@ fun CampusBookScreen(
 
     if (showComposer) {
         val editTarget = editingPostTarget
+        val quoteTarget = quotingPostTarget
         CampusSocialPostComposerDialog(
             currentUserProfile = currentUserProfile,
             editingPost = editTarget,
+            quotingPost = quoteTarget,
             initialStartWithPhoto = composerWithPhoto,
             initialStartWithColors = composerWithColors,
             initialStartWithFeelings = composerWithFeelings,
             initialStartWithPoll = composerWithPoll,
+            initialStartWithThread = composerWithThread,
             initialCategory = composerInitialCategory,
             isSubmitting = isSubmittingPost,
             onDismiss = {
                 showComposer = false
                 editingPostTarget = null
+                quotingPostTarget = null
             },
-            onSubmitPost = { cat, txt, img, bg, feeling, pollOpts, tags ->
+            onSubmitPost = { cat, txt, img, bg, feeling, pollOpts, tags, threadParts ->
                 if (editTarget != null) {
-                    onEditPost(editTarget.id, cat, txt, bg, feeling, tags) {
+                    onEditPost(editTarget.id, cat, txt, bg, feeling, tags, threadParts) {
                         showComposer = false
                         editingPostTarget = null
                     }
                 } else {
-                    onCreatePost(cat, txt, img, bg, feeling, pollOpts, tags) {
+                    onCreatePost(cat, txt, img, bg, feeling, pollOpts, tags, threadParts, quoteTarget) {
                         showComposer = false
+                        quotingPostTarget = null
                     }
                 }
             }
+        )
+    }
+
+    val authorPreviewTarget = inspectingAuthorProfile
+    if (authorPreviewTarget != null) {
+        CampusAuthorQuickProfileSheet(
+            targetUser = authorPreviewTarget,
+            currentUserId = currentUserId,
+            authorPosts = posts.filter { it.authorId == authorPreviewTarget.userId },
+            friendship = friendshipByPartner[authorPreviewTarget.userId],
+            onDismiss = { inspectingAuthorProfile = null },
+            onSendFriendRequest = onSendFriendRequest,
+            onAcceptFriendRequest = onAcceptFriendRequest,
+            onMessageUser = onMessageUser
         )
     }
 

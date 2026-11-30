@@ -58,8 +58,12 @@ object PdfUtils {
     }
 
     fun getOfflinePdfFile(context: Context, pdfId: String, localFileName: String = ""): File {
-        val safeName = if (localFileName.isNotBlank()) localFileName else "${pdfId}.pdf"
-        return File(getPdfDirectory(context), safeName)
+        val rawName = if (localFileName.isNotBlank()) localFileName else "${pdfId}.pdf"
+        return AppSecurityGuard.resolveConfinedFile(
+            baseDir = getPdfDirectory(context),
+            rawFileName = rawName,
+            fallbackName = "doc_${pdfId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.ifBlank { "file" }}.pdf"
+        )
     }
 
     fun getShareUri(context: Context, file: File): Uri {
@@ -169,8 +173,12 @@ object PdfUtils {
         }
 
     fun downloadPdfWithProgress(url: String, destination: File): Flow<PdfDownloadState> = flow {
+        val safeUrl = AppSecurityGuard.sanitizeHttpsUrl(url) ?: run {
+            emit(PdfDownloadState.Failed("শুধুমাত্র নিরাপদ HTTPS PDF লিংক সমর্থিত।"))
+            return@flow
+        }
         emit(PdfDownloadState.Downloading(0, 0L, 0L))
-        val request = Request.Builder().url(url).build()
+        val request = Request.Builder().url(safeUrl).build()
         val response = httpClient.newCall(request).execute()
         if (!response.isSuccessful) {
             emit(PdfDownloadState.Failed("Download failed (HTTP ${response.code})"))
@@ -245,7 +253,11 @@ object PdfUtils {
                 }
             }
             val safeId = answer.id.ifBlank { System.currentTimeMillis().toString() }
-            val outFile = File(getExportDirectory(context), "honours_answer_$safeId.pdf")
+            val outFile = AppSecurityGuard.resolveConfinedFile(
+                baseDir = getExportDirectory(context),
+                rawFileName = "honours_answer_$safeId.pdf",
+                fallbackName = "honours_answer.pdf"
+            )
             writeFormattedPdf(
                 outFile = outFile,
                 headerTitle = "Honours Solution • National University",
@@ -262,7 +274,11 @@ object PdfUtils {
         subtitle: String,
         body: String
     ): File = withContext(Dispatchers.IO) {
-        val outFile = File(getPdfDirectory(context), fileName)
+        val outFile = AppSecurityGuard.resolveConfinedFile(
+            baseDir = getPdfDirectory(context),
+            rawFileName = fileName,
+            fallbackName = "study_guide.pdf"
+        )
         writeFormattedPdf(
             outFile = outFile,
             headerTitle = title,

@@ -34,6 +34,7 @@ class PreferencesManager(private val context: Context) {
         val ADMIN_LOCKOUT_UNTIL_MS = longPreferencesKey("admin_lockout_until_ms")
         val ADMIN_UNLOCKED_UNTIL_MS = longPreferencesKey("admin_unlocked_until_ms")
         val VERIFIED_OTP_UID = stringPreferencesKey("verified_otp_uid")
+        val FAVORITE_FOOTBALL_MATCHES = stringSetPreferencesKey("favorite_football_matches")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -62,6 +63,10 @@ class PreferencesManager(private val context: Context) {
 
     val verifiedOtpUid: Flow<String?> = context.dataStore.data.map { prefs ->
         prefs[Keys.VERIFIED_OTP_UID]
+    }
+
+    val favoriteFootballMatches: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.FAVORITE_FOOTBALL_MATCHES] ?: emptySet()
     }
 
     val adminLockoutState: Flow<AdminLockoutState> = context.dataStore.data.map { prefs ->
@@ -152,6 +157,23 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ADMIN_FAILED_ATTEMPTS] = 0
             prefs[Keys.ADMIN_LOCKOUT_UNTIL_MS] = 0L
+        }
+    }
+
+    suspend fun toggleFavoriteFootballMatch(matchId: String) {
+        val cleanId = matchId.trim()
+        if (cleanId.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.FAVORITE_FOOTBALL_MATCHES] ?: emptySet()).toMutableSet()
+            if (current.contains(cleanId)) {
+                current.remove(cleanId)
+            } else {
+                if (current.size >= 100) {
+                    current.remove(current.first())
+                }
+                current.add(cleanId)
+            }
+            prefs[Keys.FAVORITE_FOOTBALL_MATCHES] = current
         }
     }
 

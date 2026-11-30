@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
@@ -141,7 +142,8 @@ fun HomeDashboardScreen(
     unreadChatCount: Int = 0,
     onUserChatClick: () -> Unit = {},
     campusUnreadCount: Int = 0,
-    onCampusBookClick: () -> Unit = {}
+    onCampusBookClick: () -> Unit = {},
+    onFootballCenterClick: () -> Unit = {}
 ) {
     val studentName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "NU Student"
     val recentPdfs = remember(pdfs, recentPdfIds) {
@@ -696,6 +698,80 @@ fun HomeDashboardScreen(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "চ্যাট খুলুন",
                         tint = Emerald600
+                    )
+                }
+            }
+        }
+
+        // All Football-style Live Score & Match Center Card
+        item {
+            val pitchDeep = Color(0xFF062C22)
+            val pitchEmerald = Color(0xFF0B5D43)
+            Card(
+                onClick = onFootballCenterClick,
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = pitchDeep),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_football_center_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(pitchDeep, pitchEmerald, Navy900)))
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        color = Gold500.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.SportsSoccer,
+                                contentDescription = "ফুটবল লাইভ স্কোর",
+                                tint = Gold500,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "ফুটবল স্কোর সেন্টার • Live Football",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Gold500
+                            ) {
+                                Text(
+                                    text = "LIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Navy900,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "EPL, La Liga, UCL, আন্তর্জাতিক • লাইভ স্কোর, লাইনআপ, স্ট্যাটস ও পয়েন্ট টেবিল",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.88f)
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "ফুটবল স্কোর খুলুন",
+                        tint = Gold500
                     )
                 }
             }

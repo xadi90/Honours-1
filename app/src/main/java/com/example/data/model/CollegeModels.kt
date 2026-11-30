@@ -89,6 +89,13 @@ data class CollegePost(
     val pollOptions: List<String> = emptyList(),
     val pollVotes: Map<String, Int> = emptyMap(),
     val hashtags: List<String> = emptyList(),
+    val threadItems: List<String> = emptyList(),
+    val repostCount: Long = 0L,
+    val repostedBy: List<String> = emptyList(),
+    val quotedPostId: String = "",
+    val quotedAuthorName: String = "",
+    val quotedAuthorDept: String = "",
+    val quotedText: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -128,6 +135,12 @@ data class CollegePost(
 
     fun totalPollVotes(): Int =
         pollVotes.values.count { it in pollOptions.indices }
+
+    fun isThread(): Boolean = threadItems.any { it.isNotBlank() }
+
+    fun isQuotePost(): Boolean = quotedPostId.isNotBlank()
+
+    fun isRepostedBy(uid: String): Boolean = uid.isNotBlank() && uid in repostedBy
 }
 
 @Keep

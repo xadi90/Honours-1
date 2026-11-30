@@ -894,10 +894,11 @@ fun AboutDeveloperScreen(
                             SectionHeader(title = "Official Web & Releases")
                             OutlinedButton(
                                 onClick = {
-                                    runCatching {
-                                        val rawUrl = developerProfile.websiteUrl.trim()
-                                        val normalizedUrl = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl else "https://$rawUrl"
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normalizedUrl)))
+                                    val safeUrl = com.example.core.AppSecurityGuard.sanitizeActionUri(developerProfile.websiteUrl)
+                                    if (safeUrl != null) {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()

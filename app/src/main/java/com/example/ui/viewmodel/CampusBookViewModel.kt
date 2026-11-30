@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.ClientRateLimiter
 import com.example.core.toUserFriendlyFirestoreMessage
 import com.example.data.model.CampusFriendship
 import com.example.data.model.CampusNotification
@@ -16,6 +17,7 @@ import com.example.data.repository.addCollegePostComment
 import com.example.data.repository.createCollegePost
 import com.example.data.repository.incrementCollegePostShare
 import com.example.data.repository.setCollegePostReaction
+import com.example.data.repository.toggleRepostCollegePost
 import com.example.data.repository.updateCollegePost
 import com.example.data.repository.voteCollegePostPoll
 import kotlinx.coroutines.CancellationException
@@ -38,6 +40,8 @@ class CampusBookViewModel(
         private const val TAG = "CampusBookViewModel"
         private const val STOP_TIMEOUT_MS = 5000L
     }
+
+    private val rateLimiter = ClientRateLimiter()
 
     val stories: StateFlow<List<CampusStory>> = campusRepo.observeStories()
         .catch { err ->
@@ -80,6 +84,15 @@ class CampusBookViewModel(
         _campusToast.value = null
     }
 
+    private fun checkRateLimit(action: String, cooldownMs: Long, maxPerMin: Int): Boolean {
+        val decision = rateLimiter.tryAcquire(action, minCooldownMs = cooldownMs, maxPerWindow = maxPerMin)
+        if (!decision.allowed) {
+            _campusToast.value = "নিরাপত্তার স্বার্থে অনুগ্রহ করে ${decision.retryAfterSeconds} সেকেন্ড পর আবার চেষ্টা করুন।"
+            return false
+        }
+        return true
+    }
+
     fun createStory(
         profile: UserProfile?,
         text: String,
@@ -88,6 +101,7 @@ class CampusBookViewModel(
         onSuccess: () -> Unit = {}
     ) {
         if (_isSubmittingStory.value) return
+        if (!checkRateLimit("story", cooldownMs = 5000L, maxPerMin = 4)) return
         viewModelScope.launch {
             _isSubmittingStory.value = true
             campusRepo.createStory(profile, text, imageUrl, bgStyle)
@@ -125,9 +139,12 @@ class CampusBookViewModel(
         feeling: String,
         pollOptions: List<String> = emptyList(),
         hashtags: List<String> = emptyList(),
+        threadItems: List<String> = emptyList(),
+        quotedPost: CollegePost? = null,
         onSuccess: () -> Unit = {}
     ) {
         if (_isSubmittingPost.value) return
+        if (!checkRateLimit("create_post", cooldownMs = 3000L, maxPerMin = 6)) return
         viewModelScope.launch {
             _isSubmittingPost.value = true
             firestoreRepo.createCollegePost(
@@ -138,12 +155,25 @@ class CampusBookViewModel(
                 bgStyle = bgStyle,
                 feeling = feeling,
                 pollOptions = pollOptions,
-                hashtags = hashtags
+                hashtags = hashtags,
+                threadItems = threadItems,
+                quotedPost = quotedPost
             ).onSuccess {
-                _campusToast.value = if (pollOptions.size >= 2) {
-                    "ক্যাম্পাস পোলে আপনার ভোটগ্রহণ শুরু হয়েছে!"
-                } else {
-                    "ক্যাম্পাসবুকে আপনার পোস্ট প্রকাশিত হয়েছে!"
+                if (quotedPost != null && quotedPost.authorId.isNotBlank() && quotedPost.authorId != currentUserId) {
+                    val actor = profile?.displayName?.takeIf { it.isNotBlank() } ?: "একজন সহপাঠী"
+                    campusRepo.createNotification(
+                        recipientUid = quotedPost.authorId,
+                        actorProfile = profile,
+                        type = "repost",
+                        targetId = quotedPost.id,
+                        message = "$actor আপনার পোস্টটি কোট-শেয়ার করেছেন।"
+                    )
+                }
+                _campusToast.value = when {
+                    quotedPost != null -> "আপনার মতামতসহ কোট-পোস্ট প্রকাশিত হয়েছে!"
+                    threadItems.isNotEmpty() -> "নোট সিরিজ (${threadItems.size + 1} অংশ) প্রকাশিত হয়েছে!"
+                    pollOptions.size >= 2 -> "ক্যাম্পাস পোলে আপনার ভোটগ্রহণ শুরু হয়েছে!"
+                    else -> "ক্যাম্পাসবুকে আপনার পোস্ট প্রকাশিত হয়েছে!"
                 }
                 onSuccess()
             }.onFailure { err ->
@@ -160,9 +190,11 @@ class CampusBookViewModel(
         bgStyle: String,
         feeling: String,
         hashtags: List<String> = emptyList(),
+        threadItems: List<String> = emptyList(),
         onSuccess: () -> Unit = {}
     ) {
         if (_isSubmittingPost.value) return
+        if (!checkRateLimit("edit_post", cooldownMs = 2000L, maxPerMin = 8)) return
         viewModelScope.launch {
             _isSubmittingPost.value = true
             firestoreRepo.updateCollegePost(
@@ -171,7 +203,8 @@ class CampusBookViewModel(
                 text = text,
                 bgStyle = bgStyle,
                 feeling = feeling,
-                hashtags = hashtags
+                hashtags = hashtags,
+                threadItems = threadItems
             ).onSuccess {
                 _campusToast.value = "পোস্ট আপডেট করা হয়েছে!"
                 onSuccess()
@@ -182,7 +215,36 @@ class CampusBookViewModel(
         }
     }
 
+    fun toggleEchoRepost(post: CollegePost, myProfile: UserProfile?) {
+        if (!checkRateLimit("repost", cooldownMs = 1000L, maxPerMin = 15)) return
+        val currentlyReposted = post.isRepostedBy(currentUserId)
+        viewModelScope.launch {
+            firestoreRepo.toggleRepostCollegePost(post.id, currentlyReposted)
+                .onSuccess {
+                    if (!currentlyReposted) {
+                        _campusToast.value = "পোস্টটি ক্যাম্পাসবুকে ইকো (রিপোস্ট) হয়েছে!"
+                        if (post.authorId.isNotBlank() && post.authorId != currentUserId) {
+                            val actor = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: "একজন সহপাঠী"
+                            campusRepo.createNotification(
+                                recipientUid = post.authorId,
+                                actorProfile = myProfile,
+                                type = "repost",
+                                targetId = post.id,
+                                message = "$actor আপনার পোস্টটি ক্যাম্পাসবুকে ইকো করেছেন।"
+                            )
+                        }
+                    } else {
+                        _campusToast.value = "ইকো সরানো হয়েছে।"
+                    }
+                }
+                .onFailure { err ->
+                    _campusToast.value = err.toUserFriendlyFirestoreMessage("রিপোস্ট আপডেট করা যায়নি।")
+                }
+        }
+    }
+
     fun voteOnPoll(post: CollegePost, optionIndex: Int) {
+        if (!checkRateLimit("vote", cooldownMs = 800L, maxPerMin = 20)) return
         viewModelScope.launch {
             firestoreRepo.voteCollegePostPoll(post.id, optionIndex)
                 .onSuccess {
@@ -195,6 +257,7 @@ class CampusBookViewModel(
     }
 
     fun reactToPost(post: CollegePost, emoji: String, myProfile: UserProfile?) {
+        if (!checkRateLimit("react", cooldownMs = 400L, maxPerMin = 30)) return
         val currentEmoji = post.myReaction(currentUserId)
         val same = currentEmoji == emoji
         viewModelScope.launch {
@@ -223,6 +286,7 @@ class CampusBookViewModel(
         text: String,
         onSuccess: () -> Unit = {}
     ) {
+        if (!checkRateLimit("comment", cooldownMs = 1500L, maxPerMin = 12)) return
         viewModelScope.launch {
             firestoreRepo.addCollegePostComment(post.id, myProfile, text)
                 .onSuccess {
@@ -251,6 +315,7 @@ class CampusBookViewModel(
     }
 
     fun sendFriendRequest(myProfile: UserProfile?, target: ChatUserProfile) {
+        if (!checkRateLimit("friend_req", cooldownMs = 1000L, maxPerMin = 12)) return
         viewModelScope.launch {
             campusRepo.sendFriendRequest(myProfile, target)
                 .onSuccess { _campusToast.value = "${target.displayName}-কে ফ্রেন্ড রিকোয়েস্ট পাঠানো হয়েছে।" }

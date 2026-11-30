@@ -58,7 +58,7 @@ object UpdateChecker {
 
         // 1. Prefer Firestore-managed version_info when populated by Admin (instant push)
         if (remoteVersionCode != null && remoteVersionCode > 0 && !remoteVersionName.isNullOrBlank()) {
-            val url = remoteDownloadUrl?.trim()?.takeIf { it.startsWith("https://") }
+            val url = remoteDownloadUrl?.let { AppSecurityGuard.sanitizeHttpsUrl(it) }
                 ?: DEFAULT_RELEASE_APK_URL
             val isNewer = remoteVersionCode > currentCode ||
                 compareSemanticVersions(remoteVersionName, currentName) > 0
@@ -131,13 +131,13 @@ object UpdateChecker {
     }
 
     suspend fun verifyApkDownloadUrl(url: String): ApkLinkVerification = withContext(Dispatchers.IO) {
-        val cleanUrl = url.trim()
-        if (!cleanUrl.startsWith("https://")) {
+        val cleanUrl = AppSecurityGuard.sanitizeHttpsUrl(url)
+        if (cleanUrl == null) {
             return@withContext ApkLinkVerification(
                 isValid = false,
                 statusCode = 0,
                 contentLengthBytes = 0L,
-                diagnosticMessage = "ডাউনলোড লিংকটি অবশ্যই https:// দিয়ে শুরু হতে হবে।"
+                diagnosticMessage = "ডাউনলোড লিংকটি অবশ্যই নিরাপদ https:// পাবলিক ডোমেইন হতে হবে।"
             )
         }
         return@withContext try {
@@ -201,7 +201,7 @@ object UpdateChecker {
     }
 
     fun openApkDownloadExternally(context: Context, url: String): Boolean {
-        val cleanUrl = url.trim().ifBlank { DEFAULT_RELEASE_APK_URL }
+        val cleanUrl = AppSecurityGuard.sanitizeHttpsUrl(url) ?: DEFAULT_RELEASE_APK_URL
         val baseIntent = Intent(Intent.ACTION_VIEW, Uri.parse(cleanUrl)).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

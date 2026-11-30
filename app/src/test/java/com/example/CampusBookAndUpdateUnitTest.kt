@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.core.AppSecurityGuard
+import com.example.core.ClientRateLimiter
 import com.example.core.UpdateChecker
 import com.example.data.model.CampusFriendship
 import com.example.data.model.CampusStory
@@ -8,9 +10,12 @@ import com.example.data.model.campusFriendshipPairId
 import com.google.firebase.Timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.Date
 
 class CampusBookAndUpdateUnitTest {
@@ -99,5 +104,85 @@ class CampusBookAndUpdateUnitTest {
         assertEquals(2, pollPost.pollVoteCount(1))
         assertEquals(0, pollPost.pollVoteCount(2))
         assertEquals(3, pollPost.totalPollVotes())
+    }
+
+    @Test
+    fun collegePost_threadQuoteAndRepostHelpersWorkCleanly() {
+        val post = CollegePost(
+            id = "th_1",
+            authorId = "u1",
+            threadItems = listOf("পর্ব ২: সংবিধান", "পর্ব ৩: সারসংক্ষেপ"),
+            quotedPostId = "orig_9",
+            quotedAuthorName = "Rahim",
+            quotedText = "মূল প্রশ্ন",
+            repostedBy = listOf("u2", "u3"),
+            repostCount = 2L
+        )
+        assertTrue(post.isThread())
+        assertTrue(post.isQuotePost())
+        assertTrue(post.isRepostedBy("u2"))
+        assertFalse(post.isRepostedBy("u99"))
+    }
+
+    @Test
+    fun securityGuard_blocksUnsafeUrlsAndPrivateHosts() {
+        assertNull(AppSecurityGuard.sanitizeHttpsUrl("http://example.com/app.apk"))
+        assertNull(AppSecurityGuard.sanitizeHttpsUrl("javascript:alert(1)"))
+        assertNull(AppSecurityGuard.sanitizeHttpsUrl("https://localhost/admin"))
+        assertNull(AppSecurityGuard.sanitizeHttpsUrl("https://127.0.0.1/internal"))
+        assertNull(AppSecurityGuard.sanitizeHttpsUrl("https://169.254.169.254/latest/meta-data"))
+        assertNull(AppSecurityGuard.sanitizeHttpsUrl("https://192.168.1.50/secret"))
+        assertNull(AppSecurityGuard.sanitizeHttpsUrl("https://user:pass@github.com/repo"))
+
+        assertEquals(
+            "https://github.com/xadi90/Honours-1/releases/latest",
+            AppSecurityGuard.sanitizeHttpsUrl(" https://github.com/xadi90/Honours-1/releases/latest ")
+        )
+        assertNull(AppSecurityGuard.sanitizeActionUri("intent:#Intent;end"))
+        assertNull(AppSecurityGuard.sanitizeActionUri("file:///etc/passwd"))
+        assertEquals("mailto:college@example.com", AppSecurityGuard.sanitizeActionUri("mailto:college@example.com"))
+        assertEquals("tel:+8801711000000", AppSecurityGuard.sanitizeActionUri("tel:+880 1711 000000"))
+    }
+
+    @Test
+    fun securityGuard_confinesFilesAndHashesPinWithPbkdf2() {
+        val tempDir = Files.createTempDirectory("honours_sec_test").toFile()
+        try {
+            val confined = AppSecurityGuard.resolveConfinedFile(
+                baseDir = tempDir,
+                rawFileName = "../../etc/passwd",
+                fallbackName = "safe.pdf"
+            )
+            assertTrue(confined.canonicalPath.startsWith(tempDir.canonicalPath))
+            assertFalse(confined.name.contains(".."))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+
+        val pbkdfHash = AppSecurityGuard.hashAdminPinPbkdf2("7890")
+        assertTrue(pbkdfHash.startsWith("pbkdf2_v2$"))
+        assertTrue(AppSecurityGuard.verifyAdminPinHash("7890", pbkdfHash))
+        assertFalse(AppSecurityGuard.verifyAdminPinHash("0000", pbkdfHash))
+
+        // Legacy SHA-256 compatibility also verifies safely
+        val legacySha = MessageDigest.getInstance("SHA-256")
+            .digest("1234".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        assertTrue(AppSecurityGuard.verifyAdminPinHash("1234", legacySha))
+    }
+
+    @Test
+    fun clientRateLimiter_throttlesBurstRequests() {
+        var nowMs = 1_000L
+        val limiter = ClientRateLimiter { nowMs }
+
+        assertTrue(limiter.tryAcquire("post", minCooldownMs = 2000L, maxPerWindow = 3).allowed)
+        nowMs += 500L
+        val blocked = limiter.tryAcquire("post", minCooldownMs = 2000L, maxPerWindow = 3)
+        assertFalse(blocked.allowed)
+        assertNotNull(blocked.retryAfterSeconds)
+
+        nowMs += 2000L
+        assertTrue(limiter.tryAcquire("post", minCooldownMs = 2000L, maxPerWindow = 3).allowed)
     }
 }

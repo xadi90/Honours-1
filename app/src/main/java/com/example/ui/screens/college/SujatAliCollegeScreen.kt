@@ -2,6 +2,7 @@ package com.example.ui.screens.college
 
 import android.content.Intent
 import android.net.Uri
+import com.example.core.AppSecurityGuard
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -163,19 +164,10 @@ fun SujatAliCollegeScreen(
     }
 
     fun launchAction(rawTarget: String) {
-        val target = rawTarget.trim()
-        if (target.isBlank()) return
-        val formattedUri = when {
-            target.startsWith("http://", ignoreCase = true) ||
-                target.startsWith("https://", ignoreCase = true) ||
-                target.startsWith("tel:", ignoreCase = true) ||
-                target.startsWith("mailto:", ignoreCase = true) -> target
-            target.contains("@") -> "mailto:$target"
-            target.all { it.isDigit() || it == '+' || it == '-' || it == ' ' } -> "tel:${target.replace(" ", "")}"
-            else -> "https://$target"
-        }
+        val formattedUri = AppSecurityGuard.sanitizeActionUri(rawTarget) ?: return
         runCatching {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(formattedUri)).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)

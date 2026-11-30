@@ -38,12 +38,14 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.ThumbUp
@@ -98,10 +100,15 @@ internal fun CampusBookPostCard(
     currentUserId: String,
     canModerate: Boolean,
     isBookmarked: Boolean,
+    friendStatus: String? = null,
+    onAuthorClick: () -> Unit = {},
+    onQuickConnect: (() -> Unit)? = null,
     onSelectReaction: (String) -> Unit,
     onVotePoll: (Int) -> Unit,
     onHashtagClick: (String) -> Unit,
     onOpenComments: () -> Unit,
+    onEchoRepost: () -> Unit = {},
+    onQuotePost: () -> Unit = {},
     onSharePost: () -> Unit,
     onToggleBookmark: () -> Unit,
     onEditPost: () -> Unit,
@@ -114,8 +121,10 @@ internal fun CampusBookPostCard(
     val totalReactions = post.totalReactionCount()
     val topEmojis = post.topReactionEmojis()
     val isMine = currentUserId.isNotBlank() && post.authorId == currentUserId
+    val isRepostedByMe = post.isRepostedBy(currentUserId)
     val accentColor = campusCategoryAccent(post.category)
     var menuExpanded by remember { mutableStateOf(false) }
+    var echoMenuExpanded by remember { mutableStateOf(false) }
     var showReactionPicker by remember { mutableStateOf(false) }
 
     Card(
@@ -140,7 +149,7 @@ internal fun CampusBookPostCard(
                     .background(if (post.pinned) CampusClubGold else accentColor.copy(alpha = 0.78f))
             )
 
-            // Post Header
+            // Post Header (Tappable Author Mini-Profile + Quick Friend Pill)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -148,13 +157,23 @@ internal fun CampusBookPostCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ChatAvatar(
-                    name = post.authorName.ifBlank { "শিক্ষার্থী" },
-                    photoUrl = post.authorPhotoUrl,
-                    isOnline = false,
-                    sizeDp = 42
-                )
-                Column(modifier = Modifier.weight(1f)) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onAuthorClick)
+                ) {
+                    ChatAvatar(
+                        name = post.authorName.ifBlank { "শিক্ষার্থী" },
+                        photoUrl = post.authorPhotoUrl,
+                        isOnline = false,
+                        sizeDp = 42
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(onClick = onAuthorClick)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -194,6 +213,20 @@ internal fun CampusBookPostCard(
                                 )
                             }
                         }
+                        if (post.isThread()) {
+                            Surface(
+                                color = CampusClubTeal.copy(alpha = 0.13f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "📚 ${post.threadItems.size + 1} পর্ব",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CampusClubTeal,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
                     }
 
                     if (post.feeling.isNotBlank()) {
@@ -227,6 +260,35 @@ internal fun CampusBookPostCard(
                                 color = accentColor,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (!isMine && friendStatus == null && onQuickConnect != null) {
+                    Surface(
+                        onClick = onQuickConnect,
+                        shape = RoundedCornerShape(14.dp),
+                        color = CampusClubTeal.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, CampusClubTeal.copy(alpha = 0.35f)),
+                        modifier = Modifier.testTag("campus_quick_friend_${post.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.PersonAdd,
+                                contentDescription = "বন্ধু যোগ",
+                                tint = CampusClubTeal,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "বন্ধু",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CampusClubTeal
                             )
                         }
                     }
@@ -281,8 +343,8 @@ internal fun CampusBookPostCard(
                 }
             }
 
-            // Post Body: Gradient Quote Box OR Standard Text + Photo + Interactive Poll + Hashtags
-            if (post.bgStyle.isNotBlank() && post.imageUrl.isBlank() && !post.hasPoll() && post.text.isNotBlank()) {
+            // Post Body: Gradient Quote Box OR Standard Text + Connected Study Thread + Quoted Post Card + Photo
+            if (post.bgStyle.isNotBlank() && post.imageUrl.isBlank() && !post.hasPoll() && !post.isThread() && !post.isQuotePost() && post.text.isNotBlank()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -303,12 +365,147 @@ internal fun CampusBookPostCard(
                 }
             } else {
                 if (post.text.isNotBlank()) {
-                    Text(
-                        text = post.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-                    )
+                    if (post.isThread()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .heightIn(min = 36.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(CampusClubTeal)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(
+                                    color = CampusClubTeal.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "পর্ব ১/${post.threadItems.size + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CampusClubTeal,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = post.text,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = post.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                        )
+                    }
                 }
+
+                // Connected Study Thread Continuation Cards ("নোট সিরিজ")
+                if (post.isThread()) {
+                    val totalParts = post.threadItems.size + 1
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        post.threadItems.forEachIndexed { idx, partText ->
+                            if (partText.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = CampusClubEmerald.copy(alpha = 0.06f),
+                                    border = BorderStroke(1.dp, CampusClubTeal.copy(alpha = 0.22f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(3.dp)
+                                                .heightIn(min = 32.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(CampusClubEmerald)
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = "পর্ব ${idx + 2}/$totalParts",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = CampusClubEmerald
+                                            )
+                                            Text(
+                                                text = partText,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Embedded Quote-Post Preview Card (warm tonal club styling)
+                if (post.isQuotePost()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                        border = BorderStroke(1.dp, CampusClubEmerald.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .heightIn(min = 56.dp)
+                                    .background(CampusClubEmerald)
+                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.FormatQuote,
+                                        contentDescription = null,
+                                        tint = CampusClubEmerald,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "${post.quotedAuthorName.ifBlank { "শিক্ষার্থী" }} • ${post.quotedAuthorDept.ifBlank { "অনার্স" }}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CampusClubDeep,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = post.quotedText.ifBlank { "📊 লাইভ পোল / 📷 ক্যাম্পাস ছবি" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (post.imageUrl.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     CollegeImage(
@@ -453,8 +650,8 @@ internal fun CampusBookPostCard(
                 }
             }
 
-            // Reactions / Comments / Shares Summary Strip
-            if (totalReactions > 0 || post.commentCount > 0 || post.shareCount > 0) {
+            // Reactions / Echoes / Comments / Shares Summary Strip
+            if (totalReactions > 0 || post.repostCount > 0 || post.commentCount > 0 || post.shareCount > 0) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -483,6 +680,7 @@ internal fun CampusBookPostCard(
                     Text(
                         text = buildList {
                             if (post.commentCount > 0) add("${post.commentCount}টি মন্তব্য")
+                            if (post.repostCount > 0) add("${post.repostCount}টি ইকো")
                             if (post.shareCount > 0) add("${post.shareCount}টি শেয়ার")
                         }.joinToString(" • "),
                         style = MaterialTheme.typography.labelMedium,
@@ -497,7 +695,7 @@ internal fun CampusBookPostCard(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
             )
 
-            // Action Bar: React | Emoji Picker | Comment | Share | Quick Bookmark
+            // Action Bar: React | Emoji Picker | Comment | Echo & Share Menu | Quick Bookmark
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -585,27 +783,59 @@ internal fun CampusBookPostCard(
                     )
                 }
 
-                TextButton(
-                    onClick = onSharePost,
-                    modifier = Modifier
-                        .weight(0.95f)
-                        .minimumInteractiveComponentSize()
-                        .testTag("campus_post_share_${post.id}")
-                ) {
-                    Icon(
-                        Icons.Default.Share,
-                        contentDescription = "শেয়ার",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "শেয়ার",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
+                Box(modifier = Modifier.weight(0.95f), contentAlignment = Alignment.Center) {
+                    val echoTint = if (isRepostedByMe) CampusClubEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                    TextButton(
+                        onClick = { echoMenuExpanded = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("campus_post_share_${post.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Repeat,
+                            contentDescription = "ইকো ও শেয়ার",
+                            tint = echoTint,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (isRepostedByMe) "ইকোড" else "ইকো",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = echoTint,
+                            fontWeight = if (isRepostedByMe) FontWeight.Bold else FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = echoMenuExpanded,
+                        onDismissRequest = { echoMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(if (isRepostedByMe) "সরাসরি ইকো সরান" else "সরাসরি ইকো (রিপোস্ট) করুন") },
+                            leadingIcon = { Icon(Icons.Default.Repeat, contentDescription = null, tint = CampusClubEmerald) },
+                            onClick = {
+                                echoMenuExpanded = false
+                                onEchoRepost()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("মতামত সহ কোট-পোস্ট") },
+                            leadingIcon = { Icon(Icons.Default.FormatQuote, contentDescription = null, tint = CampusClubTeal) },
+                            onClick = {
+                                echoMenuExpanded = false
+                                onQuotePost()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("বাইরের অ্যাপে শেয়ার করুন") },
+                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
+                            onClick = {
+                                echoMenuExpanded = false
+                                onSharePost()
+                            }
+                        )
+                    }
                 }
 
                 IconButton(
@@ -643,12 +873,15 @@ internal fun CampusBookDiscoverTab(
     directoryUsers: List<ChatUserProfile>,
     bookmarkedPostIds: Set<String>,
     canModerate: Boolean,
+    onAuthorClick: (CollegePost) -> Unit = {},
     onVotePoll: (CollegePost, Int) -> Unit,
     onSelectDepartment: (String) -> Unit,
     onSelectHashtag: (String) -> Unit,
     onMessageUser: (ChatUserProfile) -> Unit,
     onSelectReaction: (CollegePost, String) -> Unit,
     onOpenComments: (CollegePost) -> Unit,
+    onEchoRepost: (CollegePost) -> Unit = {},
+    onQuotePost: (CollegePost) -> Unit = {},
     onSharePost: (CollegePost) -> Unit,
     onToggleBookmark: (CollegePost) -> Unit,
     onEditPost: (CollegePost) -> Unit,
@@ -875,10 +1108,13 @@ internal fun CampusBookDiscoverTab(
                     currentUserId = currentUserId,
                     canModerate = canModerate,
                     isBookmarked = pollPost.id in bookmarkedPostIds,
+                    onAuthorClick = { onAuthorClick(pollPost) },
                     onSelectReaction = { emoji -> onSelectReaction(pollPost, emoji) },
                     onVotePoll = { idx -> onVotePoll(pollPost, idx) },
                     onHashtagClick = onSelectHashtag,
                     onOpenComments = { onOpenComments(pollPost) },
+                    onEchoRepost = { onEchoRepost(pollPost) },
+                    onQuotePost = { onQuotePost(pollPost) },
                     onSharePost = { onSharePost(pollPost) },
                     onToggleBookmark = { onToggleBookmark(pollPost) },
                     onEditPost = { onEditPost(pollPost) },
@@ -928,10 +1164,13 @@ internal fun CampusBookDiscoverTab(
                     currentUserId = currentUserId,
                     canModerate = canModerate,
                     isBookmarked = true,
+                    onAuthorClick = { onAuthorClick(saved) },
                     onSelectReaction = { emoji -> onSelectReaction(saved, emoji) },
                     onVotePoll = { idx -> onVotePoll(saved, idx) },
                     onHashtagClick = onSelectHashtag,
                     onOpenComments = { onOpenComments(saved) },
+                    onEchoRepost = { onEchoRepost(saved) },
+                    onQuotePost = { onQuotePost(saved) },
                     onSharePost = { onSharePost(saved) },
                     onToggleBookmark = { onToggleBookmark(saved) },
                     onEditPost = { onEditPost(saved) },
@@ -1213,6 +1452,8 @@ internal fun CampusBookProfileWallTab(
     onVotePoll: (CollegePost, Int) -> Unit,
     onHashtagClick: (String) -> Unit,
     onOpenComments: (CollegePost) -> Unit,
+    onEchoRepost: (CollegePost) -> Unit = {},
+    onQuotePost: (CollegePost) -> Unit = {},
     onSharePost: (CollegePost) -> Unit,
     onToggleBookmark: (CollegePost) -> Unit,
     onEditPost: (CollegePost) -> Unit,
@@ -1382,6 +1623,8 @@ internal fun CampusBookProfileWallTab(
                     onVotePoll = { idx -> onVotePoll(post, idx) },
                     onHashtagClick = onHashtagClick,
                     onOpenComments = { onOpenComments(post) },
+                    onEchoRepost = { onEchoRepost(post) },
+                    onQuotePost = { onQuotePost(post) },
                     onSharePost = { onSharePost(post) },
                     onToggleBookmark = { onToggleBookmark(post) },
                     onEditPost = { onEditPost(post) },
@@ -1490,6 +1733,7 @@ internal fun CampusBookNotificationsTab(
                 val typeEmoji = when (notif.type) {
                     "friend_request", "friend_accept" -> "🤝"
                     "comment" -> "💬"
+                    "repost" -> "🔁"
                     else -> "✨"
                 }
                 Card(
