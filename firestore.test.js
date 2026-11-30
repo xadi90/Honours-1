@@ -1577,6 +1577,68 @@ test("App Auto-Update version_info & CampusBook social features: reactions, colo
       isRead: true,
     })
   );
+
+  // 6. Interactive CampusBook Polls, Hashtags & Author Post Editing
+  await assertSucceeds(
+    aliceDb.collection("college_posts").doc("cb_poll_1").set({
+      authorId: ALICE_UID,
+      authorName: "Ayesha",
+      authorDept: "রাষ্ট্রবিজ্ঞান",
+      authorYear: 2,
+      authorPhotoUrl: "",
+      category: "campus",
+      text: "কালকের স্টাডি সেশন কখন হলে ভালো হয়?",
+      imageUrl: "",
+      bgStyle: "",
+      feeling: "",
+      pollOptions: ["সকাল ১০টা", "বিকাল ৪টা", "রাত ৮টা"],
+      pollVotes: {},
+      hashtags: ["#স্টাডি_সেশন", "#রাষ্ট্রবিজ্ঞান"],
+      likedBy: [],
+      reactions: {},
+      shareCount: 0,
+      commentCount: 0,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob casts valid poll vote (option 1); out-of-bounds option 9 or spoofing Carol's vote denied
+  await assertSucceeds(
+    bobDb.collection("college_posts").doc("cb_poll_1").update({
+      [`pollVotes.${BOB_UID}`]: 1,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    carolDb.collection("college_posts").doc("cb_poll_1").update({
+      [`pollVotes.${CAROL_UID}`]: 9,
+      updatedAt: new Date(Date.now() - 350),
+    })
+  );
+  await assertFails(
+    carolDb.collection("college_posts").doc("cb_poll_1").update({
+      [`pollVotes.${BOB_UID}`]: 0,
+      updatedAt: new Date(Date.now() - 320),
+    })
+  );
+
+  // Author Alice edits own post text & hashtags; Bob cannot edit Alice's post
+  await assertSucceeds(
+    aliceDb.collection("college_posts").doc("cb_poll_1").update({
+      text: "আপডেট: কালকের স্টাডি সেশন কখন হবে?",
+      hashtags: ["#স্টাডি_সেশন", "#জরুরি"],
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertFails(
+    bobDb.collection("college_posts").doc("cb_poll_1").update({
+      text: "Hacked by Bob",
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
 });
+
 
 

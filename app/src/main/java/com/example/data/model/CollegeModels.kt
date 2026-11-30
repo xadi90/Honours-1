@@ -86,6 +86,9 @@ data class CollegePost(
     val shareCount: Long = 0L,
     val commentCount: Long = 0L,
     val pinned: Boolean = false,
+    val pollOptions: List<String> = emptyList(),
+    val pollVotes: Map<String, Int> = emptyMap(),
+    val hashtags: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -114,6 +117,17 @@ data class CollegePost(
             .take(3)
             .map { it.key }
     }
+
+    fun hasPoll(): Boolean = pollOptions.size >= 2
+
+    fun myPollVote(uid: String): Int? =
+        if (uid.isBlank()) null else pollVotes[uid]?.takeIf { it in pollOptions.indices }
+
+    fun pollVoteCount(optionIndex: Int): Int =
+        pollVotes.values.count { it == optionIndex }
+
+    fun totalPollVotes(): Int =
+        pollVotes.values.count { it in pollOptions.indices }
 }
 
 @Keep

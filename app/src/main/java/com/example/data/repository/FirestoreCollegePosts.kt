@@ -74,28 +74,47 @@ fun FirestoreRepository.observeCollegePostComments(postId: String): Flow<List<Co
             }
         }
 
+private fun extractCleanHashtags(text: String, extraTags: List<String>): List<String> {
+    val inline = Regex("#([\\p{L}\\p{N}_]{2,28})")
+        .findAll(text)
+        .map { "#${it.groupValues[1]}" }
+        .toList()
+    return (extraTags + inline)
+        .map { it.trim().take(32) }
+        .filter { it.length >= 2 }
+        .distinct()
+        .take(6)
+}
+
 suspend fun FirestoreRepository.createCollegePost(
     profile: UserProfile?,
     category: String,
     text: String,
     imageUrl: String = "",
     bgStyle: String = "",
-    feeling: String = ""
+    feeling: String = "",
+    pollOptions: List<String> = emptyList(),
+    hashtags: List<String> = emptyList()
 ): Result<Unit> {
     val docRef = db.collection("college_posts").document()
     return try {
         val uid = requireUserId()
         val cleanText = text.trim().take(3900)
         val cleanImage = imageUrl.trim()
-        require(cleanText.isNotEmpty() || cleanImage.isNotEmpty()) {
-            "পোস্টে কিছু লিখুন অথবা ছবি যুক্ত করুন।"
+        val cleanPoll = pollOptions.map { it.trim().take(90) }.filter { it.isNotEmpty() }.distinct().take(4)
+        require(cleanText.isNotEmpty() || cleanImage.isNotEmpty() || cleanPoll.size >= 2) {
+            "পোস্টে কিছু লিখুন, ছবি যুক্ত করুন অথবা পোল তৈরি করুন।"
+        }
+        require(cleanPoll.isEmpty() || cleanPoll.size >= 2) {
+            "পোলের জন্য কমপক্ষে ২টি অপশন দিন।"
         }
         require(isValidCollegeImageInput(cleanImage)) {
             "ছবির ফরম্যাট বা সাইজ সঠিক নয়।"
         }
         val safeCategory = if (category in ALLOWED_POST_CATEGORIES) category else "general"
-        val safeBgStyle = if (cleanImage.isBlank() && bgStyle in ALLOWED_BG_STYLES) bgStyle else ""
+        val safeBgStyle = if (cleanImage.isBlank() && cleanPoll.isEmpty() && bgStyle in ALLOWED_BG_STYLES) bgStyle else ""
         val safeFeeling = feeling.trim().take(50)
+        val cleanTags = extractCleanHashtags(cleanText, hashtags)
 
         docRef.set(
             mapOf(
@@ -111,6 +130,9 @@ suspend fun FirestoreRepository.createCollegePost(
                 "reactions" to emptyMap<String, String>(),
                 "bgStyle" to safeBgStyle,
                 "feeling" to safeFeeling,
+                "pollOptions" to cleanPoll,
+                "pollVotes" to emptyMap<String, Int>(),
+                "hashtags" to cleanTags,
                 "shareCount" to 0L,
                 "commentCount" to 0L,
                 "pinned" to false,
@@ -123,6 +145,66 @@ suspend fun FirestoreRepository.createCollegePost(
         throw e
     } catch (e: Exception) {
         handleFirestoreError(e, OperationType.WRITE, docRef.path)
+        Result.failure(e)
+    }
+}
+
+suspend fun FirestoreRepository.updateCollegePost(
+    postId: String,
+    category: String,
+    text: String,
+    bgStyle: String,
+    feeling: String,
+    hashtags: List<String> = emptyList()
+): Result<Unit> {
+    val path = "college_posts/$postId"
+    return try {
+        requireUserId()
+        val cleanText = text.trim().take(3900)
+        require(cleanText.isNotEmpty()) { "পোস্টের লেখা খালি রাখা যাবে না।" }
+        val safeCategory = if (category in ALLOWED_POST_CATEGORIES) category else "general"
+        val safeBgStyle = if (bgStyle in ALLOWED_BG_STYLES) bgStyle else ""
+        val safeFeeling = feeling.trim().take(50)
+        val cleanTags = extractCleanHashtags(cleanText, hashtags)
+
+        db.document(path).update(
+            mapOf(
+                "category" to safeCategory,
+                "text" to cleanText,
+                "bgStyle" to safeBgStyle,
+                "feeling" to safeFeeling,
+                "hashtags" to cleanTags,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, path)
+        Result.failure(e)
+    }
+}
+
+suspend fun FirestoreRepository.voteCollegePostPoll(
+    postId: String,
+    optionIndex: Int
+): Result<Unit> {
+    val path = "college_posts/$postId"
+    return try {
+        val uid = requireUserId()
+        require(optionIndex in 0..3) { "সঠিক পোল অপশন বাছাই করুন।" }
+        db.document(path).update(
+            mapOf(
+                "pollVotes.$uid" to optionIndex,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, path)
         Result.failure(e)
     }
 }

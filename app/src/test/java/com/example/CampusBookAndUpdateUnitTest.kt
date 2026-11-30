@@ -80,4 +80,24 @@ class CampusBookAndUpdateUnitTest {
         assertEquals("uid_a", friendship.partnerUid("uid_b"))
         assertEquals("আয়েশা", friendship.partnerName("uid_b"))
     }
+
+    @Test
+    fun collegePost_pollCountsAndUserVoteResolveCorrectly() {
+        val pollPost = CollegePost(
+            id = "poll_1",
+            authorId = "u1",
+            pollOptions = listOf("সকাল ১০টা", "বিকাল ৩টা", "সন্ধ্যা ৭টা"),
+            pollVotes = mapOf("u1" to 0, "u2" to 1, "u3" to 1, "u4" to 99),
+            hashtags = listOf("#রুটিন", "#পরীক্ষা")
+        )
+        assertTrue(pollPost.hasPoll())
+        assertEquals(0, pollPost.myPollVote("u1"))
+        assertEquals(1, pollPost.myPollVote("u2"))
+        assertNull(pollPost.myPollVote("u4")) // out-of-range vote ignored
+        assertNull(pollPost.myPollVote("u99"))
+        assertEquals(1, pollPost.pollVoteCount(0))
+        assertEquals(2, pollPost.pollVoteCount(1))
+        assertEquals(0, pollPost.pollVoteCount(2))
+        assertEquals(3, pollPost.totalPollVotes())
+    }
 }

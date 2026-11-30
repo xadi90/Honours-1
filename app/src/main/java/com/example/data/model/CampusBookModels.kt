@@ -10,31 +10,40 @@ import com.google.firebase.firestore.ServerTimestamp
 val campusReactionChoices: List<Pair<String, String>> = listOf(
     "👍" to "লাইক",
     "❤️" to "লাভ",
-    "🤗" to "কেয়ার",
-    "😂" to "হাহা",
+    "🔥" to "দারুণ",
+    "👏" to "সাবাস",
+    "😂" to "মজা",
     "😮" to "ওয়াও",
-    "😢" to "স্যাড",
-    "😡" to "অ্যাংরি"
+    "😢" to "স্যাড"
 )
 
 val campusFeelingChoices: List<String> = listOf(
     "",
-    "খুশি 😊",
+    "অনুপ্রাণিত ✨",
     "পড়াশোনা করছি 📚",
     "পরীক্ষার প্রস্তুতি ✍️",
-    "অনুপ্রাণিত 🌟",
+    "লাইব্রেরি টাইম 🏛️",
     "ক্যাম্পাসে আড্ডা ☕",
-    "ক্লান্ত 😴"
+    "সাহায্য প্রয়োজন 🤝"
 )
 
 val campusBgStyleIds: List<String> = listOf(
     "",
+    "emerald",
     "fb_blue",
     "sunset",
-    "emerald",
     "purple",
     "crimson",
     "gold"
+)
+
+val campusQuickHashtags: List<String> = listOf(
+    "#অনার্স_সাজেশন",
+    "#ক্লাস_নোট",
+    "#পরীক্ষার_রুটিন",
+    "#ক্যাম্পাস_আড্ডা",
+    "#প্রশ্ন_উত্তর",
+    "#বিভাগীয়_তথ্য"
 )
 
 fun campusFriendshipPairId(uidA: String, uidB: String): String =

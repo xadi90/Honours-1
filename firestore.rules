@@ -415,6 +415,9 @@ service cloud.firestore {
         (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 500)) &&
         (!('bgStyle' in data) || isBoundedString(data.bgStyle, 0, 30)) &&
         (!('feeling' in data) || isBoundedString(data.feeling, 0, 60)) &&
+        (!('pollOptions' in data) || (data.pollOptions is list && data.pollOptions.size() <= 4)) &&
+        (!('pollVotes' in data) || (data.pollVotes is map && data.pollVotes.size() <= 1000)) &&
+        (!('hashtags' in data) || (data.hashtags is list && data.hashtags.size() <= 6)) &&
         (!('shareCount' in data) || (data.shareCount is int && data.shareCount >= 0 && data.shareCount <= 50000)) &&
         (!('commentCount' in data) || (data.commentCount is int && data.commentCount >= 0 && data.commentCount <= 5000)) &&
         (!('pinned' in data) || data.pinned is bool) &&
@@ -723,6 +726,7 @@ service cloud.firestore {
         (!('pinned' in incoming()) || incoming().pinned == false || isCollegeManager()) &&
         (!('likedBy' in incoming()) || incoming().likedBy.size() == 0) &&
         (!('reactions' in incoming()) || incoming().reactions.size() == 0) &&
+        (!('pollVotes' in incoming()) || incoming().pollVotes.size() == 0) &&
         (!('shareCount' in incoming()) || incoming().shareCount == 0) &&
         (!('commentCount' in incoming()) || incoming().commentCount == 0) &&
         isValidCollegePost(incoming());
@@ -735,7 +739,7 @@ service cloud.firestore {
           (
             existing().authorId == request.auth.uid &&
             !isSenderGloballyBlocked() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'category', 'bgStyle', 'feeling', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['text', 'imageUrl', 'category', 'bgStyle', 'feeling', 'hashtags', 'updatedAt'])
           ) ||
           (
             incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'reactions', 'updatedAt']) &&
@@ -747,6 +751,16 @@ service cloud.firestore {
                 (!(request.auth.uid in incoming().get('reactions', {})) || isBoundedString(incoming().get('reactions', {})[request.auth.uid], 1, 16))
               )
             )
+          ) ||
+          (
+            !isSenderGloballyBlocked() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pollVotes', 'updatedAt']) &&
+            existing().get('pollOptions', []).size() >= 2 &&
+            incoming().get('pollVotes', {}).diff(existing().get('pollVotes', {})).affectedKeys().hasOnly([request.auth.uid]) &&
+            request.auth.uid in incoming().get('pollVotes', {}) &&
+            incoming().get('pollVotes', {})[request.auth.uid] is int &&
+            incoming().get('pollVotes', {})[request.auth.uid] >= 0 &&
+            incoming().get('pollVotes', {})[request.auth.uid] < existing().get('pollOptions', []).size()
           ) ||
           (
             !isSenderGloballyBlocked() &&

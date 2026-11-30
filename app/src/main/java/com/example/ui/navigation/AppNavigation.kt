@@ -1223,7 +1223,7 @@ private fun MainAuthenticatedShell(
                                 }
                             },
                             onEditProfile = { navigateTopTab(AppRoutes.PROFILE) },
-                            onCreatePost = { category, text, imageUrl, bgStyle, feeling, onSuccess ->
+                            onCreatePost = { category, text, imageUrl, bgStyle, feeling, pollOptions, hashtags, onSuccess ->
                                 campusBookViewModel.createSocialPost(
                                     profile = userProfile,
                                     category = category,
@@ -1231,8 +1231,24 @@ private fun MainAuthenticatedShell(
                                     imageUrl = imageUrl,
                                     bgStyle = bgStyle,
                                     feeling = feeling,
+                                    pollOptions = pollOptions,
+                                    hashtags = hashtags,
                                     onSuccess = onSuccess
                                 )
+                            },
+                            onEditPost = { postId, category, text, bgStyle, feeling, hashtags, onSuccess ->
+                                campusBookViewModel.editSocialPost(
+                                    postId = postId,
+                                    category = category,
+                                    text = text,
+                                    bgStyle = bgStyle,
+                                    feeling = feeling,
+                                    hashtags = hashtags,
+                                    onSuccess = onSuccess
+                                )
+                            },
+                            onVotePoll = { post, optionIndex ->
+                                campusBookViewModel.voteOnPoll(post, optionIndex)
                             },
                             onReactToPost = { post, emoji ->
                                 campusBookViewModel.reactToPost(post, emoji, userProfile)

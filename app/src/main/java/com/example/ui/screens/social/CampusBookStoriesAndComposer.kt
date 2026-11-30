@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,11 +31,14 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -57,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,7 +67,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -78,9 +83,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.core.CollegeImage
 import com.example.core.encodePickedImageToDataUri
 import com.example.data.model.CampusStory
+import com.example.data.model.CollegePost
 import com.example.data.model.UserProfile
 import com.example.data.model.campusBgStyleIds
 import com.example.data.model.campusFeelingChoices
+import com.example.data.model.campusQuickHashtags
 import com.example.ui.screens.chat.ChatAvatar
 import com.example.ui.screens.college.collegePostCategories
 import com.example.ui.screens.college.formatPostRelativeTime
@@ -97,176 +104,197 @@ internal fun CampusStoriesStrip(
     val myName = currentUserProfile?.displayName?.takeIf { it.isNotBlank() } ?: "আপনি"
     val myPhoto = currentUserProfile?.photoUrl.orEmpty()
 
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp)
             .testTag("campus_stories_strip")
     ) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Facebook "Create story" tile
-            item(key = "create_story_tile") {
-                Card(
-                    onClick = onCreateStoryClick,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier
-                        .width(106.dp)
-                        .height(176.dp)
-                        .testTag("campus_create_story_tile")
+        Column(modifier = Modifier.padding(vertical = 12.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(114.dp)
-                                .background(CampusBookBlue.copy(alpha = 0.12f))
-                        ) {
-                            if (myPhoto.isNotBlank()) {
-                                CollegeImage(
-                                    imageSource = myPhoto,
-                                    contentDescription = myName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                    Icon(
+                        Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = CampusClubGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "ক্যাম্পাস মোমেন্টস",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Surface(
+                    color = CampusClubTeal.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text(
+                        text = if (stories.isEmpty()) "২৪ ঘণ্টার স্টোরি" else "${stories.size}টি লাইভ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CampusClubTeal,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Distinctive Circular Gradient Rings (NOT Facebook vertical grey cards!)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item(key = "create_story_orbit") {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .width(74.dp)
+                            .clickable(onClick = onCreateStoryClick)
+                            .testTag("campus_create_story_tile")
+                    ) {
+                        Box(modifier = Modifier.size(68.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(66.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, CampusClubTeal.copy(alpha = 0.45f), CircleShape)
+                                    .padding(3.dp)
+                                    .clip(CircleShape)
+                                    .background(CampusClubTeal.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (myPhoto.isNotBlank()) {
+                                    CollegeImage(
+                                        imageSource = myPhoto,
+                                        contentDescription = myName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
                                     Text(
                                         text = myName.take(1).uppercase(),
-                                        style = MaterialTheme.typography.headlineMedium,
+                                        style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = CampusBookBlue
+                                        color = CampusClubTeal
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = CampusClubGold,
+                                border = BorderStroke(2.dp, MaterialTheme.colorScheme.surface),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(24.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = "নতুন মোমেন্ট",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
                         }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .height(62.dp)
-                                .padding(top = 18.dp, start = 6.dp, end = 6.dp, bottom = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "স্টোরি তৈরি করুন",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 2
-                            )
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = CampusBookBlue,
-                            border = BorderStroke(3.dp, MaterialTheme.colorScheme.surface),
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .offset(y = 97.dp)
-                                .size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = "স্টোরি যোগ করুন",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = "মোমেন্ট দিন",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
-            }
 
-            itemsIndexed(stories, key = { _, s -> s.id }) { index, story ->
-                val seen = currentUserId in story.viewedBy
-                Card(
-                    onClick = { onStoryClick(index) },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .width(106.dp)
-                        .height(176.dp)
-                        .testTag("campus_story_card_${story.id}")
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (story.imageUrl.isNotBlank()) {
-                            CollegeImage(
-                                imageSource = story.imageUrl,
-                                contentDescription = story.authorName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
+                itemsIndexed(stories, key = { _, s -> s.id }) { index, story ->
+                    val seen = currentUserId in story.viewedBy
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .width(74.dp)
+                            .clickable { onStoryClick(index) }
+                            .testTag("campus_story_card_${story.id}")
+                    ) {
+                        Box(modifier = Modifier.size(68.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(campusBgBrush(story.bgStyle))
-                                    .padding(10.dp),
-                                contentAlignment = Alignment.Center
+                                    .size(66.dp)
+                                    .clip(CircleShape)
+                                    .then(
+                                        if (seen) {
+                                            Modifier.border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                        } else {
+                                            Modifier.border(3.dp, campusMomentRingGradient, CircleShape)
+                                        }
+                                    )
+                                    .padding(4.dp)
+                                    .clip(CircleShape)
                             ) {
-                                Text(
-                                    text = story.text,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 4,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (story.imageUrl.isNotBlank()) {
+                                    CollegeImage(
+                                        imageSource = story.imageUrl,
+                                        contentDescription = story.authorName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(campusBgBrush(story.bgStyle)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = story.text.take(10),
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2
+                                        )
+                                    }
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(22.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (story.imageUrl.isNotBlank()) "📷" else "✨",
+                                        fontSize = 11.sp
+                                    )
+                                }
                             }
                         }
-
-                        // Dark gradient bottom scrim for legibility
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp)
-                                .align(Alignment.BottomCenter)
-                                .background(
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))
-                                    )
-                                )
-                        )
-
-                        // Author avatar ring top-left
-                        Box(
-                            modifier = Modifier
-                                .padding(8.dp)
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    width = 2.5.dp,
-                                    color = if (seen) Color.White.copy(alpha = 0.65f) else CampusBookBlue,
-                                    shape = CircleShape
-                                )
-                                .padding(2.dp)
-                        ) {
-                            ChatAvatar(
-                                name = story.authorName.ifBlank { "শিক্ষার্থী" },
-                                photoUrl = story.authorPhotoUrl,
-                                isOnline = false,
-                                sizeDp = 30
-                            )
-                        }
-
                         Text(
-                            text = story.authorName.ifBlank { "শিক্ষার্থী" },
-                            color = Color.White,
+                            text = story.authorName.ifBlank { "শিক্ষার্থী" }.substringBefore(" "),
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(8.dp)
+                            fontWeight = if (seen) FontWeight.Normal else FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -278,20 +306,30 @@ internal fun CampusStoriesStrip(
 @Composable
 internal fun CampusBookComposerCard(
     currentUserProfile: UserProfile?,
-    onOpenComposer: (startWithPhoto: Boolean, startWithColors: Boolean, startWithFeelings: Boolean) -> Unit
+    onOpenComposer: (
+        startWithPhoto: Boolean,
+        startWithColors: Boolean,
+        startWithFeelings: Boolean,
+        startWithPoll: Boolean,
+        initialCategory: String
+    ) -> Unit
 ) {
     val myName = currentUserProfile?.displayName?.takeIf { it.isNotBlank() } ?: "বন্ধু"
     val myPhoto = currentUserProfile?.photoUrl.orEmpty()
 
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, CampusClubTeal.copy(alpha = 0.25f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp)
             .testTag("campus_book_composer_card")
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -305,55 +343,66 @@ internal fun CampusBookComposerCard(
                     sizeDp = 42
                 )
                 Surface(
-                    onClick = { onOpenComposer(false, false, false) },
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    onClick = { onOpenComposer(false, false, false, false, "campus") },
+                    shape = RoundedCornerShape(16.dp),
+                    color = CampusClubTeal.copy(alpha = 0.07f),
+                    border = BorderStroke(1.dp, CampusClubTeal.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .weight(1f)
                         .minimumInteractiveComponentSize()
                         .testTag("campus_composer_prompt_button")
                 ) {
                     Text(
-                        text = "আপনার মনে কী আছে, ${myName.substringBefore(" ")}?",
+                        text = "${myName.substringBefore(" ")}, আজকের নোট, প্রশ্ন বা পোল শেয়ার করুন...",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
+            // 4-Tile Studio Action Dock (Photo | Live Poll | Color Quote | Study Q&A)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                QuickComposerPill(
+                StudioActionChip(
                     label = "ছবি",
                     icon = Icons.Default.PhotoLibrary,
-                    tint = CampusBookGreen,
-                    onClick = { onOpenComposer(true, false, false) },
+                    container = CampusClubEmerald.copy(alpha = 0.12f),
+                    tint = CampusClubEmerald,
+                    onClick = { onOpenComposer(true, false, false, false, "campus") },
                     modifier = Modifier.weight(1f),
                     testTag = "campus_composer_photo_btn"
                 )
-                QuickComposerPill(
+                StudioActionChip(
+                    label = "লাইভ পোল",
+                    icon = Icons.Default.BarChart,
+                    container = CampusClubIndigo.copy(alpha = 0.12f),
+                    tint = CampusClubIndigo,
+                    onClick = { onOpenComposer(false, false, false, true, "campus") },
+                    modifier = Modifier.weight(1.1f),
+                    testTag = "campus_composer_poll_btn"
+                )
+                StudioActionChip(
+                    label = "রঙিন কার্ড",
+                    icon = Icons.Default.Palette,
+                    container = CampusClubCoral.copy(alpha = 0.12f),
+                    tint = CampusClubCoral,
+                    onClick = { onOpenComposer(false, true, false, false, "campus") },
+                    modifier = Modifier.weight(1.1f),
+                    testTag = "campus_composer_color_btn"
+                )
+                StudioActionChip(
                     label = "অনুভূতি",
                     icon = Icons.Default.Mood,
-                    tint = CampusBookReactionWarm,
-                    onClick = { onOpenComposer(false, false, true) },
+                    container = CampusClubGold.copy(alpha = 0.16f),
+                    tint = Color(0xFFB45309),
+                    onClick = { onOpenComposer(false, false, true, false, "campus") },
                     modifier = Modifier.weight(1f),
                     testTag = "campus_composer_feeling_btn"
-                )
-                QuickComposerPill(
-                    label = "কালার কার্ড",
-                    icon = Icons.Default.Palette,
-                    tint = CampusBookBlue,
-                    onClick = { onOpenComposer(false, true, false) },
-                    modifier = Modifier.weight(1f),
-                    testTag = "campus_composer_color_btn"
                 )
             }
         }
@@ -361,9 +410,10 @@ internal fun CampusBookComposerCard(
 }
 
 @Composable
-private fun QuickComposerPill(
+private fun StudioActionChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
+    container: Color,
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -371,24 +421,25 @@ private fun QuickComposerPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = Color.Transparent,
+        shape = RoundedCornerShape(14.dp),
+        color = container,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag(testTag)
     ) {
-        Row(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -397,9 +448,12 @@ private fun QuickComposerPill(
 @Composable
 internal fun CampusSocialPostComposerDialog(
     currentUserProfile: UserProfile?,
+    editingPost: CollegePost? = null,
     initialStartWithPhoto: Boolean,
     initialStartWithColors: Boolean,
     initialStartWithFeelings: Boolean,
+    initialStartWithPoll: Boolean,
+    initialCategory: String = "campus",
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onSubmitPost: (
@@ -407,19 +461,37 @@ internal fun CampusSocialPostComposerDialog(
         text: String,
         imageUrl: String,
         bgStyle: String,
-        feeling: String
+        feeling: String,
+        pollOptions: List<String>,
+        hashtags: List<String>
     ) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("campus") }
-    var selectedBgStyle by remember { mutableStateOf(if (initialStartWithColors) "fb_blue" else "") }
-    var selectedFeeling by remember { mutableStateOf("") }
+    val isEditMode = editingPost != null
+
+    var text by remember(editingPost?.id) { mutableStateOf(editingPost?.text.orEmpty()) }
+    var category by remember(editingPost?.id) { mutableStateOf(editingPost?.category ?: initialCategory) }
+    var selectedBgStyle by remember(editingPost?.id) {
+        mutableStateOf(
+            editingPost?.bgStyle ?: if (initialStartWithColors && !initialStartWithPoll) "emerald" else ""
+        )
+    }
+    var selectedFeeling by remember(editingPost?.id) { mutableStateOf(editingPost?.feeling.orEmpty()) }
     var showFeelingPicker by remember { mutableStateOf(initialStartWithFeelings) }
-    var imageDataUri by remember { mutableStateOf("") }
+    var imageDataUri by remember(editingPost?.id) { mutableStateOf(editingPost?.imageUrl.orEmpty()) }
     var isProcessingPhoto by remember { mutableStateOf(false) }
     var photoError by remember { mutableStateOf<String?>(null) }
+
+    var enablePoll by remember(editingPost?.id) { mutableStateOf(initialStartWithPoll && !isEditMode) }
+    val pollInputs = remember(editingPost?.id) {
+        mutableStateListOf("", "")
+    }
+    val selectedHashtags = remember(editingPost?.id) {
+        mutableStateListOf<String>().apply {
+            addAll(editingPost?.hashtags.orEmpty())
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -431,7 +503,8 @@ internal fun CampusSocialPostComposerDialog(
                 encodePickedImageToDataUri(context, uri)
                     .onSuccess { encoded ->
                         imageDataUri = encoded
-                        selectedBgStyle = "" // Photo posts show photo cleanly instead of gradient text box
+                        selectedBgStyle = ""
+                        enablePoll = false
                     }
                     .onFailure { err ->
                         photoError = err.localizedMessage ?: "ছবি পড়া যায়নি।"
@@ -442,7 +515,7 @@ internal fun CampusSocialPostComposerDialog(
     }
 
     LaunchedEffect(initialStartWithPhoto) {
-        if (initialStartWithPhoto) {
+        if (initialStartWithPhoto && !isEditMode) {
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
     }
@@ -452,7 +525,7 @@ internal fun CampusSocialPostComposerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier
                 .fillMaxWidth()
@@ -471,16 +544,17 @@ internal fun CampusSocialPostComposerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "পোস্ট তৈরি করুন",
+                        text = if (isEditMode) "পোস্ট এডিট করুন" else "ক্যাম্পাস স্টুডিও • নতুন পোস্ট",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold,
+                        color = CampusClubDeep
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন")
                     }
                 }
 
-                // Author header preview with feeling badge
+                // Author header preview
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -500,9 +574,9 @@ internal fun CampusSocialPostComposerDialog(
                             )
                             if (selectedFeeling.isNotBlank()) {
                                 Text(
-                                    text = " — $selectedFeeling",
+                                    text = " • $selectedFeeling",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = CampusBookBlue,
+                                    color = CampusClubTeal,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -515,13 +589,13 @@ internal fun CampusSocialPostComposerDialog(
                     }
                 }
 
-                // Colored Background Preview OR Standard Input
-                if (selectedBgStyle.isNotBlank() && imageDataUri.isBlank()) {
+                // Main text OR Gradient card preview
+                if (selectedBgStyle.isNotBlank() && imageDataUri.isBlank() && !enablePoll) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(170.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .background(campusBgBrush(selectedBgStyle))
                             .padding(16.dp),
                         contentAlignment = Alignment.Center
@@ -531,8 +605,8 @@ internal fun CampusSocialPostComposerDialog(
                             onValueChange = { text = it },
                             placeholder = {
                                 Text(
-                                    "রঙিন কার্ডে আপনার মনের কথা লিখুন...",
-                                    color = Color.White.copy(alpha = 0.8f)
+                                    "রঙিন কার্ডে আপনার উক্তি বা বার্তা লিখুন...",
+                                    color = Color.White.copy(alpha = 0.82f)
                                 )
                             },
                             textStyle = MaterialTheme.typography.titleMedium.copy(
@@ -550,8 +624,13 @@ internal fun CampusSocialPostComposerDialog(
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
-                        label = { Text("আপনার মনে কী আছে?") },
-                        placeholder = { Text("পড়াশোনা, নোট, প্রশ্ন বা ক্যাম্পাসের কথা লিখুন...") },
+                        label = { Text(if (enablePoll) "পোলের প্রশ্ন লিখুন" else "ক্যাম্পাসের জন্য কিছু লিখুন") },
+                        placeholder = {
+                            Text(
+                                if (enablePoll) "যেমন: কালকের অনার্স ক্লাস টেস্ট কখন হলে ভালো হয়?"
+                                else "পড়াশোনার নোট, প্রশ্ন, সাজেশন বা ক্যাম্পাস অভিজ্ঞতা লিখুন..."
+                            )
+                        },
                         minLines = 3,
                         maxLines = 7,
                         modifier = Modifier
@@ -560,16 +639,76 @@ internal fun CampusSocialPostComposerDialog(
                     )
                 }
 
-                // Background color swatches (when no photo)
-                if (imageDataUri.isBlank()) {
+                // Interactive Poll Builder
+                if (!isEditMode && enablePoll) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = CampusClubIndigo.copy(alpha = 0.06f),
+                        border = BorderStroke(1.dp, CampusClubIndigo.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "📊 পোল অপশনসমূহ (২–৪টি)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CampusClubIndigo
+                                )
+                                IconButton(
+                                    onClick = { enablePoll = false },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "পোল বন্ধ করুন", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            pollInputs.forEachIndexed { idx, value ->
+                                OutlinedTextField(
+                                    value = value,
+                                    onValueChange = { pollInputs[idx] = it.take(80) },
+                                    label = { Text("অপশন ${idx + 1}") },
+                                    singleLine = true,
+                                    trailingIcon = if (pollInputs.size > 2) {
+                                        {
+                                            IconButton(onClick = { pollInputs.removeAt(idx) }) {
+                                                Icon(Icons.Default.Delete, contentDescription = "সরান", modifier = Modifier.size(18.dp))
+                                            }
+                                        }
+                                    } else null,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            if (pollInputs.size < 4) {
+                                OutlinedButton(
+                                    onClick = { pollInputs.add("") },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("আরেকটি অপশন যোগ করুন")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Background color swatches (when not photo or poll)
+                if (imageDataUri.isBlank() && !enablePoll) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("পোস্টের ব্যাকগ্রাউন্ড রঙ:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                        Text("কার্ড থিম রঙ:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             itemsIndexed(campusBgStyleIds) { _, bgId ->
                                 val isSelected = selectedBgStyle == bgId
                                 Surface(
                                     onClick = { selectedBgStyle = bgId },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = campusBgSwatchColor(bgId),
                                     border = BorderStroke(
                                         width = if (isSelected) 2.5.dp else 1.dp,
@@ -599,7 +738,27 @@ internal fun CampusSocialPostComposerDialog(
                     }
                 }
 
-                // Feeling selector
+                // Quick Hashtag Topics
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Default.Tag, contentDescription = null, tint = CampusClubTeal, modifier = Modifier.size(16.dp))
+                        Text("টপিক হ্যাশট্যাগ যুক্ত করুন:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(campusQuickHashtags) { _, tag ->
+                            val active = tag in selectedHashtags
+                            FilterChip(
+                                selected = active,
+                                onClick = {
+                                    if (active) selectedHashtags.remove(tag) else if (selectedHashtags.size < 6) selectedHashtags.add(tag)
+                                },
+                                label = { Text(tag, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+
+                // Feeling, Poll Toggle & Photo Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -608,22 +767,38 @@ internal fun CampusSocialPostComposerDialog(
                         onClick = { showFeelingPicker = !showFeelingPicker },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Mood, contentDescription = null, tint = CampusBookReactionWarm, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (selectedFeeling.isBlank()) "অনুভূতি যোগ করুন" else selectedFeeling, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Default.Mood, contentDescription = null, tint = CampusClubGold, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (selectedFeeling.isBlank()) "অনুভূতি" else selectedFeeling, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    OutlinedButton(
-                        onClick = {
-                            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                        enabled = !isProcessingPhoto,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("campus_composer_attach_photo")
-                    ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = CampusBookGreen, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isProcessingPhoto) "প্রসেস হচ্ছে..." else "ছবি যুক্ত করুন", maxLines = 1)
+                    if (!isEditMode) {
+                        OutlinedButton(
+                            onClick = {
+                                enablePoll = !enablePoll
+                                if (enablePoll) {
+                                    imageDataUri = ""
+                                    selectedBgStyle = ""
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.BarChart, contentDescription = null, tint = CampusClubIndigo, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (enablePoll) "পোল চালু" else "পোল দিন", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            enabled = !isProcessingPhoto,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("campus_composer_attach_photo")
+                        ) {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, tint = CampusClubEmerald, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isProcessingPhoto) "..." else "ছবি", maxLines = 1)
+                        }
                     }
                 }
 
@@ -643,7 +818,7 @@ internal fun CampusSocialPostComposerDialog(
                     Text(photoError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
 
-                if (imageDataUri.isNotBlank()) {
+                if (imageDataUri.isNotBlank() && !isEditMode) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         CollegeImage(
                             imageSource = imageDataUri,
@@ -666,10 +841,29 @@ internal fun CampusSocialPostComposerDialog(
                     }
                 }
 
+                val cleanPollOptions = if (enablePoll && !isEditMode) {
+                    pollInputs.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                } else emptyList()
+                val canSubmit = !isSubmitting && !isProcessingPhoto && (
+                    if (isEditMode) text.isNotBlank()
+                    else if (enablePoll) cleanPollOptions.size >= 2 && text.isNotBlank()
+                    else (text.isNotBlank() || imageDataUri.isNotBlank())
+                )
+
                 Button(
-                    onClick = { onSubmitPost(category, text, imageDataUri, selectedBgStyle, selectedFeeling) },
-                    enabled = !isSubmitting && !isProcessingPhoto && (text.isNotBlank() || imageDataUri.isNotBlank()),
-                    colors = ButtonDefaults.buttonColors(containerColor = CampusBookBlue),
+                    onClick = {
+                        onSubmitPost(
+                            category,
+                            text,
+                            imageDataUri,
+                            selectedBgStyle,
+                            selectedFeeling,
+                            cleanPollOptions,
+                            selectedHashtags.toList()
+                        )
+                    },
+                    enabled = canSubmit,
+                    colors = ButtonDefaults.buttonColors(containerColor = CampusClubTeal),
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
@@ -682,7 +876,12 @@ internal fun CampusSocialPostComposerDialog(
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text("পোস্ট প্রকাশ করুন", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (isEditMode) "পরিবর্তন সেভ করুন"
+                        else if (enablePoll) "লাইভ পোল প্রকাশ করুন"
+                        else "ক্যাম্পাসবুকে প্রকাশ করুন",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -698,7 +897,7 @@ internal fun CampusStoryCreatorDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
-    var bgStyle by remember { mutableStateOf("fb_blue") }
+    var bgStyle by remember { mutableStateOf("emerald") }
     var imageDataUri by remember { mutableStateOf("") }
     var isProcessingPhoto by remember { mutableStateOf(false) }
 
@@ -720,7 +919,7 @@ internal fun CampusStoryCreatorDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier
                 .fillMaxWidth()
@@ -737,7 +936,7 @@ internal fun CampusStoryCreatorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("স্টোরি তৈরি করুন (২৪ ঘণ্টা)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("নতুন ক্যাম্পাস মোমেন্ট (২৪ ঘণ্টা)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন")
                     }
@@ -754,7 +953,7 @@ internal fun CampusStoryCreatorDialog(
                     if (imageDataUri.isNotBlank()) {
                         CollegeImage(
                             imageSource = imageDataUri,
-                            contentDescription = "স্টোরির ছবি",
+                            contentDescription = "মোমেন্ট ছবি",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -795,7 +994,7 @@ internal fun CampusStoryCreatorDialog(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.take(400) },
-                    label = { Text("স্টোরিতে কিছু লিখুন (ঐচ্ছিক যদি ছবি দেন)") },
+                    label = { Text("মোমেন্টে কিছু লিখুন (ছবি দিলে ঐচ্ছিক)") },
                     maxLines = 3,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -817,7 +1016,7 @@ internal fun CampusStoryCreatorDialog(
                     Button(
                         onClick = { onSubmitStory(text, imageDataUri, bgStyle) },
                         enabled = !isSubmitting && !isProcessingPhoto && (text.isNotBlank() || imageDataUri.isNotBlank()),
-                        colors = ButtonDefaults.buttonColors(containerColor = CampusBookBlue),
+                        colors = ButtonDefaults.buttonColors(containerColor = CampusClubTeal),
                         modifier = Modifier
                             .weight(1.2f)
                             .testTag("campus_story_publish_button")
@@ -891,11 +1090,11 @@ internal fun CampusStoryViewerDialog(
 
             if (story.imageUrl.isNotBlank() && story.text.isNotBlank()) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.6f),
+                    color = Color.Black.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 20.dp, vertical = 48.dp)
+                        .padding(horizontal = 20.dp, vertical = 72.dp)
                 ) {
                     Text(
                         text = story.text,
@@ -932,7 +1131,8 @@ internal fun CampusStoryViewerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .padding(top = 18.dp, start = 14.dp, end = 14.dp),
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+                    .padding(top = 18.dp, start = 14.dp, end = 14.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -942,7 +1142,7 @@ internal fun CampusStoryViewerDialog(
                     stories.forEachIndexed { idx, _ ->
                         LinearProgressIndicator(
                             progress = { if (idx <= currentIndex) 1f else 0.25f },
-                            color = Color.White,
+                            color = CampusClubGold,
                             trackColor = Color.White.copy(alpha = 0.35f),
                             modifier = Modifier
                                 .weight(1f)
@@ -976,7 +1176,7 @@ internal fun CampusStoryViewerDialog(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${formatPostRelativeTime(story.createdAt)} • ${story.viewedBy.size} জন দেখেছেন",
+                                text = "${story.authorDept} • ${formatPostRelativeTime(story.createdAt)}",
                                 color = Color.White.copy(alpha = 0.8f),
                                 style = MaterialTheme.typography.labelSmall
                             )
@@ -988,16 +1188,39 @@ internal fun CampusStoryViewerDialog(
                             IconButton(
                                 onClick = {
                                     onDeleteStory(story.id)
-                                    onDismiss()
+                                    if (stories.size <= 1) onDismiss() else if (currentIndex > 0) currentIndex--
                                 }
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "স্টোরি মুছুন", tint = Color.White)
+                                Icon(Icons.Default.Delete, contentDescription = "মুছুন", tint = Color.White)
                             }
                         }
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন", tint = Color.White)
                         }
                     }
+                }
+            }
+
+            // Bottom Viewer Count Pill
+            Surface(
+                color = Color.Black.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 22.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Default.Visibility, contentDescription = null, tint = CampusClubGold, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "${story.viewedBy.size} জন দেখেছেন",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }

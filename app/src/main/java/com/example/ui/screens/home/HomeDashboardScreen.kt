@@ -563,14 +563,16 @@ fun HomeDashboardScreen(
             }
         }
 
-        // CampusBook (Facebook-style Social Network Card)
+        // CampusBook 2.0 (Distinctive Campus Study Club & Social Hub Card)
         item {
-            val fbBlue = Color(0xFF1877F2)
+            val clubTeal = Color(0xFF0E7490)
+            val clubDeep = Color(0xFF0A3642)
+            val clubGold = Color(0xFFF59E0B)
             Card(
                 onClick = onCampusBookClick,
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = fbBlue),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = clubDeep),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_campus_book_card")
@@ -578,20 +580,21 @@ fun HomeDashboardScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(clubDeep, clubTeal)))
                         .padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Surface(
-                        color = Color.White.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(50.dp)
+                        color = clubGold.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.size(52.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.Public,
                                 contentDescription = "CampusBook",
-                                tint = Color.White,
+                                tint = clubGold,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -602,22 +605,22 @@ fun HomeDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "CampusBook • ক্যাম্পাসবুক",
+                                text = "CampusBook ২.০ • ক্যাম্পাসবুক",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Color.White,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             if (campusUnreadCount > 0) {
                                 Badge(
-                                    containerColor = Color.White,
-                                    contentColor = fbBlue
+                                    containerColor = clubGold,
+                                    contentColor = Color.Black
                                 ) {
                                     Text("$campusUnreadCount")
                                 }
                             }
                         }
                         Text(
-                            text = "স্টোরি, রঙিন পোস্ট, ৭টি রিঅ্যাকশন, বন্ধু তৈরি ও নোটিফিকেশন",
+                            text = "মোমেন্টস, লাইভ পোল, লিডারবোর্ড, #হ্যাশট্যাগ ও স্টাডি ক্লাব",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.9f)
                         )
@@ -625,7 +628,7 @@ fun HomeDashboardScreen(
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Open CampusBook",
-                        tint = Color.White
+                        tint = clubGold
                     )
                 }
             }

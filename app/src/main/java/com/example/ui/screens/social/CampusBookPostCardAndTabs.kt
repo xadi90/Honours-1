@@ -1,5 +1,6 @@
 package com.example.ui.screens.social
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -8,27 +9,34 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Group
@@ -45,6 +53,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,12 +85,13 @@ import com.example.data.model.CampusNotification
 import com.example.data.model.ChatUserProfile
 import com.example.data.model.CollegePost
 import com.example.data.model.UserProfile
+import com.example.data.model.campusBgStyleIds
 import com.example.data.model.campusFriendshipPairId
 import com.example.ui.screens.chat.ChatAvatar
 import com.example.ui.screens.college.formatPostRelativeTime
 import com.example.ui.screens.college.postCategoryLabel
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun CampusBookPostCard(
     post: CollegePost,
@@ -89,9 +99,12 @@ internal fun CampusBookPostCard(
     canModerate: Boolean,
     isBookmarked: Boolean,
     onSelectReaction: (String) -> Unit,
+    onVotePoll: (Int) -> Unit,
+    onHashtagClick: (String) -> Unit,
     onOpenComments: () -> Unit,
     onSharePost: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onEditPost: () -> Unit,
     onTogglePin: () -> Unit,
     onDeletePost: () -> Unit,
     onReportPost: () -> Unit,
@@ -101,17 +114,32 @@ internal fun CampusBookPostCard(
     val totalReactions = post.totalReactionCount()
     val topEmojis = post.topReactionEmojis()
     val isMine = currentUserId.isNotBlank() && post.authorId == currentUserId
+    val accentColor = campusCategoryAccent(post.category)
     var menuExpanded by remember { mutableStateOf(false) }
     var showReactionPicker by remember { mutableStateOf(false) }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp,
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = if (post.pinned) 1.5.dp else 1.dp,
+            color = if (post.pinned) CampusClubGold.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp)
             .testTag("campus_post_card_${post.id}")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Top slim accent ribbon
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(if (post.pinned) CampusClubGold else accentColor.copy(alpha = 0.78f))
+            )
+
             // Post Header
             Row(
                 modifier = Modifier
@@ -129,30 +157,54 @@ internal fun CampusBookPostCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
-                            text = buildString {
-                                append(post.authorName.ifBlank { "শিক্ষার্থী" })
-                                if (post.feeling.isNotBlank()) {
-                                    append(" — ${post.feeling}")
-                                }
-                            },
+                            text = post.authorName.ifBlank { "শিক্ষার্থী" },
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (post.pinned) {
-                            Icon(
-                                Icons.Default.PushPin,
-                                contentDescription = "পিন করা",
-                                tint = CampusBookBlue,
-                                modifier = Modifier.size(14.dp)
-                            )
+                            Surface(
+                                color = CampusClubGold.copy(alpha = 0.18f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "📌 পিন্ড",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFB45309),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        if (post.hasPoll()) {
+                            Surface(
+                                color = CampusClubIndigo.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "📊 পোল",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CampusClubIndigo,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
                         }
                     }
+
+                    if (post.feeling.isNotBlank()) {
+                        Text(
+                            text = "অনুভূতি: ${post.feeling}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CampusClubTeal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -162,18 +214,19 @@ internal fun CampusBookPostCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
-                            color = CampusBookBlue.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(6.dp)
+                            color = accentColor.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 text = postCategoryLabel(post.category),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = CampusBookBlue,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                color = accentColor,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                             )
                         }
                     }
@@ -185,7 +238,7 @@ internal fun CampusBookPostCard(
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text(if (isBookmarked) "বুকমার্ক সরান" else "বুকমার্ক করুন") },
+                            text = { Text(if (isBookmarked) "সংরক্ষণ সরান" else "নোট/পোস্ট সেভ করুন") },
                             leadingIcon = {
                                 Icon(
                                     if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
@@ -194,6 +247,13 @@ internal fun CampusBookPostCard(
                             },
                             onClick = { menuExpanded = false; onToggleBookmark() }
                         )
+                        if (isMine) {
+                            DropdownMenuItem(
+                                text = { Text("পোস্ট এডিট করুন") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                onClick = { menuExpanded = false; onEditPost() }
+                            )
+                        }
                         if (canModerate) {
                             DropdownMenuItem(
                                 text = { Text(if (post.pinned) "আনপিন করুন" else "পোস্ট পিন করুন") },
@@ -221,14 +281,16 @@ internal fun CampusBookPostCard(
                 }
             }
 
-            // Body: Colored Facebook Status Box OR Standard Text + Photo
-            if (post.bgStyle.isNotBlank() && post.imageUrl.isBlank() && post.text.isNotBlank()) {
+            // Post Body: Gradient Quote Box OR Standard Text + Photo + Interactive Poll + Hashtags
+            if (post.bgStyle.isNotBlank() && post.imageUrl.isBlank() && !post.hasPoll() && post.text.isNotBlank()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 190.dp)
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .heightIn(min = 180.dp)
                         .background(campusBgBrush(post.bgStyle))
-                        .padding(horizontal = 24.dp, vertical = 30.dp),
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -244,7 +306,7 @@ internal fun CampusBookPostCard(
                     Text(
                         text = post.text,
                         style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                     )
                 }
                 if (post.imageUrl.isNotBlank()) {
@@ -255,13 +317,130 @@ internal fun CampusBookPostCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 190.dp, max = 360.dp)
+                            .padding(horizontal = 12.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .heightIn(min = 190.dp, max = 350.dp)
                             .clickable { onImageClick(post.imageUrl, post.authorName) }
                     )
                 }
             }
 
-            // Reaction Picker Tray (toggled by long-press or reaction bar)
+            // Interactive Poll Widget
+            if (post.hasPoll()) {
+                val myVote = post.myPollVote(currentUserId)
+                val totalVotes = post.totalPollVotes()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    post.pollOptions.forEachIndexed { idx, optionText ->
+                        val count = post.pollVoteCount(idx)
+                        val fraction = if (totalVotes > 0) count.toFloat() / totalVotes.toFloat() else 0f
+                        val animatedFraction by animateFloatAsState(targetValue = fraction, label = "pollFill")
+                        val isChosen = myVote == idx
+
+                        Surface(
+                            onClick = { onVotePoll(idx) },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(
+                                width = if (isChosen) 1.6.dp else 1.dp,
+                                color = if (isChosen) CampusClubTeal else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                            ),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("campus_poll_opt_${post.id}_$idx")
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                                if (totalVotes > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(animatedFraction.coerceIn(0f, 1f))
+                                            .fillMaxHeight()
+                                            .background(
+                                                if (isChosen) CampusClubTeal.copy(alpha = 0.22f)
+                                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+                                            )
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        if (isChosen) {
+                                            Icon(
+                                                Icons.Default.CheckCircle,
+                                                contentDescription = "আপনার ভোট",
+                                                tint = CampusClubTeal,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = optionText,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isChosen) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (totalVotes > 0) {
+                                        val pct = ((fraction * 100).toInt())
+                                        Text(
+                                            text = "$pct% ($count)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isChosen) CampusClubTeal else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        text = "📊 মোট $totalVotes জন ভোট দিয়েছেন • ভোট দিতে ট্যাপ করুন",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Clickable Hashtag Pills
+            if (post.hashtags.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    post.hashtags.forEach { tag ->
+                        Surface(
+                            onClick = { onHashtagClick(tag) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = CampusClubTeal.copy(alpha = 0.1f)
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CampusClubTeal,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Reaction Picker Tray
             if (showReactionPicker) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                     CampusReactionPickerRow(
@@ -279,7 +458,7 @@ internal fun CampusBookPostCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -296,6 +475,7 @@ internal fun CampusBookPostCard(
                             Text(
                                 text = "$totalReactions",
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -314,19 +494,19 @@ internal fun CampusBookPostCard(
 
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 14.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
             )
 
-            // Action Bar: React (tap = like/unlike, long-press = emoji picker) | Comment | Share
+            // Action Bar: React | Emoji Picker | Comment | Share | Quick Bookmark
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val activeTint = if (myReaction != null) {
                     val custom = campusReactionTint(myReaction)
-                    if (custom == Color.Unspecified) CampusBookBlue else custom
+                    if (custom == Color.Unspecified) CampusClubTeal else custom
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
@@ -349,25 +529,26 @@ internal fun CampusBookPostCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
-                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (myReaction != null && myReaction != "👍") {
-                            Text(text = myReaction, fontSize = 17.sp)
+                            Text(text = myReaction, fontSize = 16.sp)
                         } else {
                             Icon(
                                 imageVector = if (myReaction != null) Icons.Default.ThumbUp else Icons.Outlined.ThumbUp,
                                 contentDescription = "লাইক",
                                 tint = activeTint,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                         Text(
                             text = if (myReaction != null) campusReactionLabel(myReaction) else "লাইক",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = activeTint
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = activeTint,
+                            maxLines = 1
                         )
                     }
                 }
@@ -375,7 +556,7 @@ internal fun CampusBookPostCard(
                 IconButton(
                     onClick = { showReactionPicker = !showReactionPicker },
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(32.dp)
                         .testTag("campus_post_emoji_tray_btn_${post.id}")
                 ) {
                     Text(text = "😊", fontSize = 15.sp)
@@ -392,20 +573,22 @@ internal fun CampusBookPostCard(
                         Icons.Default.ChatBubbleOutline,
                         contentDescription = "মন্তব্য",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "মন্তব্য",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
 
                 TextButton(
                     onClick = onSharePost,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(0.95f)
                         .minimumInteractiveComponentSize()
                         .testTag("campus_post_share_${post.id}")
                 ) {
@@ -413,15 +596,350 @@ internal fun CampusBookPostCard(
                         Icons.Default.Share,
                         contentDescription = "শেয়ার",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "শেয়ার",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
+
+                IconButton(
+                    onClick = onToggleBookmark,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("campus_post_bookmark_${post.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                        contentDescription = "সংরক্ষণ",
+                        tint = if (isBookmarked) CampusClubGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class CampusContributorStat(
+    val uid: String,
+    val name: String,
+    val dept: String,
+    val photoUrl: String,
+    val postsCount: Int,
+    val reactionsReceived: Int,
+    val score: Int
+)
+
+@Composable
+internal fun CampusBookDiscoverTab(
+    currentUserId: String,
+    posts: List<CollegePost>,
+    directoryUsers: List<ChatUserProfile>,
+    bookmarkedPostIds: Set<String>,
+    canModerate: Boolean,
+    onVotePoll: (CollegePost, Int) -> Unit,
+    onSelectDepartment: (String) -> Unit,
+    onSelectHashtag: (String) -> Unit,
+    onMessageUser: (ChatUserProfile) -> Unit,
+    onSelectReaction: (CollegePost, String) -> Unit,
+    onOpenComments: (CollegePost) -> Unit,
+    onSharePost: (CollegePost) -> Unit,
+    onToggleBookmark: (CollegePost) -> Unit,
+    onEditPost: (CollegePost) -> Unit,
+    onTogglePin: (CollegePost) -> Unit,
+    onDeletePost: (CollegePost) -> Unit,
+    onImageClick: (String, String) -> Unit
+) {
+    val contributors = remember(posts) {
+        posts.groupBy { it.authorId }
+            .filterKeys { it.isNotBlank() }
+            .map { (uid, list) ->
+                val latest = list.first()
+                val reacts = list.sumOf { it.totalReactionCount() }
+                val comments = list.sumOf { it.commentCount.toInt() }
+                CampusContributorStat(
+                    uid = uid,
+                    name = latest.authorName.ifBlank { "শিক্ষার্থী" },
+                    dept = latest.authorDept.ifBlank { "অনার্স শিক্ষার্থী" },
+                    photoUrl = latest.authorPhotoUrl,
+                    postsCount = list.size,
+                    reactionsReceived = reacts,
+                    score = list.size * 5 + reacts * 2 + comments
+                )
+            }
+            .sortedByDescending { it.score }
+            .take(5)
+    }
+
+    val activePolls = remember(posts) { posts.filter { it.hasPoll() } }
+    val savedPosts = remember(posts, bookmarkedPostIds) { posts.filter { it.id in bookmarkedPostIds } }
+    val departments = remember(directoryUsers, posts) {
+        (directoryUsers.map { it.departmentName } + posts.map { it.authorDept })
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(12)
+    }
+    val trendingTags = remember(posts) {
+        posts.flatMap { it.hashtags }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(8)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("campus_discover_list"),
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // 1. Campus Star Leaderboard Podium
+        item(key = "discover_leaderboard") {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, CampusClubGold.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = CampusClubGold)
+                        Column {
+                            Text(
+                                "ক্যাম্পাস স্টার লিডারবোর্ড",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                "সেরা নোট ও সক্রিয় ক্যাম্পাস অবদানকারী",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (contributors.isEmpty()) {
+                        Text(
+                            "পোস্ট ও নোট শেয়ার করলে এখানে সেরা শিক্ষার্থীদের র‍্যাংকিং দেখাবে!",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        contributors.forEachIndexed { idx, stat ->
+                            val medal = when (idx) {
+                                0 -> "🥇"
+                                1 -> "🥈"
+                                2 -> "🥉"
+                                else -> "#${idx + 1}"
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(medal, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                ChatAvatar(name = stat.name, photoUrl = stat.photoUrl, isOnline = false, sizeDp = 38)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(stat.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${stat.postsCount} পোস্ট • ${stat.reactionsReceived} রিঅ্যাকশন",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    color = CampusClubTeal.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        "${stat.score} পয়েন্ট",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CampusClubTeal,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                if (stat.uid != currentUserId) {
+                                    val chatTarget = directoryUsers.firstOrNull { it.userId == stat.uid } ?: ChatUserProfile(
+                                        userId = stat.uid,
+                                        displayName = stat.name,
+                                        departmentName = stat.dept,
+                                        photoUrl = stat.photoUrl
+                                    )
+                                    IconButton(onClick = { onMessageUser(chatTarget) }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Default.Forum, contentDescription = "মেসেজ", tint = CampusClubTeal, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Department Clubs & Trending Hashtags
+        if (departments.isNotEmpty() || trendingTags.isNotEmpty()) {
+            item(key = "discover_hubs") {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (departments.isNotEmpty()) {
+                            Text("🏛️ বিভাগীয় ক্লাব (ট্যাপ করে ফিল্টার করুন)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(departments) { dept ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { onSelectDepartment(dept) },
+                                        label = { Text(dept) }
+                                    )
+                                }
+                            }
+                        }
+                        if (trendingTags.isNotEmpty()) {
+                            Text("🔥 ট্রেন্ডিং টপিক হ্যাশট্যাগ", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(trendingTags, key = { it.key }) { entry ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { onSelectHashtag(entry.key) },
+                                        label = { Text("${entry.key} (${entry.value})") }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Active Live Polls Section
+        item(key = "discover_polls_hdr") {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.BarChart, contentDescription = null, tint = CampusClubIndigo)
+                Text(
+                    "চলমান লাইভ পোল (${activePolls.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (activePolls.isEmpty()) {
+            item(key = "no_polls_yet") {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                ) {
+                    Text(
+                        "এখনো কোনো লাইভ পোল নেই। ফিডের 'লাইভ পোল' বাটনে ট্যাপ করে প্রথম ভোটগ্রহণ শুরু করুন!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            items(activePolls.take(5), key = { "poll_${it.id}" }) { pollPost ->
+                CampusBookPostCard(
+                    post = pollPost,
+                    currentUserId = currentUserId,
+                    canModerate = canModerate,
+                    isBookmarked = pollPost.id in bookmarkedPostIds,
+                    onSelectReaction = { emoji -> onSelectReaction(pollPost, emoji) },
+                    onVotePoll = { idx -> onVotePoll(pollPost, idx) },
+                    onHashtagClick = onSelectHashtag,
+                    onOpenComments = { onOpenComments(pollPost) },
+                    onSharePost = { onSharePost(pollPost) },
+                    onToggleBookmark = { onToggleBookmark(pollPost) },
+                    onEditPost = { onEditPost(pollPost) },
+                    onTogglePin = { onTogglePin(pollPost) },
+                    onDeletePost = { onDeletePost(pollPost) },
+                    onReportPost = {},
+                    onImageClick = onImageClick
+                )
+            }
+        }
+
+        // 4. Saved Vault
+        item(key = "discover_saved_hdr") {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(Icons.Default.Bookmark, contentDescription = null, tint = CampusClubGold)
+                Text(
+                    "সংরক্ষিত নোটস ও পোস্ট (${savedPosts.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (savedPosts.isEmpty()) {
+            item(key = "no_saved_yet") {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                ) {
+                    Text(
+                        "যেকোনো পোস্ট বা নোটসের নিচে 🔖 আইকনে চাপ দিয়ে এখানে সংরক্ষণ করতে পারবেন।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            items(savedPosts, key = { "saved_${it.id}" }) { saved ->
+                CampusBookPostCard(
+                    post = saved,
+                    currentUserId = currentUserId,
+                    canModerate = canModerate,
+                    isBookmarked = true,
+                    onSelectReaction = { emoji -> onSelectReaction(saved, emoji) },
+                    onVotePoll = { idx -> onVotePoll(saved, idx) },
+                    onHashtagClick = onSelectHashtag,
+                    onOpenComments = { onOpenComments(saved) },
+                    onSharePost = { onSharePost(saved) },
+                    onToggleBookmark = { onToggleBookmark(saved) },
+                    onEditPost = { onEditPost(saved) },
+                    onTogglePin = { onTogglePin(saved) },
+                    onDeletePost = { onDeletePost(saved) },
+                    onReportPost = {},
+                    onImageClick = onImageClick
+                )
             }
         }
     }
@@ -438,6 +956,11 @@ internal fun CampusBookFriendsTab(
     onSendFriendRequest: (ChatUserProfile) -> Unit,
     onMessageUser: (ChatUserProfile) -> Unit
 ) {
+    var selectedDeptFilter by remember { mutableStateOf("সকল") }
+    val allDepts = remember(directoryUsers) {
+        listOf("সকল") + directoryUsers.mapNotNull { it.departmentName.trim().takeIf { d -> d.isNotEmpty() } }.distinct()
+    }
+
     val q = searchQuery.trim().lowercase()
     val friendshipByPartner = remember(friendships, currentUserId) {
         friendships.associateBy { it.partnerUid(currentUserId) }
@@ -448,17 +971,19 @@ internal fun CampusBookFriendsTab(
                 (q.isBlank() || it.partnerName(currentUserId).lowercase().contains(q))
         }
     }
-    val acceptedFriends = remember(friendships, currentUserId, q) {
+    val acceptedFriends = remember(friendships, currentUserId, q, selectedDeptFilter) {
         friendships.filter {
             it.status == "accepted" &&
+                (selectedDeptFilter == "সকল" || it.partnerDept(currentUserId) == selectedDeptFilter) &&
                 (q.isBlank() || it.partnerName(currentUserId).lowercase().contains(q))
         }
     }
-    val suggestions = remember(directoryUsers, friendshipByPartner, currentUserId, q) {
+    val suggestions = remember(directoryUsers, friendshipByPartner, currentUserId, q, selectedDeptFilter) {
         directoryUsers.filter { user ->
             user.userId.isNotBlank() &&
                 user.userId != currentUserId &&
                 friendshipByPartner[user.userId]?.status != "accepted" &&
+                (selectedDeptFilter == "সকল" || user.departmentName == selectedDeptFilter) &&
                 (q.isBlank() || user.displayName.lowercase().contains(q) || user.departmentName.lowercase().contains(q))
         }
     }
@@ -470,10 +995,24 @@ internal fun CampusBookFriendsTab(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (allDepts.size > 1) {
+            item(key = "friends_dept_filter") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(allDepts) { dept ->
+                        FilterChip(
+                            selected = selectedDeptFilter == dept,
+                            onClick = { selectedDeptFilter = dept },
+                            label = { Text(dept) }
+                        )
+                    }
+                }
+            }
+        }
+
         if (incomingRequests.isNotEmpty()) {
             item(key = "header_requests") {
                 Text(
-                    text = "ফ্রেন্ড রিকোয়েস্ট (${incomingRequests.size})",
+                    text = "নতুন ফ্রেন্ড রিকোয়েস্ট (${incomingRequests.size})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -481,8 +1020,9 @@ internal fun CampusBookFriendsTab(
             }
             items(incomingRequests, key = { "req_${it.id}" }) { req ->
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, CampusClubTeal.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -502,7 +1042,7 @@ internal fun CampusBookFriendsTab(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = { onAcceptRequest(req) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = CampusBookBlue),
+                                    colors = ButtonDefaults.buttonColors(containerColor = CampusClubTeal),
                                     modifier = Modifier.weight(1f).testTag("campus_accept_friend_${req.id}")
                                 ) {
                                     Text("নিশ্চিত করুন", maxLines = 1)
@@ -511,7 +1051,7 @@ internal fun CampusBookFriendsTab(
                                     onClick = { onDeclineOrUnfriend(req.id, "রিকোয়েস্ট মুছে ফেলা হয়েছে।") },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("মুছুন", maxLines = 1)
+                                    Text("বাতিল", maxLines = 1)
                                 }
                             }
                         }
@@ -523,7 +1063,7 @@ internal fun CampusBookFriendsTab(
         if (acceptedFriends.isNotEmpty()) {
             item(key = "header_friends") {
                 Text(
-                    text = "আপনার বন্ধুরা (${acceptedFriends.size})",
+                    text = "ক্যাম্পাস বন্ধুরা (${acceptedFriends.size})",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -538,7 +1078,7 @@ internal fun CampusBookFriendsTab(
                     photoUrl = friend.partnerPhoto(currentUserId)
                 )
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -558,7 +1098,7 @@ internal fun CampusBookFriendsTab(
                             Text(friend.partnerDept(currentUserId), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { onMessageUser(chatTarget) }) {
-                            Icon(Icons.Default.Forum, contentDescription = "মেসেজ", tint = CampusBookBlue)
+                            Icon(Icons.Default.Forum, contentDescription = "মেসেজ", tint = CampusClubTeal)
                         }
                         OutlinedButton(onClick = { onDeclineOrUnfriend(friend.id, "বন্ধু তালিকা থেকে সরানো হয়েছে।") }) {
                             Text("সরান", maxLines = 1)
@@ -570,7 +1110,7 @@ internal fun CampusBookFriendsTab(
 
         item(key = "header_suggestions") {
             Text(
-                text = "যাদেরকে আপনি চিনতে পারেন (${suggestions.size})",
+                text = "নতুন সহপাঠী পরিচিতি (${suggestions.size})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 4.dp)
@@ -580,7 +1120,7 @@ internal fun CampusBookFriendsTab(
         if (suggestions.isEmpty()) {
             item(key = "empty_suggestions") {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -591,7 +1131,7 @@ internal fun CampusBookFriendsTab(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(Icons.Default.Group, contentDescription = null, tint = CampusBookBlue, modifier = Modifier.size(36.dp))
+                        Icon(Icons.Default.Group, contentDescription = null, tint = CampusClubTeal, modifier = Modifier.size(36.dp))
                         Text("নতুন সহপাঠী যোগ দিলে এখানে দেখা যাবে।", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -601,7 +1141,7 @@ internal fun CampusBookFriendsTab(
                 val pending = friendshipByPartner[user.userId]
                 val pairId = campusFriendshipPairId(currentUserId, user.userId)
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -634,12 +1174,12 @@ internal fun CampusBookFriendsTab(
                                 } else {
                                     Button(
                                         onClick = { onSendFriendRequest(user) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = CampusBookBlue),
+                                        colors = ButtonDefaults.buttonColors(containerColor = CampusClubTeal),
                                         modifier = Modifier.weight(1f).testTag("campus_add_friend_${user.userId}")
                                     ) {
                                         Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("অ্যাড ফ্রেন্ড", maxLines = 1)
+                                        Text("বন্ধু যোগ", maxLines = 1)
                                     }
                                 }
                                 OutlinedButton(
@@ -657,20 +1197,25 @@ internal fun CampusBookFriendsTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CampusBookProfileWallTab(
     currentUserId: String,
     profile: UserProfile?,
     friendsCount: Int,
     myPosts: List<CollegePost>,
+    savedCount: Int,
     canModerate: Boolean,
     bookmarkedPostIds: Set<String>,
     onEditProfile: () -> Unit,
     onOpenComposer: () -> Unit,
     onSelectReaction: (CollegePost, String) -> Unit,
+    onVotePoll: (CollegePost, Int) -> Unit,
+    onHashtagClick: (String) -> Unit,
     onOpenComments: (CollegePost) -> Unit,
     onSharePost: (CollegePost) -> Unit,
     onToggleBookmark: (CollegePost) -> Unit,
+    onEditPost: (CollegePost) -> Unit,
     onTogglePin: (CollegePost) -> Unit,
     onDeletePost: (CollegePost) -> Unit,
     onImageClick: (String, String) -> Unit
@@ -678,24 +1223,58 @@ internal fun CampusBookProfileWallTab(
     val myName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "শিক্ষার্থী"
     val myDept = profile?.selectedDepartmentName?.takeIf { it.isNotBlank() } ?: "জাতীয় বিশ্ববিদ্যালয়"
     val myPhoto = profile?.photoUrl.orEmpty()
+    val totalReactionsReceived = remember(myPosts) { myPosts.sumOf { it.totalReactionCount() } }
+    var coverStyle by remember { mutableStateOf("emerald") }
+
+    val earnedBadges = remember(myPosts, friendsCount, totalReactionsReceived, canModerate) {
+        buildList {
+            if (myPosts.isNotEmpty()) add("✨ প্রথম পোস্ট")
+            if (myPosts.any { it.hasPoll() }) add("📊 পোল নির্মাতা")
+            if (myPosts.any { it.category == "notes" }) add("📚 নোটস হিরো")
+            if (friendsCount >= 1) add("🤝 ক্যাম্পাস বন্ধু")
+            if (totalReactionsReceived >= 5) add("🔥 জনপ্রিয় লেখক")
+            if (canModerate) add("🛡️ কলেজ মডারেটর")
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("campus_profile_wall"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 20.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item(key = "profile_header") {
             Surface(color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(modifier = Modifier.fillMaxWidth().height(175.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().height(172.dp)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(132.dp)
-                                .background(campusBgBrush("fb_blue"))
-                        )
+                                .height(130.dp)
+                                .background(campusBgBrush(coverStyle))
+                        ) {
+                            // Interactive Cover Theme Switcher pills top-right
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                campusBgStyleIds.filter { it.isNotBlank() }.forEach { styleId ->
+                                    Surface(
+                                        onClick = { coverStyle = styleId },
+                                        shape = CircleShape,
+                                        color = campusBgSwatchColor(styleId),
+                                        border = BorderStroke(
+                                            width = if (coverStyle == styleId) 2.dp else 1.dp,
+                                            color = Color.White
+                                        ),
+                                        modifier = Modifier.size(20.dp)
+                                    ) {}
+                                }
+                            }
+                        }
                         Surface(
                             shape = CircleShape,
                             border = BorderStroke(4.dp, MaterialTheme.colorScheme.surface),
@@ -710,7 +1289,7 @@ internal fun CampusBookProfileWallTab(
 
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(myName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                         Text(
@@ -718,22 +1297,50 @@ internal fun CampusBookProfileWallTab(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            text = "$friendsCount জন বন্ধু • ${myPosts.size}টি পোস্ট",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = CampusBookBlue,
-                            fontWeight = FontWeight.Bold
-                        )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        // 4-Stat Dashboard Row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ProfileStatPill("পোস্ট", "${myPosts.size}", Modifier.weight(1f))
+                            ProfileStatPill("রিঅ্যাকশন", "$totalReactionsReceived", Modifier.weight(1f))
+                            ProfileStatPill("সহপাঠী", "$friendsCount", Modifier.weight(1f))
+                            ProfileStatPill("সেভড", "$savedCount", Modifier.weight(1f))
+                        }
+
+                        // Earned Achievement Badges
+                        if (earnedBadges.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                earnedBadges.forEach { badge ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = CampusClubGold.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = badge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF92400E),
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
                                 onClick = onOpenComposer,
-                                colors = ButtonDefaults.buttonColors(containerColor = CampusBookBlue),
+                                colors = ButtonDefaults.buttonColors(containerColor = CampusClubTeal),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("+ নতুন পোস্ট দিন", maxLines = 1)
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("নতুন পোস্ট/পোল", maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = onEditProfile,
@@ -751,12 +1358,13 @@ internal fun CampusBookProfileWallTab(
 
         if (myPosts.isEmpty()) {
             item(key = "profile_empty_posts") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth()
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                 ) {
                     Text(
-                        text = "আপনার প্রোফাইল ওয়ালে এখনো কোনো পোস্ট নেই। ওপরের '+ নতুন পোস্ট দিন' বাটনে চাপ দিয়ে প্রথম পোস্ট দিন!",
+                        text = "আপনার প্রোফাইল ওয়ালে এখনো কোনো পোস্ট নেই। ওপরের 'নতুন পোস্ট/পোল' বাটনে চাপ দিয়ে প্রথম পোস্ট দিন!",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp)
@@ -771,15 +1379,35 @@ internal fun CampusBookProfileWallTab(
                     canModerate = canModerate,
                     isBookmarked = post.id in bookmarkedPostIds,
                     onSelectReaction = { emoji -> onSelectReaction(post, emoji) },
+                    onVotePoll = { idx -> onVotePoll(post, idx) },
+                    onHashtagClick = onHashtagClick,
                     onOpenComments = { onOpenComments(post) },
                     onSharePost = { onSharePost(post) },
                     onToggleBookmark = { onToggleBookmark(post) },
+                    onEditPost = { onEditPost(post) },
                     onTogglePin = { onTogglePin(post) },
                     onDeletePost = { onDeletePost(post) },
                     onReportPost = {},
                     onImageClick = onImageClick
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileStatPill(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = CampusClubTeal.copy(alpha = 0.08f),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = CampusClubTeal)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }
@@ -792,6 +1420,11 @@ internal fun CampusBookNotificationsTab(
     onOpenFriendsTab: () -> Unit,
     onOpenFeedTab: () -> Unit
 ) {
+    var unreadOnly by remember { mutableStateOf(false) }
+    val displayList = remember(notifications, unreadOnly) {
+        if (unreadOnly) notifications.filter { !it.isRead } else notifications
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -800,26 +1433,40 @@ internal fun CampusBookNotificationsTab(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item(key = "notif_header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("নোটিফিকেশন", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (notifications.any { !it.isRead }) {
-                    TextButton(onClick = onMarkAllRead) {
-                        Text("সব পড়া হয়েছে", color = CampusBookBlue)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("অ্যালার্ট ও নোটিফিকেশন", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (notifications.any { !it.isRead }) {
+                        TextButton(onClick = onMarkAllRead) {
+                            Text("সব পড়া হয়েছে", color = CampusClubTeal, fontWeight = FontWeight.Bold)
+                        }
                     }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !unreadOnly,
+                        onClick = { unreadOnly = false },
+                        label = { Text("সকল (${notifications.size})") }
+                    )
+                    FilterChip(
+                        selected = unreadOnly,
+                        onClick = { unreadOnly = true },
+                        label = { Text("অপঠিত (${notifications.count { !it.isRead }})") }
+                    )
                 }
             }
         }
 
-        if (notifications.isEmpty()) {
+        if (displayList.isEmpty()) {
             item(key = "notif_empty") {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -830,13 +1477,21 @@ internal fun CampusBookNotificationsTab(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Notifications, contentDescription = null, tint = CampusBookBlue, modifier = Modifier.size(38.dp))
-                        Text("এখনো কোনো নোটিফিকেশন নেই।", style = MaterialTheme.typography.bodyMedium)
+                        Icon(Icons.Default.Notifications, contentDescription = null, tint = CampusClubTeal, modifier = Modifier.size(38.dp))
+                        Text(
+                            if (unreadOnly) "অপঠিত কোনো অ্যালার্ট নেই।" else "এখনো কোনো অ্যালার্ট নেই।",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                     }
                 }
             }
         } else {
-            items(notifications, key = { it.id }) { notif ->
+            items(displayList, key = { it.id }) { notif ->
+                val typeEmoji = when (notif.type) {
+                    "friend_request", "friend_accept" -> "🤝"
+                    "comment" -> "💬"
+                    else -> "✨"
+                }
                 Card(
                     onClick = {
                         if (!notif.isRead && notif.id.isNotBlank()) onMarkRead(notif.id)
@@ -846,12 +1501,12 @@ internal fun CampusBookNotificationsTab(
                             onOpenFeedTab()
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
                         containerColor = if (notif.isRead) {
                             MaterialTheme.colorScheme.surface
                         } else {
-                            CampusBookBlue.copy(alpha = 0.08f)
+                            CampusClubTeal.copy(alpha = 0.09f)
                         }
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -861,12 +1516,26 @@ internal fun CampusBookNotificationsTab(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        ChatAvatar(
-                            name = notif.actorName.ifBlank { "সহপাঠী" },
-                            photoUrl = notif.actorPhotoUrl,
-                            isOnline = false,
-                            sizeDp = 44
-                        )
+                        Box {
+                            ChatAvatar(
+                                name = notif.actorName.ifBlank { "সহপাঠী" },
+                                photoUrl = notif.actorPhotoUrl,
+                                isOnline = false,
+                                sizeDp = 44
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 2.dp,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(20.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(typeEmoji, fontSize = 11.sp)
+                                }
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = notif.message,
@@ -876,7 +1545,7 @@ internal fun CampusBookNotificationsTab(
                             Text(
                                 text = formatPostRelativeTime(notif.createdAt),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (notif.isRead) MaterialTheme.colorScheme.onSurfaceVariant else CampusBookBlue
+                                color = if (notif.isRead) MaterialTheme.colorScheme.onSurfaceVariant else CampusClubTeal
                             )
                         }
                         if (!notif.isRead) {
@@ -884,7 +1553,7 @@ internal fun CampusBookNotificationsTab(
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(CampusBookBlue)
+                                    .background(CampusClubGold)
                             )
                         }
                     }

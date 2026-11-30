@@ -16,6 +16,8 @@ import com.example.data.repository.addCollegePostComment
 import com.example.data.repository.createCollegePost
 import com.example.data.repository.incrementCollegePostShare
 import com.example.data.repository.setCollegePostReaction
+import com.example.data.repository.updateCollegePost
+import com.example.data.repository.voteCollegePostPoll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -121,6 +123,8 @@ class CampusBookViewModel(
         imageUrl: String,
         bgStyle: String,
         feeling: String,
+        pollOptions: List<String> = emptyList(),
+        hashtags: List<String> = emptyList(),
         onSuccess: () -> Unit = {}
     ) {
         if (_isSubmittingPost.value) return
@@ -132,14 +136,61 @@ class CampusBookViewModel(
                 text = text,
                 imageUrl = imageUrl,
                 bgStyle = bgStyle,
-                feeling = feeling
+                feeling = feeling,
+                pollOptions = pollOptions,
+                hashtags = hashtags
             ).onSuccess {
-                _campusToast.value = "ক্যাম্পাসবুকে আপনার পোস্ট প্রকাশিত হয়েছে!"
+                _campusToast.value = if (pollOptions.size >= 2) {
+                    "ক্যাম্পাস পোলে আপনার ভোটগ্রহণ শুরু হয়েছে!"
+                } else {
+                    "ক্যাম্পাসবুকে আপনার পোস্ট প্রকাশিত হয়েছে!"
+                }
                 onSuccess()
             }.onFailure { err ->
                 _campusToast.value = err.toUserFriendlyFirestoreMessage("পোস্ট প্রকাশ করা যায়নি।")
             }
             _isSubmittingPost.value = false
+        }
+    }
+
+    fun editSocialPost(
+        postId: String,
+        category: String,
+        text: String,
+        bgStyle: String,
+        feeling: String,
+        hashtags: List<String> = emptyList(),
+        onSuccess: () -> Unit = {}
+    ) {
+        if (_isSubmittingPost.value) return
+        viewModelScope.launch {
+            _isSubmittingPost.value = true
+            firestoreRepo.updateCollegePost(
+                postId = postId,
+                category = category,
+                text = text,
+                bgStyle = bgStyle,
+                feeling = feeling,
+                hashtags = hashtags
+            ).onSuccess {
+                _campusToast.value = "পোস্ট আপডেট করা হয়েছে!"
+                onSuccess()
+            }.onFailure { err ->
+                _campusToast.value = err.toUserFriendlyFirestoreMessage("পোস্ট আপডেট করা যায়নি।")
+            }
+            _isSubmittingPost.value = false
+        }
+    }
+
+    fun voteOnPoll(post: CollegePost, optionIndex: Int) {
+        viewModelScope.launch {
+            firestoreRepo.voteCollegePostPoll(post.id, optionIndex)
+                .onSuccess {
+                    _campusToast.value = "আপনার ভোট গৃহীত হয়েছে!"
+                }
+                .onFailure { err ->
+                    _campusToast.value = err.toUserFriendlyFirestoreMessage("ভোট দেওয়া যায়নি।")
+                }
         }
     }
 
