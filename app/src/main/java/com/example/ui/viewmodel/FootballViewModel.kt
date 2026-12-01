@@ -3,12 +3,19 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.PreferencesManager
+import com.example.data.model.CompetitionGroup
 import com.example.data.model.FootballDateOption
 import com.example.data.model.FootballMatch
 import com.example.data.model.FootballMatchSummary
 import com.example.data.model.FootballNewsItem
+import com.example.data.model.FootballPlayerDetail
 import com.example.data.model.FootballStandingRow
+import com.example.data.model.FootballTeamDirectoryItem
+import com.example.data.model.FootballTeamRoster
+import com.example.data.model.MatchLineupPlayer
 import com.example.data.model.MatchStatusFilter
+import com.example.data.model.PlayerStatBox
+import com.example.data.model.SquadPlayerItem
 import com.example.data.model.UiState
 import com.example.data.repository.FootballRepository
 import kotlinx.coroutines.Job
@@ -29,11 +36,15 @@ class FootballViewModel(
 
     val dateOptions: List<FootballDateOption> = FootballRepository.buildDateOptions()
     val leagues = FootballRepository.curatedLeagues
+    val clubDirectoryLeagues = FootballRepository.clubDirectoryLeagues
 
     private val _selectedDate = MutableStateFlow(
         dateOptions.firstOrNull { it.isToday } ?: dateOptions.first()
     )
     val selectedDate: StateFlow<FootballDateOption> = _selectedDate.asStateFlow()
+
+    private val _competitionGroup = MutableStateFlow(CompetitionGroup.ALL)
+    val competitionGroup: StateFlow<CompetitionGroup> = _competitionGroup.asStateFlow()
 
     private val _selectedLeagueSlug = MutableStateFlow(FootballRepository.ALL_LEAGUES_SLUG)
     val selectedLeagueSlug: StateFlow<String> = _selectedLeagueSlug.asStateFlow()
@@ -65,11 +76,30 @@ class FootballViewModel(
     private val _newsState = MutableStateFlow<UiState<List<FootballNewsItem>>>(UiState.Loading)
     val newsState: StateFlow<UiState<List<FootballNewsItem>>> = _newsState.asStateFlow()
 
+    // Teams & National Teams Directory
+    private val _teamsNationalMode = MutableStateFlow(true)
+    val teamsNationalMode: StateFlow<Boolean> = _teamsNationalMode.asStateFlow()
+
+    private val _teamsClubLeagueSlug = MutableStateFlow("eng.1")
+    val teamsClubLeagueSlug: StateFlow<String> = _teamsClubLeagueSlug.asStateFlow()
+
+    private val _teamsDirectoryState = MutableStateFlow<UiState<List<FootballTeamDirectoryItem>>>(UiState.Loading)
+    val teamsDirectoryState: StateFlow<UiState<List<FootballTeamDirectoryItem>>> = _teamsDirectoryState.asStateFlow()
+
+    // Match Detail Sheet
     private val _activeMatch = MutableStateFlow<FootballMatch?>(null)
     val activeMatch: StateFlow<FootballMatch?> = _activeMatch.asStateFlow()
 
     private val _matchDetailState = MutableStateFlow<UiState<FootballMatchSummary>?>(null)
     val matchDetailState: StateFlow<UiState<FootballMatchSummary>?> = _matchDetailState.asStateFlow()
+
+    // Team Squad Detail Sheet
+    private val _activeTeamRosterState = MutableStateFlow<UiState<FootballTeamRoster>?>(null)
+    val activeTeamRosterState: StateFlow<UiState<FootballTeamRoster>?> = _activeTeamRosterState.asStateFlow()
+
+    // Player Detail Sheet
+    private val _activePlayerDetailState = MutableStateFlow<UiState<FootballPlayerDetail>?>(null)
+    val activePlayerDetailState: StateFlow<UiState<FootballPlayerDetail>?> = _activePlayerDetailState.asStateFlow()
 
     val favoriteMatchIds: StateFlow<Set<String>> = prefs.favoriteFootballMatches.stateIn(
         scope = viewModelScope,
@@ -80,18 +110,32 @@ class FootballViewModel(
     private var matchesJob: Job? = null
     private var standingsJob: Job? = null
     private var newsJob: Job? = null
+    private var teamsJob: Job? = null
     private var detailJob: Job? = null
+    private var teamRosterJob: Job? = null
+    private var playerJob: Job? = null
 
     init {
         loadMatches(showLoading = true)
         loadStandings("eng.1")
         loadNews(FootballRepository.ALL_LEAGUES_SLUG)
+        loadTeamsDirectory(nationalOnly = true, clubLeagueSlug = "eng.1")
     }
 
     fun selectDate(option: FootballDateOption) {
         if (_selectedDate.value.apiDate == option.apiDate) return
         _selectedDate.value = option
         loadMatches(showLoading = true)
+    }
+
+    fun selectCompetitionGroup(group: CompetitionGroup) {
+        _competitionGroup.value = group
+        val currentSlug = _selectedLeagueSlug.value
+        val currentLeagueGroup = leagues.firstOrNull { it.slug == currentSlug }?.group
+        if (group != CompetitionGroup.ALL && currentSlug != FootballRepository.ALL_LEAGUES_SLUG && currentLeagueGroup != group) {
+            _selectedLeagueSlug.value = FootballRepository.ALL_LEAGUES_SLUG
+            loadMatches(showLoading = true)
+        }
     }
 
     fun selectLeague(slug: String) {
@@ -162,6 +206,38 @@ class FootballViewModel(
         }
     }
 
+    fun setTeamsExplorerMode(nationalOnly: Boolean) {
+        if (_teamsNationalMode.value == nationalOnly) return
+        _teamsNationalMode.value = nationalOnly
+        loadTeamsDirectory(nationalOnly, _teamsClubLeagueSlug.value)
+    }
+
+    fun selectTeamsClubLeague(slug: String) {
+        _teamsNationalMode.value = false
+        _teamsClubLeagueSlug.value = slug
+        loadTeamsDirectory(nationalOnly = false, clubLeagueSlug = slug)
+    }
+
+    fun loadTeamsDirectory(
+        nationalOnly: Boolean = _teamsNationalMode.value,
+        clubLeagueSlug: String = _teamsClubLeagueSlug.value
+    ) {
+        teamsJob?.cancel()
+        teamsJob = viewModelScope.launch {
+            _teamsDirectoryState.value = UiState.Loading
+            repository.fetchTeamsDirectory(nationalOnly, clubLeagueSlug).fold(
+                onSuccess = { items ->
+                    _teamsDirectoryState.value = UiState.Success(items)
+                },
+                onFailure = { err ->
+                    _teamsDirectoryState.value = UiState.Error(
+                        err.localizedMessage ?: "টিম তালিকা লোড করা যায়নি।"
+                    )
+                }
+            )
+        }
+    }
+
     fun openMatchDetail(match: FootballMatch) {
         _activeMatch.value = match
         _matchDetailState.value = UiState.Loading
@@ -172,7 +248,6 @@ class FootballViewModel(
                     _matchDetailState.value = UiState.Success(summary)
                 },
                 onFailure = {
-                    // Graceful fallback to scoreboard summary data if detailed feed unavailable
                     _matchDetailState.value = UiState.Success(FootballMatchSummary(match = match))
                 }
             )
@@ -187,6 +262,126 @@ class FootballViewModel(
         detailJob?.cancel()
         _activeMatch.value = null
         _matchDetailState.value = null
+    }
+
+    fun openTeamDetail(leagueSlug: String, teamId: String, teamName: String, teamLogoUrl: String) {
+        if (teamId.isBlank()) return
+        teamRosterJob?.cancel()
+        _activeTeamRosterState.value = UiState.Loading
+        teamRosterJob = viewModelScope.launch {
+            repository.fetchTeamRoster(leagueSlug, teamId, teamName, teamLogoUrl).fold(
+                onSuccess = { roster ->
+                    _activeTeamRosterState.value = UiState.Success(roster)
+                },
+                onFailure = { err ->
+                    _activeTeamRosterState.value = UiState.Error(
+                        err.localizedMessage ?: "টিম স্কোয়াড লোড করা যায়নি।"
+                    )
+                }
+            )
+        }
+    }
+
+    fun closeTeamDetail() {
+        teamRosterJob?.cancel()
+        _activeTeamRosterState.value = null
+    }
+
+    fun openPlayerFromLineup(
+        player: MatchLineupPlayer,
+        teamName: String,
+        teamLogoUrl: String,
+        leagueSlug: String
+    ) {
+        val matchStats = buildList {
+            if (player.goals > 0) add(PlayerStatBox("ম্যাচে গোল", "${player.goals}"))
+            if (player.assists > 0) add(PlayerStatBox("অ্যাসিস্ট", "${player.assists}"))
+            if (player.shots > 0) add(PlayerStatBox("মোট শট", "${player.shots}"))
+            if (player.shotsOnTarget > 0) add(PlayerStatBox("অন টার্গেট", "${player.shotsOnTarget}"))
+            if (player.saves > 0) add(PlayerStatBox("গোল সেভ", "${player.saves}"))
+            if (player.yellowCards > 0) add(PlayerStatBox("হলুদ কার্ড", "${player.yellowCards}"))
+            if (player.redCards > 0) add(PlayerStatBox("লাল কার্ড", "${player.redCards}"))
+            if (player.rating.isNotBlank()) add(PlayerStatBox("রেটিং", player.rating))
+        }
+        openPlayerById(
+            athleteId = player.athleteId,
+            leagueSlug = leagueSlug,
+            seedName = player.name,
+            seedPhoto = player.headshotUrl,
+            seedPosition = player.positionName.ifBlank { player.position },
+            seedJersey = player.jersey,
+            seedTeamName = teamName,
+            seedTeamLogo = teamLogoUrl,
+            seedMatchStats = matchStats
+        )
+    }
+
+    fun openPlayerFromSquad(player: SquadPlayerItem, team: FootballTeamRoster) {
+        openPlayerById(
+            athleteId = player.athleteId,
+            leagueSlug = team.leagueSlug,
+            seedName = player.fullName,
+            seedPhoto = player.headshotUrl,
+            seedPosition = player.positionAbbr,
+            seedJersey = player.jersey,
+            seedTeamName = team.teamName,
+            seedTeamLogo = team.logoUrl,
+            seedMatchStats = emptyList()
+        )
+    }
+
+    fun openPlayerById(
+        athleteId: String,
+        leagueSlug: String,
+        seedName: String,
+        seedPhoto: String = "",
+        seedPosition: String = "",
+        seedJersey: String = "",
+        seedTeamName: String = "",
+        seedTeamLogo: String = "",
+        seedMatchStats: List<PlayerStatBox> = emptyList()
+    ) {
+        if (athleteId.isBlank() && seedName.isBlank()) return
+        playerJob?.cancel()
+        _activePlayerDetailState.value = UiState.Loading
+        playerJob = viewModelScope.launch {
+            repository.fetchPlayerDetail(
+                athleteId = athleteId,
+                leagueSlug = leagueSlug,
+                seedName = seedName,
+                seedPhoto = seedPhoto,
+                seedPosition = seedPosition,
+                seedJersey = seedJersey,
+                seedTeamName = seedTeamName,
+                seedTeamLogo = seedTeamLogo,
+                seedMatchStats = seedMatchStats
+            ).fold(
+                onSuccess = { detail ->
+                    _activePlayerDetailState.value = UiState.Success(detail)
+                },
+                onFailure = {
+                    _activePlayerDetailState.value = UiState.Success(
+                        FootballPlayerDetail(
+                            athleteId = athleteId,
+                            leagueSlug = leagueSlug,
+                            fullName = seedName,
+                            displayName = seedName,
+                            jersey = seedJersey,
+                            position = seedPosition,
+                            headshotUrl = seedPhoto,
+                            teamName = seedTeamName,
+                            teamLogoUrl = seedTeamLogo,
+                            matchStats = seedMatchStats
+                        )
+                    )
+                }
+            )
+        }
+    }
+
+    fun closePlayerDetail() {
+        playerJob?.cancel()
+        _activePlayerDetailState.value = null
     }
 
     private fun loadMatches(showLoading: Boolean) {

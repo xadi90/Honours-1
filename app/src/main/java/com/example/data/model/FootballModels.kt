@@ -14,13 +14,21 @@ enum class MatchStatusFilter(val label: String) {
     FAVORITES("⭐ প্রিয়")
 }
 
+enum class CompetitionGroup(val label: String) {
+    ALL("🌍 সব ধরনের"),
+    NATIONAL("🏳️ ন্যাশনাল / আন্তর্জাতিক"),
+    CLUB_LEAGUES("🏟️ ক্লাব লিগ"),
+    CUPS("🏆 চ্যাম্পিয়ন্স / কাপ")
+}
+
 data class FootballLeague(
     val slug: String,
     val name: String,
     val shortName: String,
     val regionLabel: String,
     val supportsStandings: Boolean = true,
-    val badgeEmoji: String = "⚽"
+    val badgeEmoji: String = "⚽",
+    val group: CompetitionGroup = CompetitionGroup.CLUB_LEAGUES
 )
 
 data class FootballTeamInfo(
@@ -35,6 +43,8 @@ data class FootballTeamInfo(
 
 data class MatchScorerPreview(
     val playerName: String,
+    val playerId: String = "",
+    val playerPhotoUrl: String = "",
     val clock: String,
     val teamId: String,
     val isOwnGoal: Boolean = false,
@@ -47,6 +57,7 @@ data class FootballMatch(
     val leagueSlug: String,
     val leagueName: String,
     val leagueLogoUrl: String = "",
+    val competitionGroup: CompetitionGroup = CompetitionGroup.CLUB_LEAGUES,
     val startTimeIso: String = "",
     val localKickoffLabel: String = "",
     val matchState: MatchState = MatchState.UPCOMING,
@@ -75,21 +86,40 @@ data class MatchTimelineEvent(
     val teamName: String,
     val eventType: String, // "goal", "yellow_card", "red_card", "substitution", "other"
     val primaryText: String,
-    val secondaryText: String = ""
+    val secondaryText: String = "",
+    val primaryPlayerId: String = "",
+    val primaryPlayerName: String = "",
+    val primaryPlayerPhotoUrl: String = ""
 )
 
 data class MatchLineupPlayer(
+    val athleteId: String = "",
     val name: String,
+    val shortName: String = "",
     val jersey: String,
     val position: String,
+    val positionName: String = "",
+    val headshotUrl: String = "",
+    val nationality: String = "",
+    val flagUrl: String = "",
+    val formationPlace: Int = 0,
     val isStarter: Boolean,
     val isCaptain: Boolean = false,
-    val subbedInOut: String = ""
+    val subbedInOut: String = "",
+    val goals: Int = 0,
+    val assists: Int = 0,
+    val yellowCards: Int = 0,
+    val redCards: Int = 0,
+    val shots: Int = 0,
+    val shotsOnTarget: Int = 0,
+    val saves: Int = 0,
+    val rating: String = ""
 )
 
 data class MatchLineupTeam(
     val teamId: String,
     val teamName: String,
+    val teamLogoUrl: String = "",
     val formation: String,
     val starters: List<MatchLineupPlayer>,
     val substitutes: List<MatchLineupPlayer>
@@ -145,4 +175,76 @@ data class FootballDateOption(
     val shortLabel: String,
     val subLabel: String,
     val isToday: Boolean = false
+)
+
+data class PlayerStatBox(
+    val label: String,
+    val value: String
+)
+
+data class FootballPlayerDetail(
+    val athleteId: String,
+    val leagueSlug: String,
+    val fullName: String,
+    val displayName: String,
+    val jersey: String = "",
+    val position: String = "",
+    val headshotUrl: String = "",
+    val teamId: String = "",
+    val teamName: String = "",
+    val teamLogoUrl: String = "",
+    val citizenship: String = "",
+    val flagUrl: String = "",
+    val age: String = "",
+    val dateOfBirth: String = "",
+    val birthplace: String = "",
+    val height: String = "",
+    val weight: String = "",
+    val foot: String = "",
+    val seasonLabel: String = "",
+    val bioItems: List<PlayerStatBox> = emptyList(),
+    val seasonStats: List<PlayerStatBox> = emptyList(),
+    val matchStats: List<PlayerStatBox> = emptyList()
+)
+
+data class SquadPlayerItem(
+    val athleteId: String,
+    val fullName: String,
+    val displayName: String,
+    val jersey: String = "",
+    val positionGroup: String = "", // Goalkeeper, Defender, Midfielder, Forward
+    val positionAbbr: String = "",
+    val headshotUrl: String = "",
+    val age: String = "",
+    val height: String = "",
+    val weight: String = "",
+    val nationality: String = "",
+    val flagUrl: String = "",
+    val statsSummary: String = ""
+)
+
+data class FootballTeamDirectoryItem(
+    val id: String,
+    val name: String,
+    val shortName: String,
+    val abbreviation: String = "",
+    val logoUrl: String = "",
+    val leagueSlug: String,
+    val leagueName: String,
+    val isNationalTeam: Boolean = false
+)
+
+data class FootballTeamRoster(
+    val teamId: String,
+    val teamName: String,
+    val shortName: String = "",
+    val logoUrl: String = "",
+    val leagueSlug: String,
+    val leagueName: String = "",
+    val isNationalTeam: Boolean = false,
+    val recordSummary: String = "",
+    val standingSummary: String = "",
+    val venueName: String = "",
+    val nextMatchLabel: String = "",
+    val players: List<SquadPlayerItem> = emptyList()
 )

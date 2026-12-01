@@ -2,6 +2,7 @@ package com.example.ui.screens.football
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -65,7 +65,6 @@ import com.example.data.model.MatchStatItem
 import com.example.data.model.MatchState
 import com.example.data.model.MatchTimelineEvent
 import com.example.data.model.UiState
-import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold500
 
@@ -77,11 +76,14 @@ fun FootballMatchDetailSheet(
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onRefresh: () -> Unit,
+    onTeamClick: (leagueSlug: String, teamId: String, teamName: String, teamLogoUrl: String) -> Unit,
+    onPlayerFromLineupClick: (player: MatchLineupPlayer, teamName: String, teamLogoUrl: String, leagueSlug: String) -> Unit,
+    onPlayerFromTimelineClick: (athleteId: String, playerName: String, photoUrl: String, teamName: String, leagueSlug: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedSubTab by remember { mutableIntStateOf(0) }
-    val subTabs = listOf("ঘটনা", "পরিসংখ্যান", "লাইনআপ", "H2H ও ফর্ম")
+    val subTabs = listOf("ঘটনা", "পরিসংখ্যান", "লাইনআপ ও পিচ", "H2H ও ফর্ম")
 
     val summary = (detailState as? UiState.Success)?.data
     val displayMatch = summary?.match ?: match
@@ -95,7 +97,7 @@ fun FootballMatchDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 420.dp, max = 720.dp)
+                .heightIn(min = 440.dp, max = 740.dp)
         ) {
             // Stadium Scoreboard Hero Header
             Box(
@@ -153,7 +155,7 @@ fun FootballMatchDetailSheet(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -162,14 +164,26 @@ fun FootballMatchDetailSheet(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = displayMatch.homeTeam.id.isNotBlank()) {
+                                    onTeamClick(
+                                        displayMatch.leagueSlug,
+                                        displayMatch.homeTeam.id,
+                                        displayMatch.homeTeam.name,
+                                        displayMatch.homeTeam.logoUrl
+                                    )
+                                }
+                                .padding(vertical = 4.dp)
+                                .testTag("detail_home_team_btn")
                         ) {
                             TeamCrestBadge(
                                 teamName = displayMatch.homeTeam.shortName.ifBlank { displayMatch.homeTeam.name },
                                 logoUrl = displayMatch.homeTeam.logoUrl,
                                 sizeDp = 52
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(5.dp))
                             Text(
                                 text = displayMatch.homeTeam.name,
                                 style = MaterialTheme.typography.bodySmall,
@@ -178,11 +192,16 @@ fun FootballMatchDetailSheet(
                                 textAlign = TextAlign.Center,
                                 maxLines = 2
                             )
+                            Text(
+                                text = "স্কোয়াড দেখুন",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Gold500.copy(alpha = 0.9f)
+                            )
                         }
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp)
                         ) {
                             when (displayMatch.matchState) {
                                 MatchState.LIVE -> LivePulsingBadge(
@@ -222,14 +241,26 @@ fun FootballMatchDetailSheet(
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = displayMatch.awayTeam.id.isNotBlank()) {
+                                    onTeamClick(
+                                        displayMatch.leagueSlug,
+                                        displayMatch.awayTeam.id,
+                                        displayMatch.awayTeam.name,
+                                        displayMatch.awayTeam.logoUrl
+                                    )
+                                }
+                                .padding(vertical = 4.dp)
+                                .testTag("detail_away_team_btn")
                         ) {
                             TeamCrestBadge(
                                 teamName = displayMatch.awayTeam.shortName.ifBlank { displayMatch.awayTeam.name },
                                 logoUrl = displayMatch.awayTeam.logoUrl,
                                 sizeDp = 52
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(5.dp))
                             Text(
                                 text = displayMatch.awayTeam.name,
                                 style = MaterialTheme.typography.bodySmall,
@@ -237,6 +268,11 @@ fun FootballMatchDetailSheet(
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
                                 maxLines = 2
+                            )
+                            Text(
+                                text = "স্কোয়াড দেখুন",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = Gold500.copy(alpha = 0.9f)
                             )
                         }
                     }
@@ -270,15 +306,34 @@ fun FootballMatchDetailSheet(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = Emerald600)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("ম্যাচের বিস্তারিত তথ্য লোড হচ্ছে...", style = MaterialTheme.typography.bodySmall)
+                        Text("ম্যাচ, খেলোয়াড়ের ছবি ও লাইনআপ লোড হচ্ছে...", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             } else {
                 val safeSummary = summary ?: FootballMatchSummary(match = displayMatch)
                 when (selectedSubTab) {
-                    0 -> MatchTimelineAndInfoTab(safeSummary, modifier = Modifier.weight(1f))
+                    0 -> MatchTimelineAndInfoTab(
+                        summary = safeSummary,
+                        onPlayerClick = { ev ->
+                            if (ev.primaryPlayerId.isNotBlank() || ev.primaryPlayerName.isNotBlank()) {
+                                onPlayerFromTimelineClick(
+                                    ev.primaryPlayerId,
+                                    ev.primaryPlayerName.ifBlank { ev.primaryText },
+                                    ev.primaryPlayerPhotoUrl,
+                                    ev.teamName,
+                                    displayMatch.leagueSlug
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                     1 -> MatchStatsTab(safeSummary, modifier = Modifier.weight(1f))
-                    2 -> MatchLineupsTab(safeSummary.lineups, modifier = Modifier.weight(1f))
+                    2 -> MatchLineupsAndPitchTab(
+                        lineups = safeSummary.lineups,
+                        leagueSlug = displayMatch.leagueSlug,
+                        onPlayerClick = onPlayerFromLineupClick,
+                        modifier = Modifier.weight(1f)
+                    )
                     else -> MatchFormAndH2HTab(safeSummary, modifier = Modifier.weight(1f))
                 }
             }
@@ -289,6 +344,7 @@ fun FootballMatchDetailSheet(
 @Composable
 private fun MatchTimelineAndInfoTab(
     summary: FootballMatchSummary,
+    onPlayerClick: (MatchTimelineEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val events = summary.timeline
@@ -339,7 +395,7 @@ private fun MatchTimelineAndInfoTab(
             item {
                 Text(
                     text = if (m.matchState == MatchState.UPCOMING) {
-                        "ম্যাচ শুরু হলে গোল, কার্ড ও পরিবর্তনের লাইভ টাইমলাইন এখানে দেখা যাবে।"
+                        "ম্যাচ শুরু হলে গোল, কার্ড ও পরিবর্তনের লাইভ টাইমলাইন এবং খেলোয়াড়ের ছবি এখানে দেখা যাবে।"
                     } else {
                         "এই ম্যাচের বিস্তারিত মিনিট-বাই-মিনিট টাইমলাইন এখনো প্রকাশিত হয়নি।"
                     },
@@ -353,7 +409,11 @@ private fun MatchTimelineAndInfoTab(
             }
         } else {
             items(events, key = { it.id }) { ev ->
-                TimelineEventRow(ev = ev, isHome = ev.teamId == m.homeTeam.id)
+                TimelineEventRow(
+                    ev = ev,
+                    isHome = ev.teamId == m.homeTeam.id,
+                    onClick = { onPlayerClick(ev) }
+                )
             }
         }
     }
@@ -370,21 +430,17 @@ private fun InfoMetaRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(icon, contentDescription = null, tint = Emerald600, modifier = Modifier.size(16.dp))
-        Text(
-            text = "$label:",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text(text = "$label:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        Text(text = value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun TimelineEventRow(ev: MatchTimelineEvent, isHome: Boolean) {
+private fun TimelineEventRow(
+    ev: MatchTimelineEvent,
+    isHome: Boolean,
+    onClick: () -> Unit
+) {
     val iconEmoji = when (ev.eventType) {
         "goal" -> "⚽"
         "yellow_card" -> "🟨"
@@ -392,11 +448,14 @@ private fun TimelineEventRow(ev: MatchTimelineEvent, isHome: Boolean) {
         "substitution" -> "🔄"
         else -> "•"
     }
+    val hasPlayer = ev.primaryPlayerId.isNotBlank() || ev.primaryPlayerName.isNotBlank()
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = hasPlayer, onClick = onClick)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -413,6 +472,13 @@ private fun TimelineEventRow(ev: MatchTimelineEvent, isHome: Boolean) {
                     fontWeight = FontWeight.ExtraBold,
                     color = if (ev.eventType == "goal") Emerald600 else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+            if (ev.primaryPlayerPhotoUrl.isNotBlank() || ev.primaryPlayerName.isNotBlank()) {
+                PlayerPhotoAvatar(
+                    name = ev.primaryPlayerName.ifBlank { ev.primaryText },
+                    photoUrl = ev.primaryPlayerPhotoUrl,
+                    sizeDp = 34
                 )
             }
             Text(text = iconEmoji, fontSize = 18.sp)
@@ -484,24 +550,9 @@ private fun StatComparisonBar(item: MatchStatItem) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = item.homeValue,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = Emerald600
-            )
-            Text(
-                text = item.label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = item.awayValue,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = Gold500
-            )
+            Text(text = item.homeValue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Emerald600)
+            Text(text = item.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+            Text(text = item.awayValue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Gold500)
         }
         Row(
             modifier = Modifier
@@ -528,14 +579,16 @@ private fun StatComparisonBar(item: MatchStatItem) {
 }
 
 @Composable
-private fun MatchLineupsTab(
+private fun MatchLineupsAndPitchTab(
     lineups: List<MatchLineupTeam>,
+    leagueSlug: String,
+    onPlayerClick: (MatchLineupPlayer, String, String, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (lineups.isEmpty()) {
         Box(contentAlignment = Alignment.Center, modifier = modifier.fillMaxWidth().padding(24.dp)) {
             Text(
-                text = "ম্যাচের শুরুর আগে (সাধারণত ৪৫-৬০ মিনিট আগে) উভয় দলের একাদশ ও ফর্মেশন যুক্ত হয়।",
+                text = "ম্যাচের শুরুর আগে (সাধারণত ৪৫-৬০ মিনিট আগে) উভয় দলের একাদশ, ফর্মেশন ও খেলোয়াড়দের ছবি যুক্ত হয়।",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -571,8 +624,26 @@ private fun MatchLineupsTab(
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (activeTeam.starters.isNotEmpty()) {
+                item(key = "pitch_view_${activeTeam.teamId}") {
+                    FootballPitchFormationView(
+                        lineupTeam = activeTeam,
+                        onPlayerClick = { player ->
+                            onPlayerClick(player, activeTeam.teamName, activeTeam.teamLogoUrl, leagueSlug)
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "খেলোয়াড়ের ছবিতে ট্যাপ করে ব্যক্তিগত প্রোফাইল ও পরিসংখ্যান দেখুন",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Emerald600,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
+                }
+            }
             item {
                 Text(
                     text = "মূল একাদশ (Starting XI • ${activeTeam.formation})",
@@ -581,12 +652,15 @@ private fun MatchLineupsTab(
                     color = Emerald600
                 )
             }
-            items(activeTeam.starters) { player ->
-                LineupPlayerRow(player)
+            items(activeTeam.starters, key = { "st_${it.athleteId}_${it.name}" }) { player ->
+                MatchPlayerLineupCard(
+                    player = player,
+                    onClick = { onPlayerClick(player, activeTeam.teamName, activeTeam.teamLogoUrl, leagueSlug) }
+                )
             }
             if (activeTeam.substitutes.isNotEmpty()) {
                 item {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "বদলি খেলোয়াড় (Substitutes)",
                         style = MaterialTheme.typography.labelLarge,
@@ -594,71 +668,12 @@ private fun MatchLineupsTab(
                         color = Gold500
                     )
                 }
-                items(activeTeam.substitutes) { player ->
-                    LineupPlayerRow(player)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LineupPlayerRow(player: MatchLineupPlayer) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = if (player.isStarter) FootballPalette.PitchDeep else MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text(
-                        text = player.jersey.ifBlank { "•" },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (player.isStarter) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                items(activeTeam.substitutes, key = { "sub_${it.athleteId}_${it.name}" }) { player ->
+                    MatchPlayerLineupCard(
+                        player = player,
+                        onClick = { onPlayerClick(player, activeTeam.teamName, activeTeam.teamLogoUrl, leagueSlug) }
                     )
                 }
-            }
-            Text(
-                text = buildString {
-                    append(player.name)
-                    if (player.isCaptain) append(" (C)")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (player.isStarter) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.weight(1f)
-            )
-            if (player.subbedInOut.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (player.subbedInOut == "ইন") Emerald600.copy(alpha = 0.14f) else CrimsonError.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = player.subbedInOut,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (player.subbedInOut == "ইন") Emerald600 else CrimsonError,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            if (player.position.isNotBlank()) {
-                Text(
-                    text = player.position,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
     }

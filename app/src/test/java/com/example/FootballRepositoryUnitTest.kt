@@ -1,7 +1,9 @@
 package com.example
 
+import com.example.data.model.CompetitionGroup
 import com.example.data.model.FootballMatch
 import com.example.data.model.MatchState
+import com.example.data.model.PlayerStatBox
 import com.example.data.repository.FootballRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,6 +17,19 @@ import org.robolectric.annotation.Config
 class FootballRepositoryUnitTest {
 
     private val repo = FootballRepository()
+
+    @Test
+    fun curatedLeagues_includesNationalTeamCompetitions() {
+        val nationalLeagues = FootballRepository.curatedLeagues.filter {
+            it.group == CompetitionGroup.NATIONAL
+        }
+        assertTrue(nationalLeagues.any { it.slug == "fifa.world" })
+        assertTrue(nationalLeagues.any { it.slug == "fifa.friendly" })
+        assertTrue(nationalLeagues.any { it.slug == "uefa.nations" })
+        assertTrue(nationalLeagues.any { it.slug == "conmebol.america" })
+        assertTrue(nationalLeagues.any { it.slug == "afc.cup" })
+        assertTrue(FootballRepository.nationalDirectorySlugs.contains("fifa.world"))
+    }
 
     @Test
     fun parseScoreboardJson_parsesLiveAndFinishedMatchesWithScorers() {
@@ -75,7 +90,7 @@ class FootballRepositoryUnitTest {
                           "scoringPlay": true,
                           "clock": {"displayValue": "24'"},
                           "team": {"id": "364"},
-                          "athletesInvolved": [{"shortName": "M. Salah"}]
+                          "athletesInvolved": [{"id": "173896", "shortName": "M. Salah"}]
                         }
                       ]
                     }
@@ -100,6 +115,11 @@ class FootballRepositoryUnitTest {
         assertEquals("Star Sports", match.broadcastLabel)
         assertEquals(1, match.scorers.size)
         assertEquals("M. Salah", match.scorers.first().playerName)
+        assertEquals("173896", match.scorers.first().playerId)
+        assertEquals(
+            "https://a.espncdn.com/i/headshots/soccer/players/full/173896.png",
+            match.scorers.first().playerPhotoUrl
+        )
     }
 
     @Test
@@ -139,7 +159,7 @@ class FootballRepositoryUnitTest {
     }
 
     @Test
-    fun parseMatchSummaryJson_extractsStatsTimelineAndLineups() {
+    fun parseMatchSummaryJson_extractsStatsTimelineLineupsAndPlayerPhotos() {
         val summaryJson = """
             {
               "boxscore": {
@@ -168,8 +188,14 @@ class FootballRepositoryUnitTest {
                   "type": {"text": "Goal"},
                   "team": {"id": "10", "displayName": "Barcelona"},
                   "participants": [
-                    {"athlete": {"displayName": "Lamine Yamal"}},
-                    {"athlete": {"displayName": "Pedri"}}
+                    {
+                      "athlete": {
+                        "id": "345001",
+                        "displayName": "Lamine Yamal",
+                        "headshot": {"href": "https://a.espncdn.com/i/headshots/soccer/players/full/345001.png"}
+                      }
+                    },
+                    {"athlete": {"id": "290001", "displayName": "Pedri"}}
                   ]
                 }
               ],
@@ -181,16 +207,30 @@ class FootballRepositoryUnitTest {
                     {
                       "jersey": "19",
                       "starter": true,
-                      "captain": false,
-                      "position": {"abbreviation": "RW"},
-                      "athlete": {"displayName": "Lamine Yamal"}
+                      "captain": true,
+                      "formationPlace": 11,
+                      "position": {"abbreviation": "RW", "displayName": "Right Winger"},
+                      "athlete": {
+                        "id": "345001",
+                        "displayName": "Lamine Yamal",
+                        "citizenship": "Spain",
+                        "flag": {"href": "https://a.espncdn.com/i/teamlogos/countries/500/esp.png"},
+                        "headshot": {"href": "https://a.espncdn.com/i/headshots/soccer/players/full/345001.png"}
+                      },
+                      "stats": [
+                        {"name": "totalGoals", "displayValue": "1"},
+                        {"name": "goalAssists", "displayValue": "1"},
+                        {"name": "yellowCards", "displayValue": "0"},
+                        {"name": "saves", "displayValue": "0"},
+                        {"name": "rating", "displayValue": "8.7"}
+                      ]
                     },
                     {
                       "jersey": "11",
                       "starter": false,
                       "subbedIn": true,
                       "position": {"abbreviation": "FW"},
-                      "athlete": {"displayName": "Raphinha"}
+                      "athlete": {"id": "255123", "displayName": "Raphinha"}
                     }
                   ]
                 }
@@ -210,10 +250,30 @@ class FootballRepositoryUnitTest {
         assertEquals("goal", summary.timeline.first().eventType)
         assertTrue(summary.timeline.first().primaryText.contains("Lamine Yamal"))
         assertEquals("অ্যাসিস্ট: Pedri", summary.timeline.first().secondaryText)
+        assertEquals("345001", summary.timeline.first().primaryPlayerId)
+        assertEquals(
+            "https://a.espncdn.com/i/headshots/soccer/players/full/345001.png",
+            summary.timeline.first().primaryPlayerPhotoUrl
+        )
         assertEquals(1, summary.lineups.size)
         assertEquals("4-3-3", summary.lineups.first().formation)
         assertEquals(1, summary.lineups.first().starters.size)
         assertEquals(1, summary.lineups.first().substitutes.size)
+
+        val starter = summary.lineups.first().starters.first()
+        assertEquals("345001", starter.athleteId)
+        assertEquals("Spain", starter.nationality)
+        assertEquals(11, starter.formationPlace)
+        assertTrue(starter.isCaptain)
+        assertEquals(1, starter.goals)
+        assertEquals(1, starter.assists)
+        assertEquals("8.7", starter.rating)
+
+        val sub = summary.lineups.first().substitutes.first()
+        assertEquals(
+            "https://a.espncdn.com/i/headshots/soccer/players/full/255123.png",
+            sub.headshotUrl
+        )
         assertEquals("81,500", summary.attendance)
         assertEquals("Mateu Lahoz", summary.refereeName)
     }
@@ -278,4 +338,211 @@ class FootballRepositoryUnitTest {
         assertEquals("https://a.espncdn.com/photo/hero.jpg", articles.first().imageUrl)
         assertEquals("", articles.first().articleUrl) // http:// blocked by AppSecurityGuard
     }
+
+    @Test
+    fun parseTeamsDirectoryJson_parsesNationalTeamsAndStripsUnsafeLogos() {
+        val teamsJson = """
+            {
+              "sports": [
+                {
+                  "leagues": [
+                    {
+                      "name": "FIFA World Cup",
+                      "teams": [
+                        {
+                          "team": {
+                            "id": "202",
+                            "displayName": "Argentina",
+                            "shortDisplayName": "ARG",
+                            "abbreviation": "ARG",
+                            "logos": [{"href": "https://a.espncdn.com/i/teamlogos/countries/500/arg.png"}]
+                          }
+                        },
+                        {
+                          "team": {
+                            "id": "205",
+                            "displayName": "Brazil",
+                            "shortDisplayName": "BRA",
+                            "abbreviation": "BRA",
+                            "logos": [{"href": "http://insecure.example.com/bra.png"}]
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val teams = repo.parseTeamsDirectoryJson(teamsJson, "fifa.world", isNational = true)
+        assertEquals(2, teams.size)
+        assertEquals("Argentina", teams[0].name)
+        assertTrue(teams[0].isNationalTeam)
+        assertEquals("https://a.espncdn.com/i/teamlogos/countries/500/arg.png", teams[0].logoUrl)
+        assertEquals("Brazil", teams[1].name)
+        assertEquals("", teams[1].logoUrl)
+    }
+
+    @Test
+    fun parseTeamRosterJson_parsesGroupedSquadWithPhotosAndVenue() {
+        val teamJson = """
+            {
+              "team": {
+                "id": "202",
+                "displayName": "Argentina",
+                "shortDisplayName": "ARG",
+                "logos": [{"href": "https://a.espncdn.com/i/teamlogos/countries/500/arg.png"}],
+                "record": {"items": [{"summary": "9-1-2"}]},
+                "standingSummary": "1st in CONMEBOL",
+                "franchise": {"venue": {"fullName": "Estadio Monumental"}},
+                "nextEvent": [{"shortName": "ARG vs BRA"}]
+              }
+            }
+        """.trimIndent()
+        val rosterJson = """
+            {
+              "athletes": [
+                {
+                  "position": "Goalkeeper",
+                  "items": [
+                    {
+                      "id": "188901",
+                      "fullName": "Emiliano Martinez",
+                      "displayName": "E. Martinez",
+                      "jersey": "23",
+                      "age": 33,
+                      "displayHeight": "6'5\"",
+                      "displayWeight": "194 lbs",
+                      "citizenship": "Argentina",
+                      "position": {"abbreviation": "GK", "displayName": "Goalkeeper"},
+                      "flag": {"href": "https://a.espncdn.com/i/teamlogos/countries/500/arg.png"},
+                      "headshot": {"href": "https://a.espncdn.com/i/headshots/soccer/players/full/188901.png"},
+                      "statistics": {
+                        "splits": {
+                          "categories": [
+                            {"stats": [{"name": "appearances", "displayValue": "12"}]}
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "45843",
+                  "fullName": "Lionel Messi",
+                  "displayName": "Lionel Messi",
+                  "jersey": "10",
+                  "age": 38,
+                  "citizenship": "Argentina",
+                  "position": {"abbreviation": "FW", "displayName": "Forward"},
+                  "statistics": {
+                    "splits": {
+                      "categories": [
+                        {
+                          "stats": [
+                            {"name": "appearances", "displayValue": "10"},
+                            {"name": "totalGoals", "displayValue": "8"},
+                            {"name": "goalAssists", "displayValue": "5"}
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val roster = repo.parseTeamRosterJson(
+            rosterJsonStr = rosterJson,
+            teamJsonStr = teamJson,
+            leagueSlug = "fifa.world",
+            teamId = "202"
+        )
+        assertEquals("Argentina", roster.teamName)
+        assertTrue(roster.isNationalTeam)
+        assertEquals("9-1-2", roster.recordSummary)
+        assertEquals("Estadio Monumental", roster.venueName)
+        assertEquals("ARG vs BRA", roster.nextMatchLabel)
+        assertEquals(2, roster.players.size)
+
+        val gk = roster.players[0]
+        assertEquals("গোলকিপার (GK)", gk.positionGroup)
+        assertEquals("23", gk.jersey)
+        assertEquals("33", gk.age)
+        assertEquals("ম্যাচ 12", gk.statsSummary)
+
+        val fwd = roster.players[1]
+        assertEquals("ফরোয়ার্ড (FWD)", fwd.positionGroup)
+        assertEquals("https://a.espncdn.com/i/headshots/soccer/players/full/45843.png", fwd.headshotUrl)
+        assertEquals("ম্যাচ 10 • গোল 8 • অ্যাসিস্ট 5", fwd.statsSummary)
+    }
+
+    @Test
+    fun parsePlayerDetailJson_extractsFullBioAndSeasonStats() {
+        val commonJson = """
+            {
+              "athlete": {
+                "id": "45843",
+                "fullName": "Lionel Andres Messi",
+                "displayName": "Lionel Messi",
+                "jersey": "10",
+                "age": 38,
+                "dateOfBirth": "1987-06-24T07:00Z",
+                "displayHeight": "5'7\"",
+                "displayWeight": "148 lbs",
+                "citizenship": "Argentina",
+                "birthPlace": {"city": "Rosario", "country": "Argentina"},
+                "position": {"displayName": "Forward", "abbreviation": "FW"},
+                "flag": {"href": "https://a.espncdn.com/i/teamlogos/countries/500/arg.png"},
+                "headshot": {"href": "https://a.espncdn.com/i/headshots/soccer/players/full/45843.png"},
+                "team": {
+                  "id": "202",
+                  "displayName": "Argentina",
+                  "logos": [{"href": "https://a.espncdn.com/i/teamlogos/countries/500/arg.png"}]
+                }
+              }
+            }
+        """.trimIndent()
+        val overviewJson = """
+            {
+              "statistics": {
+                "displayName": "2026 International Season",
+                "names": ["appearances", "totalGoals", "goalAssists"],
+                "displayNames": ["Appearances", "Goals", "Assists"],
+                "splits": [
+                  {"stats": ["10", "9", "6"]}
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val detail = repo.parsePlayerDetailJson(
+            commonJsonStr = commonJson,
+            overviewJsonStr = overviewJson,
+            athleteId = "45843",
+            leagueSlug = "fifa.world",
+            seedName = "L. Messi",
+            seedPhoto = "",
+            seedPosition = "FW",
+            seedJersey = "10",
+            seedTeamName = "Argentina",
+            seedTeamLogo = "",
+            seedMatchStats = listOf(PlayerStatBox("ম্যাচে গোল", "2"))
+        )
+
+        assertEquals("Lionel Andres Messi", detail.fullName)
+        assertEquals("Argentina", detail.citizenship)
+        assertEquals("38 বছর", detail.age)
+        assertEquals("1987-06-24", detail.dateOfBirth)
+        assertEquals("Rosario, Argentina", detail.birthplace)
+        assertEquals("5'7\"", detail.height)
+        assertEquals("2026 International Season", detail.seasonLabel)
+        assertEquals(3, detail.seasonStats.size)
+        assertEquals("গোল", detail.seasonStats[1].label)
+        assertEquals("9", detail.seasonStats[1].value)
+        assertEquals(1, detail.matchStats.size)
+    }
 }
+

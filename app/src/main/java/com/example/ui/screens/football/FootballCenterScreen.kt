@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -40,7 +39,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -60,10 +59,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.CompetitionGroup
 import com.example.data.model.FootballMatch
 import com.example.data.model.MatchState
 import com.example.data.model.MatchStatusFilter
 import com.example.data.model.UiState
+import com.example.data.repository.FootballRepository
 import com.example.ui.theme.Emerald600
 import com.example.ui.viewmodel.FootballViewModel
 import kotlinx.coroutines.delay
@@ -75,6 +76,7 @@ fun FootballCenterScreen(
     onBackClick: () -> Unit
 ) {
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val competitionGroup by viewModel.competitionGroup.collectAsStateWithLifecycle()
     val selectedLeagueSlug by viewModel.selectedLeagueSlug.collectAsStateWithLifecycle()
     val statusFilter by viewModel.statusFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -88,13 +90,18 @@ fun FootballCenterScreen(
     val standingsState by viewModel.standingsState.collectAsStateWithLifecycle()
     val newsState by viewModel.newsState.collectAsStateWithLifecycle()
 
+    val teamsNationalMode by viewModel.teamsNationalMode.collectAsStateWithLifecycle()
+    val teamsClubSlug by viewModel.teamsClubLeagueSlug.collectAsStateWithLifecycle()
+    val teamsDirectoryState by viewModel.teamsDirectoryState.collectAsStateWithLifecycle()
+
     val activeMatch by viewModel.activeMatch.collectAsStateWithLifecycle()
     val matchDetailState by viewModel.matchDetailState.collectAsStateWithLifecycle()
+    val activeTeamRosterState by viewModel.activeTeamRosterState.collectAsStateWithLifecycle()
+    val activePlayerDetailState by viewModel.activePlayerDetailState.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSearch by remember { mutableStateOf(false) }
 
-    // Periodic 30-second live refresh when viewing today's matches or the Live tab
     LaunchedEffect(selectedTab, selectedDate.apiDate, selectedLeagueSlug) {
         if ((selectedTab == 0 || selectedTab == 1) && selectedDate.isToday) {
             while (true) {
@@ -109,9 +116,10 @@ fun FootballCenterScreen(
         allMatches.filter { it.matchState == MatchState.LIVE }
     }
 
-    val filteredMatches = remember(allMatches, statusFilter, searchQuery, favoriteIds) {
+    val filteredMatches = remember(allMatches, competitionGroup, statusFilter, searchQuery, favoriteIds) {
         val q = searchQuery.trim().lowercase()
         allMatches.filter { match ->
+            val groupOk = competitionGroup == CompetitionGroup.ALL || match.competitionGroup == competitionGroup
             val statusOk = when (statusFilter) {
                 MatchStatusFilter.ALL -> true
                 MatchStatusFilter.LIVE -> match.matchState == MatchState.LIVE
@@ -128,7 +136,7 @@ fun FootballCenterScreen(
                     q in match.awayTeam.shortName.lowercase() ||
                     q in match.leagueName.lowercase()
             }
-            statusOk && queryOk
+            groupOk && statusOk && queryOk
         }
     }
 
@@ -136,6 +144,7 @@ fun FootballCenterScreen(
         "ম্যাচ",
         if (liveMatches.isNotEmpty()) "🔴 লাইভ (${liveMatches.size})" else "লাইভ",
         "পয়েন্ট টেবিল",
+        "টিম ও ন্যাশনাল",
         "খবর"
     )
 
@@ -190,9 +199,9 @@ fun FootballCenterScreen(
                         }
                         Text(
                             text = if (lastUpdatedLabel.isNotBlank()) {
-                                "বিশ্বের সব লিগ ও আন্তর্জাতিক ম্যাচ • আপডেট $lastUpdatedLabel"
+                                "ক্লাব ও ন্যাশনাল ম্যাচ, খেলোয়াড়ের ছবি ও প্রোফাইল • আপডেট $lastUpdatedLabel"
                             } else {
-                                "সকল লিগ, লাইভ স্কোর, লাইনআপ, স্ট্যাটস ও পয়েন্ট টেবিল"
+                                "সকল লিগ ও ন্যাশনাল ম্যাচ, খেলোয়াড় প্রোফাইল ও লাইনআপ"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.8f),
@@ -221,7 +230,8 @@ fun FootballCenterScreen(
                             when (selectedTab) {
                                 0, 1 -> viewModel.refreshMatches(silent = false)
                                 2 -> viewModel.loadStandings(standingsLeagueSlug)
-                                3 -> viewModel.loadNews(selectedLeagueSlug)
+                                3 -> viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug)
+                                4 -> viewModel.loadNews(selectedLeagueSlug)
                             }
                         },
                         modifier = Modifier.testTag("football_refresh_button")
@@ -244,7 +254,7 @@ fun FootballCenterScreen(
         }
 
         // Primary All Football Navigation Tabs
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
+        PrimaryScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
             tabs.forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
@@ -262,12 +272,11 @@ fun FootballCenterScreen(
             }
         }
 
-        // Search input when open
         AnimatedVisibility(visible = showSearch && (selectedTab == 0 || selectedTab == 1)) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.setSearchQuery(it) },
-                placeholder = { Text("দল বা লিগের নাম লিখুন (যেমন: Real Madrid, Arsenal)...") },
+                placeholder = { Text("দল, দেশ বা লিগের নাম লিখুন (যেমন: Argentina, Arsenal)...") },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
@@ -293,6 +302,7 @@ fun FootballCenterScreen(
                     filteredMatches = filteredMatches,
                     favoriteIds = favoriteIds,
                     selectedDateApi = selectedDate.apiDate,
+                    competitionGroup = competitionGroup,
                     selectedLeagueSlug = selectedLeagueSlug,
                     statusFilter = statusFilter,
                     onOpenStandings = { slug ->
@@ -334,7 +344,35 @@ fun FootballCenterScreen(
                     standingsTitle = standingsTitle,
                     standingsState = standingsState,
                     onSelectLeague = { viewModel.loadStandings(it) },
+                    onTeamClick = { row ->
+                        viewModel.openTeamDetail(
+                            leagueSlug = standingsLeagueSlug,
+                            teamId = row.teamId,
+                            teamName = row.teamName,
+                            teamLogoUrl = row.teamLogoUrl
+                        )
+                    },
                     onRetry = { viewModel.loadStandings(standingsLeagueSlug) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            3 -> {
+                FootballTeamsDirectoryTab(
+                    nationalMode = teamsNationalMode,
+                    clubLeagues = viewModel.clubDirectoryLeagues,
+                    selectedClubSlug = teamsClubSlug,
+                    teamsState = teamsDirectoryState,
+                    onModeChange = { viewModel.setTeamsExplorerMode(it) },
+                    onSelectClubLeague = { viewModel.selectTeamsClubLeague(it) },
+                    onTeamClick = { item ->
+                        viewModel.openTeamDetail(
+                            leagueSlug = item.leagueSlug,
+                            teamId = item.id,
+                            teamName = item.name,
+                            teamLogoUrl = item.logoUrl
+                        )
+                    },
+                    onRetry = { viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -355,7 +393,39 @@ fun FootballCenterScreen(
             isFavorite = match.id in favoriteIds,
             onToggleFavorite = { viewModel.toggleFavoriteMatch(match.id) },
             onRefresh = { viewModel.refreshMatchDetail() },
+            onTeamClick = { leagueSlug, teamId, teamName, teamLogoUrl ->
+                viewModel.openTeamDetail(leagueSlug, teamId, teamName, teamLogoUrl)
+            },
+            onPlayerFromLineupClick = { player, teamName, teamLogoUrl, leagueSlug ->
+                viewModel.openPlayerFromLineup(player, teamName, teamLogoUrl, leagueSlug)
+            },
+            onPlayerFromTimelineClick = { athleteId, playerName, photoUrl, teamName, leagueSlug ->
+                viewModel.openPlayerById(
+                    athleteId = athleteId,
+                    leagueSlug = leagueSlug,
+                    seedName = playerName,
+                    seedPhoto = photoUrl,
+                    seedTeamName = teamName
+                )
+            },
             onDismiss = { viewModel.closeMatchDetail() }
+        )
+    }
+
+    activeTeamRosterState?.let { teamState ->
+        FootballTeamSquadSheet(
+            state = teamState,
+            onPlayerClick = { squadPlayer, roster ->
+                viewModel.openPlayerFromSquad(squadPlayer, roster)
+            },
+            onDismiss = { viewModel.closeTeamDetail() }
+        )
+    }
+
+    activePlayerDetailState?.let { playerState ->
+        FootballPlayerDetailSheet(
+            state = playerState,
+            onDismiss = { viewModel.closePlayerDetail() }
         )
     }
 }
@@ -367,12 +437,23 @@ private fun MatchesFeedSection(
     filteredMatches: List<FootballMatch>,
     favoriteIds: Set<String>,
     selectedDateApi: String,
+    competitionGroup: CompetitionGroup,
     selectedLeagueSlug: String,
     statusFilter: MatchStatusFilter,
     onOpenStandings: (String) -> Unit,
     onOpenMatch: (FootballMatch) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val visibleLeagues = remember(viewModel.leagues, competitionGroup) {
+        if (competitionGroup == CompetitionGroup.ALL) {
+            viewModel.leagues
+        } else {
+            viewModel.leagues.filter {
+                it.slug == FootballRepository.ALL_LEAGUES_SLUG || it.group == competitionGroup
+            }
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         // Date Selector Strip
         LazyRow(
@@ -384,10 +465,7 @@ private fun MatchesFeedSection(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = if (selected) Emerald600 else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(
-                        1.dp,
-                        if (selected) Emerald600 else MaterialTheme.colorScheme.outlineVariant
-                    ),
+                    border = BorderStroke(1.dp, if (selected) Emerald600 else MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
                         .clickable { viewModel.selectDate(option) }
                         .testTag("football_date_${option.apiDate}")
@@ -412,12 +490,27 @@ private fun MatchesFeedSection(
             }
         }
 
+        // Competition Type Filter Chips (All, National/International, Club Leagues, Cups)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(CompetitionGroup.entries, key = { it.name }) { grp ->
+                FilterChip(
+                    selected = competitionGroup == grp,
+                    onClick = { viewModel.selectCompetitionGroup(grp) },
+                    label = { Text(grp.label) },
+                    modifier = Modifier.testTag("football_group_${grp.name}")
+                )
+            }
+        }
+
         // Competitions / Leagues Selector Strip
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(viewModel.leagues, key = { it.slug }) { league ->
+            items(visibleLeagues, key = { it.slug }) { league ->
                 FilterChip(
                     selected = selectedLeagueSlug == league.slug,
                     onClick = { viewModel.selectLeague(league.slug) },
@@ -449,7 +542,7 @@ private fun MatchesFeedSection(
                         CircularProgressIndicator(color = Emerald600)
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "বিশ্বব্যাপী ফুটবল ম্যাচের লাইভ স্কোর লোড হচ্ছে...",
+                            text = "ক্লাব ও ন্যাশনাল ম্যাচের লাইভ স্কোর লোড হচ্ছে...",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -481,12 +574,13 @@ private fun MatchesFeedSection(
                             Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = FootballPalette.TrophyGold, modifier = Modifier.size(48.dp))
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "এই ফিল্টারে কোনো ম্যাচ পাওয়া যায়নি। অন্য তারিখ, লিগ বা 'সব ম্যাচ' নির্বাচন করে দেখুন।",
+                                text = "এই তারিখ বা ফিল্টারে কোনো ম্যাচ পাওয়া যায়নি। অন্য তারিখ, গ্রুপ বা 'সব ম্যাচ' নির্বাচন করে দেখুন।",
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             OutlinedButton(onClick = {
+                                viewModel.selectCompetitionGroup(CompetitionGroup.ALL)
                                 viewModel.setStatusFilter(MatchStatusFilter.ALL)
                                 viewModel.selectLeague("all")
                                 viewModel.setSearchQuery("")

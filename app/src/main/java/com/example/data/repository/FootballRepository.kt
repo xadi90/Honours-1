@@ -1,13 +1,17 @@
 package com.example.data.repository
 
 import com.example.core.AppSecurityGuard
+import com.example.data.model.CompetitionGroup
 import com.example.data.model.FootballDateOption
 import com.example.data.model.FootballLeague
 import com.example.data.model.FootballMatch
 import com.example.data.model.FootballMatchSummary
 import com.example.data.model.FootballNewsItem
+import com.example.data.model.FootballPlayerDetail
 import com.example.data.model.FootballStandingRow
+import com.example.data.model.FootballTeamDirectoryItem
 import com.example.data.model.FootballTeamInfo
+import com.example.data.model.FootballTeamRoster
 import com.example.data.model.HeadToHeadGame
 import com.example.data.model.MatchLineupPlayer
 import com.example.data.model.MatchLineupTeam
@@ -15,6 +19,8 @@ import com.example.data.model.MatchScorerPreview
 import com.example.data.model.MatchStatItem
 import com.example.data.model.MatchState
 import com.example.data.model.MatchTimelineEvent
+import com.example.data.model.PlayerStatBox
+import com.example.data.model.SquadPlayerItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -45,44 +51,64 @@ class FootballRepository(
             .build()
 
         val curatedLeagues: List<FootballLeague> = listOf(
-            FootballLeague("all", "সব ম্যাচ (All Leagues)", "সব লিগ", "বিশ্বব্যাপী", supportsStandings = false, badgeEmoji = "🌍"),
-            FootballLeague("eng.1", "English Premier League", "Premier League", "ইংল্যান্ড", supportsStandings = true, badgeEmoji = "🏴󠁧󠁢󠁥󠁮󠁧󠁿"),
-            FootballLeague("esp.1", "Spanish La Liga", "La Liga", "স্পেন", supportsStandings = true, badgeEmoji = "🇪🇸"),
-            FootballLeague("uefa.champions", "UEFA Champions League", "UCL", "ইউরোপ", supportsStandings = true, badgeEmoji = "🏆"),
-            FootballLeague("ita.1", "Italian Serie A", "Serie A", "ইতালি", supportsStandings = true, badgeEmoji = "🇮🇹"),
-            FootballLeague("ger.1", "German Bundesliga", "Bundesliga", "জার্মানি", supportsStandings = true, badgeEmoji = "🇩🇪"),
-            FootballLeague("fra.1", "French Ligue 1", "Ligue 1", "ফ্রান্স", supportsStandings = true, badgeEmoji = "🇫🇷"),
-            FootballLeague("uefa.europa", "UEFA Europa League", "Europa", "ইউরোপ", supportsStandings = true, badgeEmoji = "🟠"),
-            FootballLeague("ksa.1", "Saudi Pro League", "Saudi League", "সৌদি আরব", supportsStandings = true, badgeEmoji = "🇸🇦"),
-            FootballLeague("usa.1", "Major League Soccer", "MLS", "যুক্তরাষ্ট্র", supportsStandings = true, badgeEmoji = "🇺🇸"),
-            FootballLeague("eng.fa", "English FA Cup", "FA Cup", "কাপ", supportsStandings = false, badgeEmoji = "🏅"),
-            FootballLeague("esp.copa_del_rey", "Copa del Rey", "Copa del Rey", "কাপ", supportsStandings = false, badgeEmoji = "👑"),
-            FootballLeague("conmebol.libertadores", "Copa Libertadores", "Libertadores", "দ. আমেরিকা", supportsStandings = true, badgeEmoji = "🌎"),
-            FootballLeague("fifa.friendly", "International Friendlies", "Int'l Friendly", "আন্তর্জাতিক", supportsStandings = false, badgeEmoji = "🏳️"),
-            FootballLeague("fifa.worldq.uefa", "World Cup Qualifiers (Europe)", "WCQ UEFA", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌐"),
-            FootballLeague("fifa.worldq.conmebol", "World Cup Qualifiers (CONMEBOL)", "WCQ SA", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌐"),
-            FootballLeague("fifa.worldq.afc", "World Cup Qualifiers (Asia)", "WCQ Asia", "এশিয়া বাছাই", supportsStandings = true, badgeEmoji = "🌏"),
-            FootballLeague("fifa.world", "FIFA World Cup", "World Cup", "বিশ্বকাপ", supportsStandings = true, badgeEmoji = "🏆")
+            FootballLeague("all", "সব ম্যাচ (All Leagues)", "সব লিগ", "বিশ্বব্যাপী", supportsStandings = false, badgeEmoji = "🌍", group = CompetitionGroup.ALL),
+            // Club Leagues
+            FootballLeague("eng.1", "English Premier League", "Premier League", "ইংল্যান্ড", supportsStandings = true, badgeEmoji = "🏴󠁧󠁢󠁥󠁮󠁧󠁿", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("esp.1", "Spanish La Liga", "La Liga", "স্পেন", supportsStandings = true, badgeEmoji = "🇪🇸", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("ita.1", "Italian Serie A", "Serie A", "ইতালি", supportsStandings = true, badgeEmoji = "🇮🇹", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("ger.1", "German Bundesliga", "Bundesliga", "জার্মানি", supportsStandings = true, badgeEmoji = "🇩🇪", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("fra.1", "French Ligue 1", "Ligue 1", "ফ্রান্স", supportsStandings = true, badgeEmoji = "🇫🇷", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("ksa.1", "Saudi Pro League", "Saudi League", "সৌদি আরব", supportsStandings = true, badgeEmoji = "🇸🇦", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("usa.1", "Major League Soccer", "MLS", "যুক্তরাষ্ট্র", supportsStandings = true, badgeEmoji = "🇺🇸", group = CompetitionGroup.CLUB_LEAGUES),
+            // Continental & Domestic Cups
+            FootballLeague("uefa.champions", "UEFA Champions League", "UCL", "ইউরোপ", supportsStandings = true, badgeEmoji = "🏆", group = CompetitionGroup.CUPS),
+            FootballLeague("uefa.europa", "UEFA Europa League", "Europa", "ইউরোপ", supportsStandings = true, badgeEmoji = "🟠", group = CompetitionGroup.CUPS),
+            FootballLeague("uefa.europa.conf", "UEFA Conference League", "Conference", "ইউরোপ", supportsStandings = true, badgeEmoji = "🟢", group = CompetitionGroup.CUPS),
+            FootballLeague("afc.champ", "AFC Champions League Elite", "AFC Champions", "এশিয়া", supportsStandings = true, badgeEmoji = "🌏", group = CompetitionGroup.CUPS),
+            FootballLeague("conmebol.libertadores", "Copa Libertadores", "Libertadores", "দ. আমেরিকা", supportsStandings = true, badgeEmoji = "🌎", group = CompetitionGroup.CUPS),
+            FootballLeague("eng.fa", "English FA Cup", "FA Cup", "ইংল্যান্ড কাপ", supportsStandings = false, badgeEmoji = "🏅", group = CompetitionGroup.CUPS),
+            FootballLeague("eng.league_cup", "Carabao Cup (EFL)", "Carabao Cup", "ইংল্যান্ড কাপ", supportsStandings = false, badgeEmoji = "🏆", group = CompetitionGroup.CUPS),
+            FootballLeague("esp.copa_del_rey", "Copa del Rey", "Copa del Rey", "স্পেন কাপ", supportsStandings = false, badgeEmoji = "👑", group = CompetitionGroup.CUPS),
+            FootballLeague("ita.coppa_italia", "Coppa Italia", "Coppa Italia", "ইতালি কাপ", supportsStandings = false, badgeEmoji = "🇮🇹", group = CompetitionGroup.CUPS),
+            FootballLeague("ger.dfb_pokal", "DFB-Pokal", "DFB Pokal", "জার্মানি কাপ", supportsStandings = false, badgeEmoji = "🇩🇪", group = CompetitionGroup.CUPS),
+            // National Teams & International Competitions
+            FootballLeague("fifa.world", "FIFA World Cup", "World Cup", "ন্যাশনাল বিশ্বকাপ", supportsStandings = true, badgeEmoji = "🏆", group = CompetitionGroup.NATIONAL),
+            FootballLeague("fifa.friendly", "International Friendlies", "Int'l Friendly", "ন্যাশনাল প্রীতি", supportsStandings = false, badgeEmoji = "🏳️", group = CompetitionGroup.NATIONAL),
+            FootballLeague("uefa.nations", "UEFA Nations League", "Nations League", "ন্যাশনাল ইউরোপ", supportsStandings = true, badgeEmoji = "🇪🇺", group = CompetitionGroup.NATIONAL),
+            FootballLeague("uefa.euro", "UEFA European Championship", "UEFA Euro", "ন্যাশনাল ইউরো", supportsStandings = true, badgeEmoji = "🇪🇺", group = CompetitionGroup.NATIONAL),
+            FootballLeague("conmebol.america", "Copa America", "Copa America", "ন্যাশনাল দ. আমেরিকা", supportsStandings = true, badgeEmoji = "🌎", group = CompetitionGroup.NATIONAL),
+            FootballLeague("afc.cup", "AFC Asian Cup", "Asian Cup", "ন্যাশনাল এশিয়া", supportsStandings = true, badgeEmoji = "🌏", group = CompetitionGroup.NATIONAL),
+            FootballLeague("caf.nations", "Africa Cup of Nations", "AFCON", "ন্যাশনাল আফ্রিকা", supportsStandings = true, badgeEmoji = "🌍", group = CompetitionGroup.NATIONAL),
+            FootballLeague("fifa.worldq.uefa", "WCQ Europe (UEFA)", "WCQ Europe", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌐", group = CompetitionGroup.NATIONAL),
+            FootballLeague("fifa.worldq.conmebol", "WCQ South America", "WCQ CONMEBOL", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌐", group = CompetitionGroup.NATIONAL),
+            FootballLeague("fifa.worldq.afc", "WCQ Asia (AFC)", "WCQ Asia", "এশিয়া বাছাই", supportsStandings = true, badgeEmoji = "🌏", group = CompetitionGroup.NATIONAL),
+            FootballLeague("fifa.worldq.caf", "WCQ Africa (CAF)", "WCQ Africa", "আফ্রিকা বাছাই", supportsStandings = true, badgeEmoji = "🌍", group = CompetitionGroup.NATIONAL),
+            FootballLeague("fifa.worldq.concacaf", "WCQ CONCACAF", "WCQ North Am.", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌎", group = CompetitionGroup.NATIONAL)
         )
 
-        private val allFeedLeagueSlugs = listOf(
-            "eng.1",
-            "esp.1",
-            "uefa.champions",
-            "ita.1",
-            "ger.1",
-            "fra.1",
-            "uefa.europa",
-            "ksa.1",
-            "usa.1",
-            "eng.fa",
-            "esp.copa_del_rey",
-            "conmebol.libertadores",
+        private val allFeedLeagueSlugs = curatedLeagues
+            .filter { it.slug != ALL_LEAGUES_SLUG }
+            .map { it.slug }
+
+        val nationalDirectorySlugs = listOf(
+            "fifa.world",
             "fifa.friendly",
+            "uefa.nations",
+            "conmebol.america",
+            "fifa.worldq.afc",
             "fifa.worldq.uefa",
-            "fifa.worldq.conmebol",
-            "fifa.worldq.afc"
+            "fifa.worldq.conmebol"
         )
+
+        val clubDirectoryLeagues = curatedLeagues.filter {
+            it.group == CompetitionGroup.CLUB_LEAGUES || it.slug == "uefa.champions"
+        }
+
+        fun buildPlayerHeadshotFallback(athleteId: String): String {
+            val clean = athleteId.trim()
+            if (clean.isEmpty() || !clean.all { it.isDigit() }) return ""
+            return "https://a.espncdn.com/i/headshots/soccer/players/full/$clean.png"
+        }
 
         fun buildDateOptions(daysBack: Int = 3, daysAhead: Int = 4): List<FootballDateOption> {
             val apiFmt = SimpleDateFormat("yyyyMMdd", Locale.US)
@@ -170,7 +196,7 @@ class FootballRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 val targetSlugs = if (leagueSlug == ALL_LEAGUES_SLUG) {
-                    listOf("uefa.champions", "eng.1", "esp.1")
+                    listOf("uefa.champions", "eng.1", "esp.1", "fifa.world")
                 } else {
                     listOf(leagueSlug)
                 }
@@ -189,6 +215,104 @@ class FootballRepository(
                 articles.distinctBy { it.headline.lowercase() }.take(30)
             }
         }
+
+    suspend fun fetchTeamsDirectory(nationalOnly: Boolean, clubLeagueSlug: String = "eng.1"): Result<List<FootballTeamDirectoryItem>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val slugs = if (nationalOnly) nationalDirectorySlugs else listOf(clubLeagueSlug)
+                val items = supervisorScope {
+                    slugs.map { slug ->
+                        async {
+                            runCatching {
+                                val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/teams?limit=120"
+                                val body = fetchHttpsJson(url)
+                                if (body != null) parseTeamsDirectoryJson(body, slug, isNational = nationalOnly) else emptyList()
+                            }.getOrDefault(emptyList())
+                        }
+                    }.awaitAll().flatten()
+                }
+                items.distinctBy { it.id.ifBlank { it.name.lowercase() } }
+                    .sortedBy { it.name }
+            }
+        }
+
+    suspend fun fetchTeamRoster(leagueSlug: String, teamId: String, fallbackName: String = "", fallbackLogo: String = ""): Result<FootballTeamRoster> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val safeLeague = leagueSlug.ifBlank { "eng.1" }
+                val (teamBody, rosterBody) = supervisorScope {
+                    val tJob = async { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$safeLeague/teams/$teamId") }
+                    val rJob = async { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$safeLeague/teams/$teamId/roster") }
+                    tJob.await() to rJob.await()
+                }
+                val combinedSource = rosterBody ?: teamBody
+                    ?: throw IllegalStateException("টিম ও স্কোয়াডের তথ্য পাওয়া যায়নি।")
+                parseTeamRosterJson(
+                    rosterJsonStr = combinedSource,
+                    teamJsonStr = teamBody,
+                    leagueSlug = safeLeague,
+                    teamId = teamId,
+                    fallbackName = fallbackName,
+                    fallbackLogo = fallbackLogo
+                )
+            }
+        }
+
+    suspend fun fetchPlayerDetail(
+        athleteId: String,
+        leagueSlug: String,
+        seedName: String = "",
+        seedPhoto: String = "",
+        seedPosition: String = "",
+        seedJersey: String = "",
+        seedTeamName: String = "",
+        seedTeamLogo: String = "",
+        seedMatchStats: List<PlayerStatBox> = emptyList()
+    ): Result<FootballPlayerDetail> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeLeague = leagueSlug.ifBlank { "eng.1" }
+            val (commonBody, overviewBody) = supervisorScope {
+                val cJob = async {
+                    fetchHttpsJson("https://site.web.api.espn.com/apis/common/v3/sports/soccer/athletes/$athleteId")
+                        ?: fetchHttpsJson("https://site.web.api.espn.com/apis/common/v3/sports/soccer/$safeLeague/athletes/$athleteId")
+                }
+                val oJob = async {
+                    fetchHttpsJson("https://site.web.api.espn.com/apis/common/v3/sports/soccer/$safeLeague/athletes/$athleteId/overview")
+                        ?: fetchHttpsJson("https://site.web.api.espn.com/apis/common/v3/sports/soccer/athletes/$athleteId/overview")
+                }
+                cJob.await() to oJob.await()
+            }
+
+            if (commonBody == null && overviewBody == null) {
+                return@runCatching FootballPlayerDetail(
+                    athleteId = athleteId,
+                    leagueSlug = safeLeague,
+                    fullName = seedName,
+                    displayName = seedName,
+                    jersey = seedJersey,
+                    position = seedPosition,
+                    headshotUrl = seedPhoto.ifBlank { AppSecurityGuard.sanitizeHttpsUrl(buildPlayerHeadshotFallback(athleteId)).orEmpty() },
+                    teamName = seedTeamName,
+                    teamLogoUrl = seedTeamLogo,
+                    matchStats = seedMatchStats
+                )
+            }
+
+            parsePlayerDetailJson(
+                commonJsonStr = commonBody,
+                overviewJsonStr = overviewBody,
+                athleteId = athleteId,
+                leagueSlug = safeLeague,
+                seedName = seedName,
+                seedPhoto = seedPhoto,
+                seedPosition = seedPosition,
+                seedJersey = seedJersey,
+                seedTeamName = seedTeamName,
+                seedTeamLogo = seedTeamLogo,
+                seedMatchStats = seedMatchStats
+            )
+        }
+    }
 
     private fun fetchHttpsJson(rawUrl: String): String? {
         val safeUrl = AppSecurityGuard.sanitizeHttpsUrl(rawUrl) ?: return null
@@ -213,12 +337,13 @@ class FootballRepository(
         val root = JSONObject(jsonStr)
         val leaguesArr = root.optJSONArray("leagues")
         val leagueObj = leaguesArr?.optJSONObject(0)
-        val curatedName = curatedLeagues.firstOrNull { it.slug == leagueSlug }?.name
+        val curatedLeague = curatedLeagues.firstOrNull { it.slug == leagueSlug }
         val leagueName = leagueObj?.optString("name")?.takeIf { it.isNotBlank() }
-            ?: curatedName
+            ?: curatedLeague?.name
             ?: leagueSlug
         val leagueLogoUrl = leagueObj?.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
             .let { AppSecurityGuard.sanitizeHttpsUrl(it).orEmpty() }
+        val compGroup = curatedLeague?.group ?: CompetitionGroup.CLUB_LEAGUES
 
         val events = root.optJSONArray("events") ?: return emptyList()
         val matches = mutableListOf<FootballMatch>()
@@ -235,7 +360,8 @@ class FootballRepository(
                 comp = comp,
                 leagueSlug = leagueSlug,
                 leagueName = leagueName,
-                leagueLogoUrl = leagueLogoUrl
+                leagueLogoUrl = leagueLogoUrl,
+                competitionGroup = compGroup
             )
             if (match != null) matches.add(match)
         }
@@ -248,7 +374,8 @@ class FootballRepository(
         comp: JSONObject,
         leagueSlug: String,
         leagueName: String,
-        leagueLogoUrl: String
+        leagueLogoUrl: String,
+        competitionGroup: CompetitionGroup
     ): FootballMatch? {
         val competitors = comp.optJSONArray("competitors") ?: return null
         if (competitors.length() < 2) return null
@@ -324,17 +451,18 @@ class FootballRepository(
                 if (!isGoal && !isRed) continue
                 val clockStr = dObj.optJSONObject("clock")?.optString("displayValue").orEmpty()
                 val teamId = dObj.optJSONObject("team")?.optString("id").orEmpty()
-                val athleteName = dObj.optJSONArray("athletesInvolved")
-                    ?.optJSONObject(0)
-                    ?.optString("shortName")
-                    ?.ifBlank {
-                        dObj.optJSONArray("athletesInvolved")?.optJSONObject(0)?.optString("displayName").orEmpty()
-                    }
+                val athleteObj = dObj.optJSONArray("athletesInvolved")?.optJSONObject(0)
+                val athleteId = athleteObj?.optString("id").orEmpty()
+                val athleteName = athleteObj?.optString("shortName")
+                    ?.ifBlank { athleteObj.optString("displayName") }
                     .orEmpty()
+                val photo = extractAthletePhoto(athleteObj, athleteId)
                 if (athleteName.isNotBlank()) {
                     scorers.add(
                         MatchScorerPreview(
                             playerName = athleteName,
+                            playerId = athleteId,
+                            playerPhotoUrl = photo,
                             clock = clockStr,
                             teamId = teamId,
                             isOwnGoal = dObj.optBoolean("ownGoal", false),
@@ -354,6 +482,7 @@ class FootballRepository(
             leagueSlug = leagueSlug,
             leagueName = leagueName,
             leagueLogoUrl = leagueLogoUrl,
+            competitionGroup = competitionGroup,
             startTimeIso = dateIso,
             localKickoffLabel = kickoffLabel,
             matchState = matchState,
@@ -385,25 +514,18 @@ class FootballRepository(
                 leagueSlug = leagueSlug,
                 leagueName = header.optJSONObject("league")?.optString("name")
                     ?.takeIf { it.isNotBlank() } ?: fallbackMatch.leagueName,
-                leagueLogoUrl = fallbackMatch.leagueLogoUrl
+                leagueLogoUrl = fallbackMatch.leagueLogoUrl,
+                competitionGroup = fallbackMatch.competitionGroup
             ) ?: fallbackMatch
         } else {
             fallbackMatch
         }
 
-        // 1. Parse Stats from boxscore.teams
         val statsList = parseStatsFromBoxscore(root, refreshedMatch.homeTeam.id, refreshedMatch.awayTeam.id)
-
-        // 2. Parse Timeline Events from keyEvents (or fallback to header details)
         val timeline = parseTimelineEvents(root, refreshedMatch)
-
-        // 3. Parse Lineups from rosters
         val lineups = parseRosters(root)
-
-        // 4. Parse Head to Head
         val h2h = parseHeadToHead(root)
 
-        // 5. Game Info (Venue, Attendance, Referee)
         val gameInfo = root.optJSONObject("gameInfo")
         val venueName = gameInfo?.optJSONObject("venue")?.optString("fullName")?.takeIf { it.isNotBlank() }
             ?: refreshedMatch.venueName
@@ -497,8 +619,12 @@ class FootballRepository(
             val teamId = teamObj?.optString("id").orEmpty()
             val teamName = teamObj?.optString("displayName").orEmpty()
             val participants = ev.optJSONArray("participants")
-            val p1 = participants?.optJSONObject(0)?.optJSONObject("athlete")?.optString("displayName").orEmpty()
-            val p2 = participants?.optJSONObject(1)?.optJSONObject("athlete")?.optString("displayName").orEmpty()
+            val athlete1 = participants?.optJSONObject(0)?.optJSONObject("athlete")
+            val athlete2 = participants?.optJSONObject(1)?.optJSONObject("athlete")
+            val p1 = athlete1?.optString("displayName").orEmpty()
+            val p1Id = athlete1?.optString("id").orEmpty()
+            val p1Photo = extractAthletePhoto(athlete1, p1Id)
+            val p2 = athlete2?.optString("displayName").orEmpty()
 
             val isGoal = ev.optBoolean("scoringPlay", false) || "goal" in lowerType
             val isRed = ev.optBoolean("redCard", false) || "red card" in lowerType
@@ -537,7 +663,10 @@ class FootballRepository(
                     },
                     eventType = kind,
                     primaryText = primary,
-                    secondaryText = secondary
+                    secondaryText = secondary,
+                    primaryPlayerId = p1Id,
+                    primaryPlayerName = p1,
+                    primaryPlayerPhotoUrl = p1Photo
                 )
             )
         }
@@ -552,6 +681,9 @@ class FootballRepository(
             val teamObj = rObj.optJSONObject("team") ?: continue
             val teamId = teamObj.optString("id")
             val teamName = teamObj.optString("displayName").ifBlank { teamObj.optString("shortDisplayName", "Team") }
+            val teamLogo = AppSecurityGuard.sanitizeHttpsUrl(
+                teamObj.optString("logo").ifBlank { teamObj.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty() }
+            ).orEmpty()
             val formation = rObj.optString("formation").ifBlank { "XI" }
             val playersArr = rObj.optJSONArray("roster") ?: JSONArray()
             val starters = mutableListOf<MatchLineupPlayer>()
@@ -560,28 +692,81 @@ class FootballRepository(
             for (p in 0 until playersArr.length()) {
                 val pObj = playersArr.optJSONObject(p) ?: continue
                 val athlete = pObj.optJSONObject("athlete") ?: continue
+                val athleteId = athlete.optString("id").trim()
+                val fullName = athlete.optString("displayName").ifBlank { athlete.optString("shortName", "") }
+                val shortName = athlete.optString("shortName").ifBlank {
+                    fullName.substringAfterLast(' ').ifBlank { fullName }
+                }
                 val posObj = pObj.optJSONObject("position")
+                val statsArr = pObj.optJSONArray("stats") ?: JSONArray()
+                val playerStatMap = mutableMapOf<String, String>()
+                for (stIdx in 0 until statsArr.length()) {
+                    val sObj = statsArr.optJSONObject(stIdx) ?: continue
+                    val sName = sObj.optString("name").lowercase()
+                    val sDisp = sObj.optString("displayValue", sObj.optString("value", "0"))
+                    if (sName.isNotBlank()) playerStatMap[sName] = sDisp
+                }
+
+                val headshotUrl = extractAthletePhoto(athlete, athleteId)
+                val flagUrl = AppSecurityGuard.sanitizeHttpsUrl(
+                    athlete.optJSONObject("flag")?.optString("href").orEmpty()
+                ).orEmpty()
+
                 val player = MatchLineupPlayer(
-                    name = athlete.optString("displayName").ifBlank { athlete.optString("shortName", "") },
+                    athleteId = athleteId,
+                    name = fullName,
+                    shortName = shortName,
                     jersey = pObj.optString("jersey", ""),
                     position = posObj?.optString("abbreviation").orEmpty(),
+                    positionName = posObj?.optString("displayName").orEmpty(),
+                    headshotUrl = headshotUrl,
+                    nationality = athlete.optString("citizenship", ""),
+                    flagUrl = flagUrl,
+                    formationPlace = pObj.optInt("formationPlace", 0),
                     isStarter = pObj.optBoolean("starter", false),
                     isCaptain = pObj.optBoolean("captain", false),
                     subbedInOut = when {
                         pObj.optBoolean("subbedIn", false) -> "ইন"
                         pObj.optBoolean("subbedOut", false) -> "আউট"
                         else -> ""
-                    }
+                    },
+                    goals = playerStatMap["totalgoals"]?.toIntOrNull()
+                        ?: playerStatMap["goals"]?.toIntOrNull() ?: 0,
+                    assists = playerStatMap["goalassists"]?.toIntOrNull()
+                        ?: playerStatMap["assists"]?.toIntOrNull() ?: 0,
+                    yellowCards = playerStatMap["yellowcards"]?.toIntOrNull() ?: 0,
+                    redCards = playerStatMap["redcards"]?.toIntOrNull() ?: 0,
+                    shots = playerStatMap["totalshots"]?.toIntOrNull() ?: 0,
+                    shotsOnTarget = playerStatMap["shotsontarget"]?.toIntOrNull() ?: 0,
+                    saves = playerStatMap["saves"]?.toIntOrNull() ?: 0,
+                    rating = playerStatMap["rating"].orEmpty()
                 )
                 if (player.name.isNotBlank()) {
                     if (player.isStarter) starters.add(player) else subs.add(player)
                 }
             }
             if (starters.isNotEmpty() || subs.isNotEmpty()) {
-                result.add(MatchLineupTeam(teamId, teamName, formation, starters, subs))
+                result.add(
+                    MatchLineupTeam(
+                        teamId = teamId,
+                        teamName = teamName,
+                        teamLogoUrl = teamLogo,
+                        formation = formation,
+                        starters = starters.sortedBy { if (it.formationPlace > 0) it.formationPlace else 99 },
+                        substitutes = subs
+                    )
+                )
             }
         }
         return result
+    }
+
+    private fun extractAthletePhoto(athleteObj: JSONObject?, athleteId: String): String {
+        val explicitHref = athleteObj?.optJSONObject("headshot")?.optString("href").orEmpty()
+        val safeExplicit = AppSecurityGuard.sanitizeHttpsUrl(explicitHref).orEmpty()
+        if (safeExplicit.isNotEmpty()) return safeExplicit
+        val fallback = buildPlayerHeadshotFallback(athleteId)
+        return AppSecurityGuard.sanitizeHttpsUrl(fallback).orEmpty()
     }
 
     private fun parseHeadToHead(root: JSONObject): List<HeadToHeadGame> {
@@ -711,6 +896,312 @@ class FootballRepository(
             )
         }
         return list
+    }
+
+    internal fun parseTeamsDirectoryJson(
+        jsonStr: String,
+        leagueSlug: String,
+        isNational: Boolean
+    ): List<FootballTeamDirectoryItem> {
+        val root = JSONObject(jsonStr)
+        val sportLeague = root.optJSONArray("sports")
+            ?.optJSONObject(0)
+            ?.optJSONArray("leagues")
+            ?.optJSONObject(0)
+        val leagueName = sportLeague?.optString("name")?.takeIf { it.isNotBlank() }
+            ?: curatedLeagues.firstOrNull { it.slug == leagueSlug }?.name
+            ?: leagueSlug
+        val teamsArr = sportLeague?.optJSONArray("teams") ?: root.optJSONArray("teams") ?: return emptyList()
+        val list = mutableListOf<FootballTeamDirectoryItem>()
+
+        for (i in 0 until teamsArr.length()) {
+            val wrapper = teamsArr.optJSONObject(i) ?: continue
+            val tObj = wrapper.optJSONObject("team") ?: wrapper
+            val id = tObj.optString("id").trim()
+            val name = tObj.optString("displayName").ifBlank { tObj.optString("name") }.trim()
+            if (id.isEmpty() || name.isEmpty()) continue
+            val logo = AppSecurityGuard.sanitizeHttpsUrl(
+                tObj.optJSONArray("logos")?.optJSONObject(0)?.optString("href")
+                    ?: tObj.optString("logo")
+            ).orEmpty()
+            list.add(
+                FootballTeamDirectoryItem(
+                    id = id,
+                    name = name,
+                    shortName = tObj.optString("shortDisplayName").ifBlank { name },
+                    abbreviation = tObj.optString("abbreviation").orEmpty(),
+                    logoUrl = logo,
+                    leagueSlug = leagueSlug,
+                    leagueName = leagueName,
+                    isNationalTeam = isNational
+                )
+            )
+        }
+        return list
+    }
+
+    internal fun parseTeamRosterJson(
+        rosterJsonStr: String,
+        teamJsonStr: String?,
+        leagueSlug: String,
+        teamId: String,
+        fallbackName: String = "",
+        fallbackLogo: String = ""
+    ): FootballTeamRoster {
+        val rRoot = JSONObject(rosterJsonStr)
+        val tRoot = teamJsonStr?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val teamObj = tRoot?.optJSONObject("team") ?: rRoot.optJSONObject("team") ?: JSONObject()
+
+        val teamName = teamObj.optString("displayName")
+            .ifBlank { teamObj.optString("name") }
+            .ifBlank { fallbackName }
+            .ifBlank { "Team" }
+        val shortName = teamObj.optString("shortDisplayName").ifBlank { teamName }
+        val logoUrl = AppSecurityGuard.sanitizeHttpsUrl(
+            teamObj.optJSONArray("logos")?.optJSONObject(0)?.optString("href")
+                ?: teamObj.optString("logo")
+        ).orEmpty().ifBlank { fallbackLogo }
+
+        val recordSummary = teamObj.optJSONObject("record")
+            ?.optJSONArray("items")
+            ?.optJSONObject(0)
+            ?.optString("summary")
+            .orEmpty()
+        val standingSummary = teamObj.optString("standingSummary").orEmpty()
+        val venueName = teamObj.optJSONObject("franchise")?.optJSONObject("venue")?.optString("fullName")
+            .orEmpty()
+        val nextMatchLabel = teamObj.optJSONArray("nextEvent")
+            ?.optJSONObject(0)
+            ?.optString("shortName")
+            .orEmpty()
+
+        val players = mutableListOf<SquadPlayerItem>()
+        val athletesArr = rRoot.optJSONArray("athletes") ?: JSONArray()
+        for (i in 0 until athletesArr.length()) {
+            val node = athletesArr.optJSONObject(i) ?: continue
+            // ESPN roster sometimes groups by position (`items`) or lists athletes flatly
+            val nestedItems = node.optJSONArray("items")
+            if (nestedItems != null) {
+                val groupTitle = node.optString("position", "")
+                for (j in 0 until nestedItems.length()) {
+                    val pObj = nestedItems.optJSONObject(j) ?: continue
+                    parseSquadPlayer(pObj, groupTitle)?.let { players.add(it) }
+                }
+            } else {
+                parseSquadPlayer(node, "")?.let { players.add(it) }
+            }
+        }
+
+        val curatedLeague = curatedLeagues.firstOrNull { it.slug == leagueSlug }
+        return FootballTeamRoster(
+            teamId = teamId,
+            teamName = teamName,
+            shortName = shortName,
+            logoUrl = logoUrl,
+            leagueSlug = leagueSlug,
+            leagueName = curatedLeague?.name ?: leagueSlug,
+            isNationalTeam = curatedLeague?.group == CompetitionGroup.NATIONAL,
+            recordSummary = recordSummary,
+            standingSummary = standingSummary,
+            venueName = venueName,
+            nextMatchLabel = nextMatchLabel,
+            players = players
+        )
+    }
+
+    private fun parseSquadPlayer(pObj: JSONObject, groupPos: String): SquadPlayerItem? {
+        val id = pObj.optString("id").trim()
+        val fullName = pObj.optString("fullName").ifBlank { pObj.optString("displayName") }.trim()
+        if (fullName.isEmpty()) return null
+        val displayName = pObj.optString("displayName").ifBlank { fullName }
+        val posObj = pObj.optJSONObject("position")
+        val posAbbr = posObj?.optString("abbreviation").orEmpty()
+        val posName = posObj?.optString("displayName").orEmpty().ifBlank { groupPos }
+        val posGroup = normalizePositionGroup(posAbbr.ifBlank { posName })
+        val ageInt = pObj.optInt("age", 0)
+        val height = pObj.optString("displayHeight", "")
+        val weight = pObj.optString("displayWeight", "")
+        val nationality = pObj.optString("citizenship")
+            .ifBlank { pObj.optJSONObject("birthPlace")?.optString("country").orEmpty() }
+        val flagUrl = AppSecurityGuard.sanitizeHttpsUrl(
+            pObj.optJSONObject("flag")?.optString("href").orEmpty()
+        ).orEmpty()
+        val headshotUrl = extractAthletePhoto(pObj, id)
+
+        val statsSummary = extractCompactStatsFromJson(pObj.optJSONObject("statistics"))
+        return SquadPlayerItem(
+            athleteId = id,
+            fullName = fullName,
+            displayName = displayName,
+            jersey = pObj.optString("jersey", ""),
+            positionGroup = posGroup,
+            positionAbbr = posAbbr.ifBlank { posGroup.take(3).uppercase() },
+            headshotUrl = headshotUrl,
+            age = if (ageInt > 0) "$ageInt" else "",
+            height = height,
+            weight = weight,
+            nationality = nationality,
+            flagUrl = flagUrl,
+            statsSummary = statsSummary
+        )
+    }
+
+    private fun normalizePositionGroup(raw: String): String {
+        val upper = raw.uppercase()
+        return when {
+            upper.startsWith("G") || "GOAL" in upper -> "গোলকিপার (GK)"
+            upper.contains("D") || "BACK" in upper || "DEF" in upper -> "ডিফেন্ডার (DEF)"
+            upper.contains("M") || "MID" in upper -> "মিডফিল্ডার (MID)"
+            upper.contains("F") || "ST" in upper || "W" in upper || "FORW" in upper -> "ফরোয়ার্ড (FWD)"
+            else -> "অন্যান্য"
+        }
+    }
+
+    private fun extractCompactStatsFromJson(statsObj: JSONObject?): String {
+        val categories = statsObj?.optJSONObject("splits")?.optJSONArray("categories") ?: return ""
+        val parts = mutableListOf<String>()
+        for (c in 0 until categories.length()) {
+            val stats = categories.optJSONObject(c)?.optJSONArray("stats") ?: continue
+            for (s in 0 until stats.length()) {
+                val st = stats.optJSONObject(s) ?: continue
+                val key = st.optString("name").lowercase()
+                val disp = st.optString("displayValue", "")
+                if (disp.isBlank()) continue
+                when (key) {
+                    "appearances" -> parts.add("ম্যাচ $disp")
+                    "totalgoals" -> parts.add("গোল $disp")
+                    "goalassists" -> parts.add("অ্যাসিস্ট $disp")
+                }
+            }
+        }
+        return parts.distinct().take(3).joinToString(" • ")
+    }
+
+    internal fun parsePlayerDetailJson(
+        commonJsonStr: String?,
+        overviewJsonStr: String?,
+        athleteId: String,
+        leagueSlug: String,
+        seedName: String,
+        seedPhoto: String,
+        seedPosition: String,
+        seedJersey: String,
+        seedTeamName: String,
+        seedTeamLogo: String,
+        seedMatchStats: List<PlayerStatBox>
+    ): FootballPlayerDetail {
+        val cRoot = commonJsonStr?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val oRoot = overviewJsonStr?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val ath = cRoot?.optJSONObject("athlete") ?: cRoot ?: JSONObject()
+
+        val fullName = ath.optString("fullName").ifBlank { ath.optString("displayName") }.ifBlank { seedName }
+        val displayName = ath.optString("displayName").ifBlank { fullName }
+        val jersey = ath.optString("jersey").ifBlank { seedJersey }
+        val pos = ath.optJSONObject("position")?.optString("displayName")
+            ?.ifBlank { ath.optJSONObject("position")?.optString("abbreviation") }
+            ?.ifBlank { seedPosition }
+            ?: seedPosition
+        val headshotUrl = extractAthletePhoto(ath, athleteId).ifBlank { seedPhoto }
+
+        val teamObj = ath.optJSONObject("team")
+        val teamId = teamObj?.optString("id").orEmpty()
+        val teamName = teamObj?.optString("displayName")?.ifBlank { teamObj.optString("name") }
+            ?.ifBlank { seedTeamName }
+            ?: seedTeamName
+        val teamLogoUrl = AppSecurityGuard.sanitizeHttpsUrl(
+            (teamObj?.optJSONArray("logos")?.optJSONObject(0)?.optString("href")
+                ?: teamObj?.optString("logo")).orEmpty()
+        ).orEmpty().ifBlank { seedTeamLogo }
+
+        val citizenship = ath.optString("citizenship").ifBlank {
+            ath.optJSONObject("birthPlace")?.optString("country").orEmpty()
+        }
+        val flagUrl = AppSecurityGuard.sanitizeHttpsUrl(
+            ath.optJSONObject("flag")?.optString("href").orEmpty()
+        ).orEmpty()
+
+        val ageInt = ath.optInt("age", 0)
+        val age = if (ageInt > 0) "$ageInt বছর" else ""
+        val dobRaw = ath.optString("dateOfBirth", "")
+        val dob = if (dobRaw.length >= 10) dobRaw.take(10) else ""
+        val bp = ath.optJSONObject("birthPlace")
+        val birthplace = listOfNotNull(
+            bp?.optString("city")?.takeIf { it.isNotBlank() },
+            bp?.optString("country")?.takeIf { it.isNotBlank() }
+        ).joinToString(", ")
+        val height = ath.optString("displayHeight", "")
+        val weight = ath.optString("displayWeight", "")
+
+        val bioBoxes = buildList {
+            if (citizenship.isNotBlank()) add(PlayerStatBox("দেশ / ন্যাশনাল", citizenship))
+            if (age.isNotBlank()) add(PlayerStatBox("বয়স", age))
+            if (dob.isNotBlank()) add(PlayerStatBox("জন্ম তারিখ", dob))
+            if (birthplace.isNotBlank()) add(PlayerStatBox("জন্মস্থান", birthplace))
+            if (height.isNotBlank()) add(PlayerStatBox("উচ্চতা", height))
+            if (weight.isNotBlank()) add(PlayerStatBox("ওজন", weight))
+            if (pos.isNotBlank()) add(PlayerStatBox("পজিশন", pos))
+            if (jersey.isNotBlank()) add(PlayerStatBox("জার্সি নম্বর", "#$jersey"))
+        }
+
+        // Parse season statistics from overview or athlete stats
+        val seasonBoxes = mutableListOf<PlayerStatBox>()
+        var seasonLabel = ""
+        val ovStats = oRoot?.optJSONObject("statistics") ?: ath.optJSONObject("statistics")
+        if (ovStats != null) {
+            seasonLabel = ovStats.optString("displayName", "চলতি মৌসুম")
+            val names = ovStats.optJSONArray("names")
+            val labels = ovStats.optJSONArray("displayNames") ?: ovStats.optJSONArray("labels")
+            val splits = ovStats.optJSONArray("splits")
+            val vals = splits?.optJSONObject(0)?.optJSONArray("stats")
+            if (names != null && vals != null) {
+                val statMapping = mapOf(
+                    "appearances" to "ম্যাচ খেলেছেন",
+                    "subins" to "বদলি হিসেবে",
+                    "goals" to "গোল",
+                    "totalgoals" to "গোল",
+                    "goalassists" to "অ্যাসিস্ট",
+                    "assists" to "অ্যাসিস্ট",
+                    "totalshots" to "মোট শট",
+                    "shotsontarget" to "অন টার্গেট",
+                    "yellowcards" to "হলুদ কার্ড",
+                    "redcards" to "লাল কার্ড",
+                    "foulscommitted" to "ফাউল",
+                    "saves" to "সেভ (GK)",
+                    "goalsconceded" to "হজম করা গোল"
+                )
+                for (i in 0 until minOf(names.length(), vals.length())) {
+                    val key = names.optString(i).lowercase()
+                    val v = vals.optString(i)
+                    if (v.isBlank()) continue
+                    val bnLabel = statMapping[key] ?: labels?.optString(i)?.takeIf { it.isNotBlank() } ?: continue
+                    seasonBoxes.add(PlayerStatBox(bnLabel, v))
+                }
+            }
+        }
+
+        return FootballPlayerDetail(
+            athleteId = athleteId,
+            leagueSlug = leagueSlug,
+            fullName = fullName,
+            displayName = displayName,
+            jersey = jersey,
+            position = pos,
+            headshotUrl = headshotUrl,
+            teamId = teamId,
+            teamName = teamName,
+            teamLogoUrl = teamLogoUrl,
+            citizenship = citizenship,
+            flagUrl = flagUrl,
+            age = age,
+            dateOfBirth = dob,
+            birthplace = birthplace,
+            height = height,
+            weight = weight,
+            seasonLabel = seasonLabel,
+            bioItems = bioBoxes,
+            seasonStats = seasonBoxes.distinctBy { it.label }.take(10),
+            matchStats = seedMatchStats
+        )
     }
 
     private fun parseIsoEpoch(iso: String): Long {

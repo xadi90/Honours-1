@@ -1,0 +1,544 @@
+package com.example.ui.screens.football
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.data.model.FootballPlayerDetail
+import com.example.data.model.FootballTeamRoster
+import com.example.data.model.PlayerStatBox
+import com.example.data.model.SquadPlayerItem
+import com.example.data.model.UiState
+import com.example.ui.theme.Emerald600
+import com.example.ui.theme.Gold500
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun FootballPlayerDetailSheet(
+    state: UiState<FootballPlayerDetail>,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 380.dp, max = 700.dp)
+        ) {
+            when (state) {
+                is UiState.Idle, is UiState.Loading -> {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = Emerald600)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("খেলোয়াড়ের ছবি ও সম্পূর্ণ পরিসংখ্যান লোড হচ্ছে...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                is UiState.Error -> {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(260.dp)
+                            .padding(24.dp)
+                    ) {
+                        Text(state.message, textAlign = TextAlign.Center)
+                    }
+                }
+                is UiState.Success -> {
+                    val player = state.data
+                    // Player Hero Banner
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(FootballPalette.heroBrush)
+                            .padding(16.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (player.teamLogoUrl.isNotBlank()) {
+                                        TeamCrestBadge(player.teamName, player.teamLogoUrl, sizeDp = 28)
+                                    }
+                                    Text(
+                                        text = player.teamName.ifBlank { "প্রোফাইল" },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Gold500,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier.testTag("player_detail_close")
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন", tint = Color.White)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                PlayerPhotoAvatar(
+                                    name = player.fullName,
+                                    photoUrl = player.headshotUrl,
+                                    sizeDp = 76,
+                                    jersey = player.jersey,
+                                    borderColor = Gold500
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = player.fullName,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (player.position.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = Emerald600
+                                            ) {
+                                                Text(
+                                                    text = player.position,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                        if (player.citizenship.isNotBlank()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (player.flagUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = player.flagUrl,
+                                                        contentDescription = player.citizenship,
+                                                        contentScale = ContentScale.Fit,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = player.citizenship,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = Color.White.copy(alpha = 0.9f),
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        if (player.matchStats.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "এই ম্যাচের পারফরম্যান্স",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Emerald600
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                StatBoxFlowGrid(items = player.matchStats, accentColor = Emerald600)
+                            }
+                        }
+
+                        if (player.seasonStats.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "${player.seasonLabel.ifBlank { "মৌসুম" }} পরিসংখ্যান",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Gold500
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                StatBoxFlowGrid(items = player.seasonStats, accentColor = Gold500)
+                            }
+                        }
+
+                        if (player.bioItems.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "ব্যক্তিগত তথ্য ও বায়ো",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                StatBoxFlowGrid(
+                                    items = player.bioItems,
+                                    accentColor = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StatBoxFlowGrid(
+    items: List<PlayerStatBox>,
+    accentColor: Color
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        items.forEach { box ->
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                modifier = Modifier.width(154.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    Text(
+                        text = box.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = box.value,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accentColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FootballTeamSquadSheet(
+    state: UiState<FootballTeamRoster>,
+    onPlayerClick: (SquadPlayerItem, FootballTeamRoster) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = null
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 420.dp, max = 720.dp)
+        ) {
+            when (state) {
+                is UiState.Idle, is UiState.Loading -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = Emerald600)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("টিমের সম্পূর্ণ স্কোয়াড ও খেলোয়াড়দের ছবি লোড হচ্ছে...", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                is UiState.Error -> {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(260.dp).padding(24.dp)) {
+                        Text(state.message, textAlign = TextAlign.Center)
+                    }
+                }
+                is UiState.Success -> {
+                    val roster = state.data
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(FootballPalette.heroBrush)
+                            .padding(16.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    TeamCrestBadge(roster.teamName, roster.logoUrl, sizeDp = 50)
+                                    Column {
+                                        Text(
+                                            text = roster.teamName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(if (roster.isNationalTeam) "ন্যাশনাল টিম • " else "")
+                                                append(roster.leagueName)
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Gold500,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier.testTag("team_squad_close")
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন", tint = Color.White)
+                                }
+                            }
+
+                            val metaBits = listOf(roster.standingSummary, roster.recordSummary, roster.venueName)
+                                .filter { it.isNotBlank() }
+                            if (metaBits.isNotEmpty() || roster.nextMatchLabel.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (metaBits.isNotEmpty()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = Gold500, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            text = metaBits.joinToString(" • "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.88f)
+                                        )
+                                    }
+                                }
+                                if (roster.nextMatchLabel.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = Emerald600, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            text = "পরবর্তী ম্যাচ: ${roster.nextMatchLabel}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.9f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (roster.players.isEmpty()) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.Public, contentDescription = null, tint = Emerald600, modifier = Modifier.size(44.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = "এই টিমের স্কোয়াড তালিকা এখনো প্রকাশিত হয়নি। ম্যাচ চলাকালীন লাইনআপে খেলোয়াড়দের তালিকা পাওয়া যাবে।",
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        val grouped = roster.players.groupBy { it.positionGroup }
+                        val order = listOf("গোলকিপার (GK)", "ডিফেন্ডার (DEF)", "মিডফিল্ডার (MID)", "ফরোয়ার্ড (FWD)", "অন্যান্য")
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            order.forEach { groupName ->
+                                val list = grouped[groupName].orEmpty()
+                                if (list.isNotEmpty()) {
+                                    item(key = "grp_$groupName") {
+                                        Text(
+                                            text = "$groupName (${list.size})",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Emerald600,
+                                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                        )
+                                    }
+                                    items(list, key = { "${groupName}_${it.athleteId}_${it.fullName}" }) { sqPlayer ->
+                                        SquadPlayerCardRow(
+                                            player = sqPlayer,
+                                            onClick = { onPlayerClick(sqPlayer, roster) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SquadPlayerCardRow(
+    player: SquadPlayerItem,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("squad_player_${player.athleteId.ifBlank { player.fullName }}")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            PlayerPhotoAvatar(
+                name = player.fullName,
+                photoUrl = player.headshotUrl,
+                sizeDp = 44,
+                jersey = player.jersey
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = player.fullName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (player.flagUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = player.flagUrl,
+                            contentDescription = player.nationality,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                val bioLine = listOfNotNull(
+                    player.positionAbbr.takeIf { it.isNotBlank() },
+                    player.age.takeIf { it.isNotBlank() }?.let { "বয়স $it" },
+                    player.height.takeIf { it.isNotBlank() },
+                    player.nationality.takeIf { it.isNotBlank() }
+                ).joinToString(" • ")
+                if (bioLine.isNotBlank()) {
+                    Text(
+                        text = bioLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (player.statsSummary.isNotBlank()) {
+                    Text(
+                        text = player.statsSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Emerald600,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "খেলোয়াড়ের বিস্তারিত",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
