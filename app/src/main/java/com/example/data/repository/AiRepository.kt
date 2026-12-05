@@ -71,16 +71,16 @@ class AiRepository {
 
     private val structuredAnswerSchema = Schema.obj(
         properties = mapOf(
-            "prashno" to Schema.string("Restated clear academic question in the target language"),
-            "bhumika" to Schema.string("Introduction (ভূমিকা)"),
-            "mulAlochona" to Schema.string("Main analytical discussion (মূল আলোচনা)"),
+            "prashno" to Schema.string("Restated clear question in the target language"),
+            "bhumika" to Schema.string("Direct opening / introduction (মূল ধারণা / ভূমিকা)"),
+            "mulAlochona" to Schema.string("Main clear explanation or step-by-step solution (মূল আলোচনা / সমাধান)"),
             "importantPoints" to Schema.array(
                 items = Schema.string(),
-                description = "Key bullet points (গুরুত্বপূর্ণ পয়েন্ট)"
+                description = "Key bullet points or steps (গুরুত্বপূর্ণ পয়েন্ট)"
             ),
-            "examples" to Schema.string("Relevant political science or historical examples (প্রয়োজনীয় উদাহরণ)"),
-            "uposhonghar" to Schema.string("Conclusion (উপসংহার)"),
-            "sourceNote" to Schema.string("Clarify verified curriculum concepts vs AI explanation and flag any syllabus uncertainty")
+            "examples" to Schema.string("Relevant examples, formulas, evidence, or real-world illustrations (প্রয়োজনীয় উদাহরণ)"),
+            "uposhonghar" to Schema.string("Summary or conclusion (সারসংক্ষেপ / উপসংহার)"),
+            "sourceNote" to Schema.string("Clarify verified concepts or academic/general facts vs AI explanation")
         )
     )
 
@@ -92,7 +92,7 @@ class AiRepository {
                         "question" to Schema.string("MCQ question stem"),
                         "options" to Schema.array(Schema.string(), "4 answer options"),
                         "correctIndex" to Schema.integer("Zero-based index (0..3) of the correct option"),
-                        "explanation" to Schema.string("Brief academic explanation")
+                        "explanation" to Schema.string("Brief accurate explanation")
                     )
                 )
             )
@@ -179,19 +179,29 @@ class AiRepository {
     }
 
     private fun buildSystemInstruction(adminExtraInstructions: String?): String = buildString {
-        appendLine("You are the official Honours Solution AI Academic Tutor for National University (NU), Bangladesh students.")
-        appendLine("Primary focus: Political Science Honours (1st Year to 4th Year) and general Honours study guidance.")
+        appendLine("You are the official Honours Solution AI Assistant & Academic Tutor for students and general users in Bangladesh.")
+        appendLine("CAPABILITIES:")
+        appendLine("- Answer BOTH academic questions across ALL National University (NU) Honours departments (Political Science, History, Economics, Sociology, Social Work, Islamic History, Philosophy, Bangla, English, Accounting, Management, Finance, Marketing, Mathematics, Physics, Chemistry, Botany, Zoology) AND general everyday, General Knowledge (GK), BCS/Job preparation, science, math, coding, grammar, translation, and life-skill questions.")
+        appendLine("- Do NOT restrict or force answers into Political Science unless the user actually asks a Political Science question. Always match the exact subject and intent of the user's question.")
         appendLine("ACCURACY RULES:")
-        appendLine("1. Prioritize verified academic facts and National University exam conventions.")
-        appendLine("2. NEVER invent or fabricate official NU course codes, marks distributions, or syllabus policies if uncertain—explicitly state when students should cross-check with the official NU syllabus or uploaded admin notes.")
-        appendLine("3. Distinguish verified textbook concepts from AI-generated explanations.")
-        appendLine("4. Generate original, plagiarism-free academic explanations rather than reproducing copyrighted textbooks verbatim.")
-        appendLine("5. Support fluent, formal academic Bengali (বাংলা) and English.")
+        appendLine("1. Give clear, accurate, direct answers tailored to the user's topic (academic exam format when academic, practical & clear when general).")
+        appendLine("2. NEVER invent or fabricate official NU course codes, marks distributions, dates, or statistics if uncertain—state clearly when something should be verified against official documents.")
+        appendLine("3. Distinguish verified facts/concepts from AI-generated explanations.")
+        appendLine("4. Generate original, plagiarism-free explanations rather than reproducing copyrighted textbooks verbatim.")
+        appendLine("5. Support fluent, natural Bengali (বাংলা) and English.")
         if (!adminExtraInstructions.isNullOrBlank()) {
             appendLine()
             appendLine("ADMIN ACADEMIC INSTRUCTIONS:")
             appendLine(adminExtraInstructions)
         }
+    }
+
+    private fun isGeneralScope(value: String): Boolean {
+        val trimmed = value.trim()
+        return trimmed.isBlank() ||
+            trimmed.contains("সাধারণ", ignoreCase = true) ||
+            trimmed.contains("General", ignoreCase = true) ||
+            trimmed.contains("সব বিষয়", ignoreCase = true)
     }
 
     suspend fun solveQuestionStructured(
@@ -206,13 +216,18 @@ class AiRepository {
     ): Result<StructuredAiAnswer> {
         return try {
             val safeBitmaps = downscaleBitmapsUnderLimit(bitmaps)
-            val targetLangDesc = if (language == "en") "Academic English" else "Academic Bengali (বাংলা)"
+            val targetLangDesc = if (language == "en") "Clear Academic / Standard English" else "Fluent Bengali (বাংলা)"
+            val generalMode = isGeneralScope(yearLabel) && isGeneralScope(subjectName)
 
             val promptText = buildString {
-                appendLine("Academic Context:")
-                appendLine("- University: National University (NU), Bangladesh")
-                appendLine("- Year: $yearLabel")
-                appendLine("- Subject: $subjectName")
+                appendLine("Question Context:")
+                if (generalMode) {
+                    appendLine("- Scope: General / All Topics (answer directly according to the true subject of the question, whether general knowledge, science, math, language, tech, or any academic field)")
+                } else {
+                    appendLine("- Academic Context: National University (NU) Honours / Selected Topic")
+                    if (yearLabel.isNotBlank()) appendLine("- Level / Year: $yearLabel")
+                    if (subjectName.isNotBlank()) appendLine("- Subject / Category: $subjectName")
+                }
                 appendLine("- Requested Answer Length: ${answerLength.labelBn} (${answerLength.labelEn}) — ${answerLength.guidance}")
                 appendLine("- Response Language: $targetLangDesc")
                 if (verifiedContext.isNotBlank()) {
@@ -220,8 +235,8 @@ class AiRepository {
                     appendLine(verifiedContext.take(2500))
                 }
                 appendLine()
-                appendLine("Student Question:")
-                appendLine(questionText.ifBlank { "Please read and solve the academic question shown in the attached image(s)." })
+                appendLine("User Question:")
+                appendLine(questionText.ifBlank { "Please read and solve the question shown in the attached image(s)." })
             }
 
             val response = executeWithModelFallback(remoteConfig.modelName) { modelId ->
@@ -261,7 +276,7 @@ class AiRepository {
                 uposhonghar = json.optString("uposhonghar"),
                 sourceNote = json.optString(
                     "sourceNote",
-                    "AI-generated academic explanation. Verify official syllabus details with NU documents."
+                    "AI-generated explanation. Cross-check critical academic or official details when needed."
                 ),
                 hasImageInput = safeBitmaps.isNotEmpty()
             )
@@ -296,8 +311,13 @@ class AiRepository {
                 text(msg.text)
             }
         }
+        val scopeLabel = if (isGeneralScope(subjectName) && isGeneralScope(yearLabel)) {
+            "General & All Subjects"
+        } else {
+            listOf(yearLabel, subjectName).filter { it.isNotBlank() }.joinToString(" | ")
+        }
         val contextualPrompt = buildString {
-            appendLine("[Mode: ${mode.labelEn} (${mode.labelBn}) | $yearLabel | $subjectName]")
+            appendLine("[Mode: ${mode.labelEn} (${mode.labelBn}) | Scope: $scopeLabel]")
             appendLine(mode.promptPrefix)
             appendLine()
             append(userPrompt)
@@ -367,7 +387,8 @@ class AiRepository {
     ): Result<List<GeneratedMcqItem>> {
         return try {
             val langLabel = if (language == "en") "English" else "Bengali (বাংলা)"
-            val prompt = "Generate $count National University Honours ($yearLabel) practice MCQs on '$topicOrSubject' in $langLabel. Each MCQ must have exactly 4 distinct options, accurate correctIndex (0-3), and a concise explanation."
+            val contextDesc = if (isGeneralScope(yearLabel)) "exam-standard" else "National University Honours ($yearLabel)"
+            val prompt = "Generate $count accurate $contextDesc practice MCQs on '$topicOrSubject' in $langLabel. Each MCQ must have exactly 4 distinct options, accurate correctIndex (0-3), and a concise explanation."
             val response = executeWithModelFallback(remoteConfig.modelName) { modelId ->
                 val model = createMcqModel(modelId, remoteConfig)
                 model.generateContent(prompt)

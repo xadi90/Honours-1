@@ -478,6 +478,7 @@ private fun TimelineEventRow(
                 PlayerPhotoAvatar(
                     name = ev.primaryPlayerName.ifBlank { ev.primaryText },
                     photoUrl = ev.primaryPlayerPhotoUrl,
+                    fallbackPhotoUrl = ev.primaryPlayerFallbackPhotoUrl,
                     sizeDp = 34
                 )
             }

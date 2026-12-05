@@ -137,15 +137,32 @@ fun AiQuestionSolverScreen(
     val scope = rememberCoroutineScope()
 
     var questionText by remember(initialPrompt) { mutableStateOf(initialPrompt) }
-    var selectedYear by remember { mutableIntStateOf(1) }
+    var selectedYear by remember { mutableIntStateOf(0) }
     var selectedLength by remember { mutableStateOf(AnswerLength.EXAM_READY) }
     var selectedLanguage by remember { mutableStateOf("bn") }
 
+    val generalSubjects = remember {
+        listOf(
+            "সাধারণ ও যেকোনো প্রশ্ন",
+            "বাংলা সাহিত্য ও ব্যাকরণ",
+            "ইংরেজি ও গ্রামার",
+            "গণিত ও বিজ্ঞান",
+            "তথ্যপ্রযুক্তি ও কোডিং",
+            "অর্থনীতি ও বাণিজ্য",
+            "ইতিহাস ও সাধারণ জ্ঞান",
+            "বিসিএস ও জব প্রস্তুতি",
+            "রাষ্ট্রবিজ্ঞান"
+        )
+    }
     val yearSubjects = remember(subjects, selectedYear) {
-        subjects.filter { it.yearNumber == selectedYear.toLong() }
+        if (selectedYear == 0) emptyList()
+        else subjects.filter { it.yearNumber == selectedYear.toLong() }
     }
     var selectedSubjectName by remember(selectedYear, yearSubjects) {
-        mutableStateOf(yearSubjects.firstOrNull()?.titleBn ?: "রাষ্ট্রবিজ্ঞান (সাধারণ)")
+        mutableStateOf(
+            if (selectedYear == 0) generalSubjects.first()
+            else yearSubjects.firstOrNull()?.titleBn ?: "সাধারণ বিষয়"
+        )
     }
 
     var cameraFileUri by remember { mutableStateOf<Uri?>(null) }
@@ -264,8 +281,15 @@ fun AiQuestionSolverScreen(
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("১. বর্ষ ও বিষয় নির্বাচন করুন", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("১. প্রশ্ন/বিষয়ের ধরন নির্বাচন করুন", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedYear == 0,
+                                onClick = { selectedYear = 0 },
+                                label = { Text("সাধারণ / সব বিষয়") }
+                            )
+                        }
                         items(AcademicSeedCatalog.honoursYears) { (yr, _) ->
                             FilterChip(
                                 selected = selectedYear == yr,
@@ -275,7 +299,17 @@ fun AiQuestionSolverScreen(
                         }
                     }
 
-                    if (yearSubjects.isNotEmpty()) {
+                    if (selectedYear == 0) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(generalSubjects) { topic ->
+                                FilterChip(
+                                    selected = selectedSubjectName == topic,
+                                    onClick = { selectedSubjectName = topic },
+                                    label = { Text(topic, maxLines = 1) }
+                                )
+                            }
+                        }
+                    } else if (yearSubjects.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(yearSubjects) { subj ->
                                 FilterChip(
@@ -323,8 +357,8 @@ fun AiQuestionSolverScreen(
                     OutlinedTextField(
                         value = questionText,
                         onValueChange = { questionText = it },
-                        label = { Text("আপনার প্রশ্ন লিখুন (বাংলা বা English)") },
-                        placeholder = { Text("যেমন: জন অস্টিনের সার্বভৌমত্ব তত্ত্ব সমালোচনাসহ আলোচনা করো...") },
+                        label = { Text("আপনার যেকোনো প্রশ্ন লিখুন (বাংলা বা English)") },
+                        placeholder = { Text("যেমন: বাংলাদেশের সংবিধানের মূলনীতি কী? অথবা বিজ্ঞান, গণিত, ইংরেজি, সাধারণ জ্ঞান বা অনার্সের যেকোনো প্রশ্ন...") },
                         minLines = 3,
                         maxLines = 6,
                         modifier = Modifier
@@ -411,8 +445,12 @@ fun AiQuestionSolverScreen(
 
                     Button(
                         onClick = {
-                            val yearLabel = AcademicSeedCatalog.honoursYears
-                                .firstOrNull { it.first == selectedYear }?.second ?: "অনার্স $selectedYear বর্ষ"
+                            val yearLabel = if (selectedYear == 0) {
+                                "সাধারণ / সব বিষয় (General)"
+                            } else {
+                                AcademicSeedCatalog.honoursYears
+                                    .firstOrNull { it.first == selectedYear }?.second ?: "অনার্স $selectedYear বর্ষ"
+                            }
                             onSolveQuestion(
                                 questionText,
                                 yearLabel,
@@ -470,8 +508,8 @@ fun AiQuestionSolverScreen(
                     item {
                         EmptyStateView(
                             icon = Icons.Default.AutoAwesome,
-                            title = "No saved AI answers yet",
-                            message = "Ask any Political Science or Honours question above—your structured answers will automatically save here."
+                            title = "এখনো কোনো উত্তর সংরক্ষিত নেই",
+                            message = "উপরে সাধারণ জ্ঞান, বিজ্ঞান, গণিত, ইংরেজি বা অনার্সের যেকোনো প্রশ্ন করুন—সব উত্তর এখানে সেভ থাকবে।"
                         )
                     }
                 } else {
@@ -531,7 +569,8 @@ fun QuestionImageUploadScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var extraPrompt by remember { mutableStateOf("") }
-    var selectedYear by remember { mutableIntStateOf(1) }
+    var selectedYear by remember { mutableIntStateOf(0) }
+    var selectedSubject by remember { mutableStateOf("সাধারণ ও যেকোনো বিষয়") }
     var selectedLength by remember { mutableStateOf(AnswerLength.EXAM_READY) }
     var cameraFileUri by remember { mutableStateOf<Uri?>(null) }
 
@@ -644,11 +683,37 @@ fun QuestionImageUploadScreen(
             }
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedYear == 0,
+                        onClick = { selectedYear = 0 },
+                        label = { Text("সাধারণ / সব বিষয়") }
+                    )
+                }
                 items(AcademicSeedCatalog.honoursYears) { (yr, _) ->
                     FilterChip(
                         selected = selectedYear == yr,
                         onClick = { selectedYear = yr },
                         label = { Text("Year $yr") }
+                    )
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(
+                    listOf(
+                        "সাধারণ ও যেকোনো বিষয়",
+                        "বাংলা",
+                        "ইংরেজি",
+                        "গণিত ও বিজ্ঞান",
+                        "অর্থনীতি ও বাণিজ্য",
+                        "রাষ্ট্রবিজ্ঞান"
+                    )
+                ) { subj ->
+                    FilterChip(
+                        selected = selectedSubject == subj,
+                        onClick = { selectedSubject = subj },
+                        label = { Text(subj) }
                     )
                 }
             }
@@ -677,9 +742,13 @@ fun QuestionImageUploadScreen(
 
             Button(
                 onClick = {
-                    val yrLabel = AcademicSeedCatalog.honoursYears.firstOrNull { it.first == selectedYear }?.second
-                        ?: "অনার্স $selectedYear বর্ষ"
-                    onSolveMultimodal(extraPrompt, yrLabel, "রাষ্ট্রবিজ্ঞান", selectedLength)
+                    val yrLabel = if (selectedYear == 0) {
+                        "সাধারণ / সব বিষয় (General)"
+                    } else {
+                        AcademicSeedCatalog.honoursYears.firstOrNull { it.first == selectedYear }?.second
+                            ?: "অনার্স $selectedYear বর্ষ"
+                    }
+                    onSolveMultimodal(extraPrompt, yrLabel, selectedSubject, selectedLength)
                 },
                 enabled = attachedImages.isNotEmpty() && solveState !is UiState.Loading && isOnline,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
@@ -715,9 +784,20 @@ fun AiChatScreen(
 ) {
     var inputText by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     var selectedMode by remember { mutableStateOf(AiTutorMode.CHAT) }
-    var selectedYear by remember { mutableIntStateOf(1) }
+    var selectedTopic by remember { mutableStateOf("সাধারণ ও সব বিষয়") }
     var showHistorySheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val chatTopicScopes = remember {
+        listOf(
+            "সাধারণ ও সব বিষয়",
+            "বিসিএস ও জব প্রস্তুতি",
+            "বিজ্ঞান ও গণিত",
+            "ইংরেজি ও গ্রামার",
+            "বাংলা সাহিত্য",
+            "অর্থনীতি ও বাণিজ্য",
+            "রাষ্ট্রবিজ্ঞান (অনার্স)"
+        )
+    }
 
     LaunchedEffect(activeMessages.size, streamingText) {
         if (activeMessages.isNotEmpty()) {
@@ -758,6 +838,19 @@ fun AiChatScreen(
             }
         }
 
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(chatTopicScopes) { topic ->
+                FilterChip(
+                    selected = selectedTopic == topic,
+                    onClick = { selectedTopic = topic },
+                    label = { Text(topic) }
+                )
+            }
+        }
+
         AiQuotaBannerCard(
             quota = aiQuotaState,
             onBuyLimitClick = onOpenBuyLimit,
@@ -778,8 +871,8 @@ fun AiChatScreen(
                 item {
                     EmptyStateView(
                         icon = Icons.Default.AutoAwesome,
-                        title = "Ask Honours Solution AI Tutor",
-                        message = "Choose a study mode above (Concept, Summary, Question Gen, MCQ Gen, Evaluate Answer, Study Plan) and start chatting in Bengali or English."
+                        title = "AI সহায়কের সাথে যেকোনো বিষয়ে কথা বলুন",
+                        message = "সাধারণ জ্ঞান, বিজ্ঞান, গণিত, ইংরেজি, কোডিং বা অনার্সের যেকোনো বিষয়ে বাংলা বা ইংরেজিতে প্রশ্ন করুন।"
                     )
                 }
             }
@@ -843,11 +936,12 @@ fun AiChatScreen(
                 )
                 IconButton(
                     onClick = {
-                        val yrLabel = AcademicSeedCatalog.honoursYears
-                            .firstOrNull { it.first == selectedYear }?.second ?: "অনার্স ১ম বর্ষ"
+                        val isPolSci = selectedTopic.contains("রাষ্ট্রবিজ্ঞান")
+                        val yrLabel = if (isPolSci) "অনার্স ১ম-৪র্থ বর্ষ" else "সাধারণ / সব বিষয় (General)"
+                        val yrNum = if (isPolSci) 1L else 0L
                         val textToSend = inputText
                         inputText = ""
-                        onSendMessage(textToSend, selectedMode, yrLabel, selectedYear.toLong(), "রাষ্ট্রবিজ্ঞান")
+                        onSendMessage(textToSend, selectedMode, yrLabel, yrNum, selectedTopic)
                     },
                     enabled = inputText.isNotBlank() && !isStreaming && isOnline,
                     modifier = Modifier.testTag("ai_chat_send_button")

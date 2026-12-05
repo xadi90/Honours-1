@@ -24,9 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.FootballPlayerDetail
 import com.example.data.model.FootballTeamRoster
+import com.example.data.model.PlayerAchievementItem
 import com.example.data.model.PlayerStatBox
 import com.example.data.model.SquadPlayerItem
 import com.example.data.model.UiState
@@ -147,6 +150,7 @@ fun FootballPlayerDetailSheet(
                                 PlayerPhotoAvatar(
                                     name = player.fullName,
                                     photoUrl = player.headshotUrl,
+                                    fallbackPhotoUrl = player.fallbackHeadshotUrl,
                                     sizeDp = 76,
                                     jersey = player.jersey,
                                     borderColor = Gold500
@@ -159,10 +163,36 @@ fun FootballPlayerDetailSheet(
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
+                                    FlowRow(
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
+                                        if (player.rating.isNotBlank()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = footballRatingColor(player.rating),
+                                                modifier = Modifier.testTag("player_detail_rating_pill")
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Star,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Text(
+                                                        text = "রেটিং ${player.rating}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color.White
+                                                    )
+                                                }
+                                            }
+                                        }
                                         if (player.position.isNotBlank()) {
                                             Surface(
                                                 shape = RoundedCornerShape(999.dp),
@@ -209,6 +239,33 @@ fun FootballPlayerDetailSheet(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        if (player.careerSummary.isNotBlank()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(12.dp)
+                                    ) {
+                                        Text(
+                                            text = "ক্যারিয়ার পরিচিতি",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Emerald600
+                                        )
+                                        Text(
+                                            text = player.careerSummary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         if (player.matchStats.isNotEmpty()) {
                             item {
                                 Text(
@@ -232,6 +289,24 @@ fun FootballPlayerDetailSheet(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 StatBoxFlowGrid(items = player.seasonStats, accentColor = Gold500)
+                            }
+                        }
+
+                        if (player.achievements.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "অর্জন, শিরোপা ও অ্যাওয়ার্ড (${player.achievements.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Gold500,
+                                    modifier = Modifier.testTag("player_achievements_header")
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    player.achievements.forEach { ach ->
+                                        PlayerAchievementRowCard(ach)
+                                    }
+                                }
                             }
                         }
 
@@ -290,6 +365,54 @@ private fun StatBoxFlowGrid(
                         color = accentColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerAchievementRowCard(item: PlayerAchievementItem) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, Gold500.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(9.dp),
+                color = Gold500.copy(alpha = 0.16f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.EmojiEvents,
+                    contentDescription = null,
+                    tint = Gold500,
+                    modifier = Modifier.padding(7.dp).size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.category,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Gold500,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (item.detail.isNotBlank()) {
+                    Text(
+                        text = item.detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -483,6 +606,7 @@ private fun SquadPlayerCardRow(
             PlayerPhotoAvatar(
                 name = player.fullName,
                 photoUrl = player.headshotUrl,
+                fallbackPhotoUrl = player.fallbackHeadshotUrl,
                 sizeDp = 44,
                 jersey = player.jersey
             )
@@ -530,6 +654,20 @@ private fun SquadPlayerCardRow(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (player.rating.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = footballRatingColor(player.rating)
+                ) {
+                    Text(
+                        text = player.rating,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
             }

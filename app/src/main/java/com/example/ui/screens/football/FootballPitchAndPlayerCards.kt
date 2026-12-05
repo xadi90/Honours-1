@@ -26,6 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +38,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,26 +46,47 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.MatchLineupPlayer
 import com.example.data.model.MatchLineupTeam
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold500
 
+fun footballRatingColor(rating: String): Color {
+    val value = rating.trim().toDoubleOrNull() ?: return Emerald600
+    return when {
+        value >= 8.0 -> Color(0xFF0A8754)
+        value >= 7.0 -> Emerald600
+        value >= 6.2 -> Color(0xFFD97706)
+        else -> CrimsonError
+    }
+}
+
 @Composable
 fun PlayerPhotoAvatar(
     name: String,
     photoUrl: String,
+    fallbackPhotoUrl: String = "",
     sizeDp: Int = 44,
     jersey: String = "",
     borderColor: Color = Emerald600
 ) {
+    val context = LocalContext.current
     val initials = name
         .split(" ")
         .filter { it.isNotBlank() }
         .take(2)
         .joinToString("") { it.first().uppercaseChar().toString() }
         .ifBlank { "P" }
+
+    val candidates = remember(photoUrl, fallbackPhotoUrl) {
+        listOf(photoUrl.trim(), fallbackPhotoUrl.trim())
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    var attemptIndex by remember(candidates) { mutableIntStateOf(0) }
+    val activeUrl = candidates.getOrNull(attemptIndex)
 
     Box(modifier = Modifier.size((sizeDp + 6).dp), contentAlignment = Alignment.Center) {
         Surface(
@@ -76,11 +102,26 @@ fun PlayerPhotoAvatar(
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White.copy(alpha = 0.85f)
                 )
-                if (photoUrl.isNotBlank()) {
+                if (!activeUrl.isNullOrBlank()) {
+                    val request = remember(activeUrl) {
+                        ImageRequest.Builder(context)
+                            .data(activeUrl)
+                            .setHeader(
+                                "User-Agent",
+                                "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                            )
+                            .crossfade(true)
+                            .build()
+                    }
                     AsyncImage(
-                        model = photoUrl,
+                        model = request,
                         contentDescription = name,
                         contentScale = ContentScale.Crop,
+                        onError = {
+                            if (attemptIndex < candidates.lastIndex) {
+                                attemptIndex += 1
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
@@ -239,6 +280,7 @@ private fun PitchPlayerNode(
             PlayerPhotoAvatar(
                 name = player.name,
                 photoUrl = player.headshotUrl,
+                fallbackPhotoUrl = player.fallbackHeadshotUrl,
                 sizeDp = 38,
                 jersey = player.jersey,
                 borderColor = if (player.position.equals("GK", ignoreCase = true) || player.position.equals("G", ignoreCase = true)) {
@@ -247,6 +289,24 @@ private fun PitchPlayerNode(
                     Color.White
                 }
             )
+            if (player.rating.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = footballRatingColor(player.rating),
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.85f)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = (-3).dp, y = (-2).dp)
+                ) {
+                    Text(
+                        text = player.rating,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                    )
+                }
+            }
             // Goal / Card indicator badge
             val badgeText = buildString {
                 if (player.goals > 0) append("⚽".repeat(player.goals.coerceAtMost(2)))
@@ -345,6 +405,7 @@ fun MatchPlayerLineupCard(
             PlayerPhotoAvatar(
                 name = player.name,
                 photoUrl = player.headshotUrl,
+                fallbackPhotoUrl = player.fallbackHeadshotUrl,
                 sizeDp = 40,
                 jersey = player.jersey,
                 borderColor = if (player.isStarter) Emerald600 else Gold500
@@ -412,14 +473,14 @@ fun MatchPlayerLineupCard(
             if (player.rating.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Emerald600
+                    color = footballRatingColor(player.rating)
                 ) {
                     Text(
                         text = player.rating,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
             }

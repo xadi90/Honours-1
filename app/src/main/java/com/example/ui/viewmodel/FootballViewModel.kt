@@ -14,6 +14,7 @@ import com.example.data.model.FootballTeamDirectoryItem
 import com.example.data.model.FootballTeamRoster
 import com.example.data.model.MatchLineupPlayer
 import com.example.data.model.MatchStatusFilter
+import com.example.data.model.PlayerSearchResult
 import com.example.data.model.PlayerStatBox
 import com.example.data.model.SquadPlayerItem
 import com.example.data.model.UiState
@@ -101,6 +102,13 @@ class FootballViewModel(
     private val _activePlayerDetailState = MutableStateFlow<UiState<FootballPlayerDetail>?>(null)
     val activePlayerDetailState: StateFlow<UiState<FootballPlayerDetail>?> = _activePlayerDetailState.asStateFlow()
 
+    // Global Player Search
+    private val _playerSearchQuery = MutableStateFlow("")
+    val playerSearchQuery: StateFlow<String> = _playerSearchQuery.asStateFlow()
+
+    private val _playerSearchResultsState = MutableStateFlow<UiState<List<PlayerSearchResult>>>(UiState.Idle)
+    val playerSearchResultsState: StateFlow<UiState<List<PlayerSearchResult>>> = _playerSearchResultsState.asStateFlow()
+
     val favoriteMatchIds: StateFlow<Set<String>> = prefs.favoriteFootballMatches.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -114,6 +122,7 @@ class FootballViewModel(
     private var detailJob: Job? = null
     private var teamRosterJob: Job? = null
     private var playerJob: Job? = null
+    private var playerSearchJob: Job? = null
 
     init {
         loadMatches(showLoading = true)
@@ -287,6 +296,52 @@ class FootballViewModel(
         _activeTeamRosterState.value = null
     }
 
+    fun setPlayerSearchQuery(query: String) {
+        _playerSearchQuery.value = query
+        if (query.isBlank()) {
+            playerSearchJob?.cancel()
+            _playerSearchResultsState.value = UiState.Idle
+        }
+    }
+
+    fun searchPlayers(query: String = _playerSearchQuery.value) {
+        val clean = query.trim()
+        _playerSearchQuery.value = query
+        if (clean.length < 2) {
+            _playerSearchResultsState.value = UiState.Idle
+            return
+        }
+        playerSearchJob?.cancel()
+        playerSearchJob = viewModelScope.launch {
+            _playerSearchResultsState.value = UiState.Loading
+            repository.searchPlayers(clean).fold(
+                onSuccess = { list ->
+                    _playerSearchResultsState.value = UiState.Success(list)
+                },
+                onFailure = { err ->
+                    _playerSearchResultsState.value = UiState.Error(
+                        err.localizedMessage ?: "খেলোয়াড় খুঁজে পাওয়া যায়নি।"
+                    )
+                }
+            )
+        }
+    }
+
+    fun openPlayerFromSearch(item: PlayerSearchResult) {
+        openPlayerById(
+            athleteId = item.athleteId,
+            leagueSlug = item.leagueSlug,
+            seedName = item.fullName,
+            seedPhoto = item.headshotUrl,
+            seedFallbackPhoto = item.fallbackHeadshotUrl,
+            seedPosition = item.position,
+            seedJersey = item.jersey,
+            seedTeamName = item.teamName,
+            seedRating = "",
+            seedMatchStats = emptyList()
+        )
+    }
+
     fun openPlayerFromLineup(
         player: MatchLineupPlayer,
         teamName: String,
@@ -294,6 +349,7 @@ class FootballViewModel(
         leagueSlug: String
     ) {
         val matchStats = buildList {
+            if (player.rating.isNotBlank()) add(PlayerStatBox("ম্যাচ রেটিং", player.rating))
             if (player.goals > 0) add(PlayerStatBox("ম্যাচে গোল", "${player.goals}"))
             if (player.assists > 0) add(PlayerStatBox("অ্যাসিস্ট", "${player.assists}"))
             if (player.shots > 0) add(PlayerStatBox("মোট শট", "${player.shots}"))
@@ -301,17 +357,18 @@ class FootballViewModel(
             if (player.saves > 0) add(PlayerStatBox("গোল সেভ", "${player.saves}"))
             if (player.yellowCards > 0) add(PlayerStatBox("হলুদ কার্ড", "${player.yellowCards}"))
             if (player.redCards > 0) add(PlayerStatBox("লাল কার্ড", "${player.redCards}"))
-            if (player.rating.isNotBlank()) add(PlayerStatBox("রেটিং", player.rating))
         }
         openPlayerById(
             athleteId = player.athleteId,
             leagueSlug = leagueSlug,
             seedName = player.name,
             seedPhoto = player.headshotUrl,
+            seedFallbackPhoto = player.fallbackHeadshotUrl,
             seedPosition = player.positionName.ifBlank { player.position },
             seedJersey = player.jersey,
             seedTeamName = teamName,
             seedTeamLogo = teamLogoUrl,
+            seedRating = player.rating,
             seedMatchStats = matchStats
         )
     }
@@ -322,10 +379,12 @@ class FootballViewModel(
             leagueSlug = team.leagueSlug,
             seedName = player.fullName,
             seedPhoto = player.headshotUrl,
+            seedFallbackPhoto = player.fallbackHeadshotUrl,
             seedPosition = player.positionAbbr,
             seedJersey = player.jersey,
             seedTeamName = team.teamName,
             seedTeamLogo = team.logoUrl,
+            seedRating = player.rating,
             seedMatchStats = emptyList()
         )
     }
@@ -335,10 +394,12 @@ class FootballViewModel(
         leagueSlug: String,
         seedName: String,
         seedPhoto: String = "",
+        seedFallbackPhoto: String = "",
         seedPosition: String = "",
         seedJersey: String = "",
         seedTeamName: String = "",
         seedTeamLogo: String = "",
+        seedRating: String = "",
         seedMatchStats: List<PlayerStatBox> = emptyList()
     ) {
         if (athleteId.isBlank() && seedName.isBlank()) return
@@ -354,10 +415,14 @@ class FootballViewModel(
                 seedJersey = seedJersey,
                 seedTeamName = seedTeamName,
                 seedTeamLogo = seedTeamLogo,
+                seedRating = seedRating,
                 seedMatchStats = seedMatchStats
             ).fold(
                 onSuccess = { detail ->
-                    _activePlayerDetailState.value = UiState.Success(detail)
+                    val mergedFallback = detail.fallbackHeadshotUrl.ifBlank { seedFallbackPhoto }
+                    _activePlayerDetailState.value = UiState.Success(
+                        detail.copy(fallbackHeadshotUrl = if (mergedFallback != detail.headshotUrl) mergedFallback else "")
+                    )
                 },
                 onFailure = {
                     _activePlayerDetailState.value = UiState.Success(
@@ -369,6 +434,8 @@ class FootballViewModel(
                             jersey = seedJersey,
                             position = seedPosition,
                             headshotUrl = seedPhoto,
+                            fallbackHeadshotUrl = seedFallbackPhoto,
+                            rating = seedRating,
                             teamName = seedTeamName,
                             teamLogoUrl = seedTeamLogo,
                             matchStats = seedMatchStats

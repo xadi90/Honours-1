@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Chat
@@ -119,6 +120,7 @@ import com.example.ui.screens.auth.SplashScreen
 import com.example.ui.screens.chat.UserChatListScreen
 import com.example.ui.screens.chat.UserChatRoomScreen
 import com.example.ui.screens.college.SujatAliCollegeScreen
+import com.example.ui.screens.exams.ExamResultsScreen
 import com.example.ui.screens.exams.McqPracticeScreen
 import com.example.ui.screens.exams.ModelTestScreen
 import com.example.ui.screens.exams.PreviousQuestionScreen
@@ -129,6 +131,7 @@ import com.example.ui.screens.home.HomeDashboardScreen
 import com.example.ui.screens.library.AllDepartmentsPdfLibraryScreen
 import com.example.ui.screens.library.DepartmentPdfScreen
 import com.example.ui.screens.library.DownloadManagerScreen
+import com.example.ui.screens.library.FullBookReaderScreen
 import com.example.ui.screens.library.PdfReaderScreen
 import com.example.ui.screens.political.ChapterDetailsScreen
 import com.example.ui.screens.political.HonoursYearScreen
@@ -629,10 +632,17 @@ private fun MainAuthenticatedShell(
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("সকল বিভাগের PDF লাইব্রেরি") },
+                        label = { Text("NU লাইব্রেরি ও সকল বই") },
                         selected = currentRoute == AppRoutes.PDF_LIBRARY,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab(AppRoutes.PDF_LIBRARY) },
                         icon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("সকল পরীক্ষার রেজাল্ট (Results)") },
+                        selected = currentRoute == AppRoutes.EXAM_RESULTS,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.EXAM_RESULTS) },
+                        icon = { Icon(Icons.Default.Assessment, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
@@ -766,7 +776,14 @@ private fun MainAuthenticatedShell(
                             onBookmarksClick = { navigateTopTab(AppRoutes.BOOKMARKS) },
                             onDownloadsClick = { navController.navigate(AppRoutes.DOWNLOAD_MANAGER) },
                             onSubjectClick = { subjId -> navController.navigate(AppRoutes.subjectDetails(subjId)) },
-                            onPdfClick = { pdfId -> navController.navigate(AppRoutes.pdfReader(pdfId)) },
+                            onPdfClick = { pdfId ->
+                                val clicked = pdfs.firstOrNull { it.id == pdfId }
+                                if (clicked?.id?.startsWith("book_") == true || clicked?.category == "Book PDFs") {
+                                    navController.navigate(AppRoutes.fullBookReader(pdfId))
+                                } else {
+                                    navController.navigate(AppRoutes.pdfReader(pdfId))
+                                }
+                            },
                             onAboutDeveloperClick = { navController.navigate(AppRoutes.ABOUT_DEVELOPER) },
                             developerProfile = developerProfile,
                             aiRemoteConfig = aiRemoteConfig,
@@ -778,7 +795,8 @@ private fun MainAuthenticatedShell(
                             onUserChatClick = { navController.navigate(AppRoutes.USER_CHAT_LIST) },
                             campusUnreadCount = unreadCampusNotifCount,
                             onCampusBookClick = { navController.navigate(AppRoutes.CAMPUS_BOOK) },
-                            onFootballCenterClick = { navController.navigate(AppRoutes.FOOTBALL_CENTER) }
+                            onFootballCenterClick = { navController.navigate(AppRoutes.FOOTBALL_CENTER) },
+                            onExamResultsClick = { navController.navigate(AppRoutes.EXAM_RESULTS) }
                         )
                     }
 
@@ -796,7 +814,14 @@ private fun MainAuthenticatedShell(
                             onDepartmentClick = { deptId -> navController.navigate(AppRoutes.departmentPdfs(deptId)) },
                             onSubjectClick = { subjId -> navController.navigate(AppRoutes.subjectDetails(subjId)) },
                             onChapterClick = { sId, cId -> navController.navigate(AppRoutes.chapterDetails(sId, cId)) },
-                            onPdfClick = { pdfId -> navController.navigate(AppRoutes.pdfReader(pdfId)) },
+                            onPdfClick = { pdfId ->
+                                val clicked = pdfs.firstOrNull { it.id == pdfId }
+                                if (clicked?.id?.startsWith("book_") == true || clicked?.category == "Book PDFs") {
+                                    navController.navigate(AppRoutes.fullBookReader(pdfId))
+                                } else {
+                                    navController.navigate(AppRoutes.pdfReader(pdfId))
+                                }
+                            },
                             onAskAiClick = { q -> navigateToAiSolverWithPrompt(q) }
                         )
                     }
@@ -1000,20 +1025,29 @@ private fun MainAuthenticatedShell(
                         AllDepartmentsPdfLibraryScreen(
                             departments = departments,
                             pdfs = pdfs,
-                            onDepartmentClick = { deptId -> navController.navigate(AppRoutes.departmentPdfs(deptId)) },
+                            onDepartmentYearClick = { deptId, yr ->
+                                navController.navigate(AppRoutes.departmentPdfs(deptId, yr))
+                            },
                             onOpenDownloads = { navController.navigate(AppRoutes.DOWNLOAD_MANAGER) },
-                            onOpenPdfReader = { pdfId -> navController.navigate(AppRoutes.pdfReader(pdfId)) }
+                            onOpenPdfReader = { pdfId -> navController.navigate(AppRoutes.pdfReader(pdfId)) },
+                            onOpenFullBook = { pdfId -> navController.navigate(AppRoutes.fullBookReader(pdfId)) },
+                            onOpenExamResults = { navController.navigate(AppRoutes.EXAM_RESULTS) }
                         )
                     }
 
                     composable(
                         route = AppRoutes.DEPARTMENT_PDFS,
-                        arguments = listOf(navArgument("departmentId") { type = NavType.StringType })
+                        arguments = listOf(
+                            navArgument("departmentId") { type = NavType.StringType },
+                            navArgument("year") { type = NavType.IntType; defaultValue = 1 }
+                        )
                     ) { backStackEntry ->
                         val deptId = backStackEntry.arguments?.getString("departmentId") ?: ""
+                        val yearArg = backStackEntry.arguments?.getInt("year") ?: 1
                         val dept = departments.firstOrNull { it.id == deptId }
                         DepartmentPdfScreen(
                             department = dept,
+                            initialYear = yearArg,
                             pdfs = pdfs,
                             downloadStates = downloadStates,
                             isDownloadedCheck = { academicViewModel.isPdfDownloaded(it) },
@@ -1021,7 +1055,42 @@ private fun MainAuthenticatedShell(
                             onBackClick = { navController.popBackStack() },
                             onOpenPdfReader = { pdfId -> navController.navigate(AppRoutes.pdfReader(pdfId)) },
                             onDownloadPdf = { academicViewModel.startPdfDownload(it) },
-                            onCancelDownload = { academicViewModel.cancelPdfDownload(it) }
+                            onCancelDownload = { academicViewModel.cancelPdfDownload(it) },
+                            onOpenFullBook = { pdfId -> navController.navigate(AppRoutes.fullBookReader(pdfId)) }
+                        )
+                    }
+
+                    composable(
+                        route = AppRoutes.FULL_BOOK_READER,
+                        arguments = listOf(navArgument("pdfId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val pdfId = backStackEntry.arguments?.getString("pdfId") ?: ""
+                        val pdf = pdfs.firstOrNull { it.id == pdfId }
+                        val isBookmarked = bookmarks.any { it.targetId == pdfId && (it.itemType == "pdf" || it.itemType == "pdf_page") }
+                        FullBookReaderScreen(
+                            pdf = pdf,
+                            isBookmarked = isBookmarked,
+                            getInitialChapter = { key -> academicViewModel.getSavedPageProgress(key) },
+                            onSaveChapterProgress = { key, idx -> academicViewModel.savePageProgress(key, idx) },
+                            onRecordRecentPdf = { mainViewModel.recordRecentPdf(it) },
+                            onToggleBookmark = { res, chapterNum ->
+                                mainViewModel.toggleBookmark(
+                                    itemType = "pdf_page",
+                                    targetId = res.id,
+                                    title = res.title,
+                                    subtitle = "${res.departmentName} • অধ্যায় $chapterNum",
+                                    pageNumber = chapterNum.toLong()
+                                )
+                            },
+                            onOpenPdfReader = { id -> navController.navigate(AppRoutes.pdfReader(id)) },
+                            onAskAi = { prompt -> navigateToAiSolverWithPrompt(prompt) },
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(AppRoutes.EXAM_RESULTS) {
+                        ExamResultsScreen(
+                            onBackClick = { navController.popBackStack() }
                         )
                     }
 

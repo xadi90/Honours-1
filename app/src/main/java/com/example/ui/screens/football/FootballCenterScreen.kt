@@ -21,10 +21,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
@@ -55,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +68,7 @@ import com.example.data.model.CompetitionGroup
 import com.example.data.model.FootballMatch
 import com.example.data.model.MatchState
 import com.example.data.model.MatchStatusFilter
+import com.example.data.model.PlayerSearchResult
 import com.example.data.model.UiState
 import com.example.data.repository.FootballRepository
 import com.example.ui.theme.Emerald600
@@ -98,6 +104,8 @@ fun FootballCenterScreen(
     val matchDetailState by viewModel.matchDetailState.collectAsStateWithLifecycle()
     val activeTeamRosterState by viewModel.activeTeamRosterState.collectAsStateWithLifecycle()
     val activePlayerDetailState by viewModel.activePlayerDetailState.collectAsStateWithLifecycle()
+    val playerSearchQuery by viewModel.playerSearchQuery.collectAsStateWithLifecycle()
+    val playerSearchResultsState by viewModel.playerSearchResultsState.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSearch by remember { mutableStateOf(false) }
@@ -145,6 +153,7 @@ fun FootballCenterScreen(
         if (liveMatches.isNotEmpty()) "🔴 লাইভ (${liveMatches.size})" else "লাইভ",
         "পয়েন্ট টেবিল",
         "টিম ও ন্যাশনাল",
+        "খেলোয়াড়",
         "খবর"
     )
 
@@ -231,7 +240,8 @@ fun FootballCenterScreen(
                                 0, 1 -> viewModel.refreshMatches(silent = false)
                                 2 -> viewModel.loadStandings(standingsLeagueSlug)
                                 3 -> viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug)
-                                4 -> viewModel.loadNews(selectedLeagueSlug)
+                                4 -> if (playerSearchQuery.trim().length >= 2) viewModel.searchPlayers(playerSearchQuery)
+                                5 -> viewModel.loadNews(selectedLeagueSlug)
                             }
                         },
                         modifier = Modifier.testTag("football_refresh_button")
@@ -373,6 +383,16 @@ fun FootballCenterScreen(
                         )
                     },
                     onRetry = { viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            4 -> {
+                FootballPlayersSearchTab(
+                    query = playerSearchQuery,
+                    resultsState = playerSearchResultsState,
+                    onQueryChange = { viewModel.setPlayerSearchQuery(it) },
+                    onSearchSubmit = { q -> viewModel.searchPlayers(q) },
+                    onPlayerClick = { item -> viewModel.openPlayerFromSearch(item) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -706,6 +726,232 @@ private fun LiveMatchesOnlySection(
                             onToggleFavorite = { onToggleFavorite(match.id) },
                             onClick = { onOpenMatch(match) }
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FootballPlayersSearchTab(
+    query: String,
+    resultsState: UiState<List<PlayerSearchResult>>,
+    onQueryChange: (String) -> Unit,
+    onSearchSubmit: (String) -> Unit,
+    onPlayerClick: (PlayerSearchResult) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val quickPlayers = remember {
+        listOf(
+            "Lionel Messi",
+            "Cristiano Ronaldo",
+            "Lamine Yamal",
+            "Kylian Mbappe",
+            "Jamal Bhuyan",
+            "Erling Haaland",
+            "Neymar",
+            "Mohamed Salah",
+            "Vinicius Junior"
+        )
+    }
+
+    LaunchedEffect(query) {
+        val trimmed = query.trim()
+        if (trimmed.length >= 2) {
+            delay(450L)
+            onSearchSubmit(trimmed)
+        }
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("খেলোয়াড় খুঁজুন (যেমন: Messi, Jamal Bhuyan, Ronaldo)...") },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotBlank()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "মুছুন")
+                        }
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearchSubmit(query) }),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("player_global_search_input")
+            )
+            Button(
+                onClick = { onSearchSubmit(query) },
+                enabled = query.trim().length >= 2,
+                colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .height(54.dp)
+                    .testTag("player_global_search_btn")
+            ) {
+                Icon(Icons.Default.Search, contentDescription = "খুঁজুন")
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(quickPlayers, key = { it }) { star ->
+                FilterChip(
+                    selected = query.equals(star, ignoreCase = true),
+                    onClick = { onSearchSubmit(star) },
+                    label = { Text(star) },
+                    modifier = Modifier.testTag("player_quick_chip_$star")
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        when (resultsState) {
+            is UiState.Idle -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.PersonSearch,
+                            contentDescription = null,
+                            tint = Emerald600,
+                            modifier = Modifier.size(52.dp)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "বিশ্বের যেকোনো ফুটবলারের নাম লিখে সার্চ করুন",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "খেলোয়াড়ের ছবি, রেটিং, বায়ো, পরিসংখ্যান ও ক্যারিয়ারের সব অর্জন ও শিরোপা দেখতে পারবেন।",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+            is UiState.Loading -> {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = Emerald600)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("খেলোয়াড়ের তথ্য ও ছবি খোঁজা হচ্ছে...", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            is UiState.Error -> {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(resultsState.message, textAlign = TextAlign.Center)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = { onSearchSubmit(query) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
+                        ) {
+                            Text("আবার খুঁজুন")
+                        }
+                    }
+                }
+            }
+            is UiState.Success -> {
+                val list = resultsState.data
+                if (list.isEmpty()) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp)) {
+                        Text(
+                            text = "'$query' নামে কোনো ফুটবলার পাওয়া যায়নি। ইংরেজি বানান দিয়ে চেষ্টা করুন।",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(list, key = { "${it.source}_${it.athleteId}_${it.fullName}" }) { item ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPlayerClick(item) }
+                                    .testTag("player_search_result_${item.athleteId}")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                ) {
+                                    PlayerPhotoAvatar(
+                                        name = item.fullName,
+                                        photoUrl = item.headshotUrl,
+                                        fallbackPhotoUrl = item.fallbackHeadshotUrl,
+                                        sizeDp = 46,
+                                        jersey = item.jersey
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.fullName,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val sub = listOfNotNull(
+                                            item.teamName.takeIf { it.isNotBlank() },
+                                            item.position.takeIf { it.isNotBlank() },
+                                            item.leagueName.takeIf { it.isNotBlank() },
+                                            item.nationality.takeIf { it.isNotBlank() }
+                                        ).joinToString(" • ")
+                                        if (sub.isNotBlank()) {
+                                            Text(
+                                                text = sub,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "প্রোফাইল",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Emerald600
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = "বিস্তারিত দেখুন",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

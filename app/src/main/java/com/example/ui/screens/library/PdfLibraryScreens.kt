@@ -3,6 +3,7 @@ package com.example.ui.screens.library
 import android.content.Intent
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -20,11 +21,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Cancel
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -60,10 +67,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,32 +78,53 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.core.PdfDownloadState
 import com.example.core.PdfUtils
 import com.example.data.catalog.AcademicSeedCatalog
+import com.example.data.catalog.NuHonoursBookCatalog
 import com.example.data.model.Department
 import com.example.data.model.PdfResource
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HonoursTopBar
-import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
 fun AllDepartmentsPdfLibraryScreen(
     departments: List<Department>,
     pdfs: List<PdfResource>,
-    onDepartmentClick: (String) -> Unit,
+    onDepartmentYearClick: (String, Int) -> Unit,
     onOpenDownloads: () -> Unit,
-    onOpenPdfReader: (String) -> Unit
+    onOpenPdfReader: (String) -> Unit,
+    onOpenFullBook: (String) -> Unit = onOpenPdfReader,
+    onOpenExamResults: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    val filteredDepts = remember(departments, searchQuery) {
-        if (searchQuery.isBlank()) departments
-        else departments.filter {
+    val orderedDepartments = remember(departments) {
+        val priorityOrder = listOf(
+            "social_work", "history", "political_science", "accounting",
+            "marketing", "management", "finance_banking", "bangla", "english",
+            "economics", "sociology", "islamic_history", "philosophy",
+            "mathematics", "physics", "chemistry", "botany", "zoology",
+            "psychology", "geography", "statistics", "other_honours"
+        )
+        departments.sortedWith(
+            compareBy<Department> { dept ->
+                val idx = priorityOrder.indexOf(dept.id)
+                if (idx >= 0) idx else 100 + dept.sortOrder.toInt()
+            }
+        )
+    }
+
+    val filteredDepts = remember(orderedDepartments, searchQuery) {
+        if (searchQuery.isBlank()) orderedDepartments
+        else orderedDepartments.filter {
             it.nameBn.contains(searchQuery, ignoreCase = true) ||
                 it.nameEn.contains(searchQuery, ignoreCase = true) ||
                 it.code.contains(searchQuery, ignoreCase = true)
@@ -104,103 +132,199 @@ fun AllDepartmentsPdfLibraryScreen(
     }
     val matchingPdfs = remember(pdfs, searchQuery) {
         if (searchQuery.isBlank()) emptyList()
-        else pdfs.filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-                it.subjectName.contains(searchQuery, ignoreCase = true) ||
-                it.courseCode.contains(searchQuery, ignoreCase = true) ||
-                it.departmentName.contains(searchQuery, ignoreCase = true)
-        }.take(20)
+        else NuHonoursBookCatalog.sortByCourseCode(
+            pdfs.filter { NuHonoursBookCatalog.matchesBookQuery(it, searchQuery) }
+        ).take(40)
+    }
+    val popularCourseCodes = remember {
+        listOf("211501", "211901", "211903", "211905", "221109", "221901", "231901", "241901", "212501", "212201", "211001")
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         HonoursTopBar(
-            title = "সকল বিভাগের PDF লাইব্রেরি",
-            subtitle = "${departments.size} Departments • ${pdfs.size} Resources",
+            title = "National University Library",
+            subtitle = "জাতীয় বিশ্ববিদ্যালয় • কোড ও বিভাগ অনুযায়ী সম্পূর্ণ বই",
             actions = {
-                IconButton(onClick = onOpenDownloads, modifier = Modifier.testTag("library_downloads_button")) {
+                IconButton(
+                    onClick = onOpenExamResults,
+                    modifier = Modifier.testTag("library_exam_results_button")
+                ) {
+                    Icon(Icons.Default.Assessment, contentDescription = "সকল পরীক্ষার রেজাল্ট")
+                }
+                IconButton(
+                    onClick = onOpenDownloads,
+                    modifier = Modifier.testTag("library_downloads_button")
+                ) {
                     Icon(Icons.Default.Download, contentDescription = "Download Manager")
                 }
             }
         )
 
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("বিভাগ বা বিষয়ের PDF খুঁজুন (যেমন: বাংলা, English, Physics)...") },
+                    placeholder = { Text("বিষয় কোড (211901 / ২১১৯০১), বই বা বিভাগ খুঁজুন...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Cancel, contentDescription = "Clear")
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().testTag("pdf_library_dept_search")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pdf_library_dept_search")
                 )
+            }
+
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item {
+                        Text(
+                            text = "কোড খুঁজুন:",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0369A1),
+                            modifier = Modifier.padding(end = 2.dp)
+                        )
+                    }
+                    items(popularCourseCodes) { code ->
+                        val active = NuHonoursBookCatalog.normalizeDigits(searchQuery.trim()) == code
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                searchQuery = if (active) "" else code
+                            },
+                            label = { Text("$code (${toBanglaDigits(code)})", fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+
+            if (searchQuery.isBlank()) {
+                item {
+                    Card(
+                        onClick = onOpenExamResults,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF0369A1)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("library_exam_results_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Assessment,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "সকল পরীক্ষার রেজাল্ট পোর্টাল",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "NU Honours • SSC / HSC • BTEB • ভর্তি ফলাফল ও CGPA ক্যালকুলেটর",
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = "Open Exam Results",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
             }
 
             if (matchingPdfs.isNotEmpty()) {
                 item {
-                    Text("মিলে যাওয়া PDF সমূহ (${matchingPdfs.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "কোড ও নাম অনুযায়ী বই (${matchingPdfs.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 items(matchingPdfs, key = { "search_pdf_${it.id}" }) { pdf ->
                     Card(
-                        onClick = { onOpenPdfReader(pdf.id) },
+                        onClick = { onOpenFullBook(pdf.id) },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.MenuBook, contentDescription = null, tint = Color(0xFF0284C7))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(pdf.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = "${pdf.departmentName} • Year ${pdf.yearNumber} • ${pdf.subjectName}",
+                                    text = pdf.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${pdf.departmentName} • Year ${pdf.yearNumber}" +
+                                        if (pdf.courseCode.isNotBlank()) " • কোডঃ ${pdf.courseCode} (${toBanglaDigits(pdf.courseCode)})" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
-                    }
-                }
-            }
-
-            if (pdfs.isNotEmpty() && searchQuery.isBlank()) {
-                item {
-                    Text("Recent PDFs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(pdfs.take(5), key = { it.id }) { pdf ->
-                            Card(
-                                onClick = { onOpenPdfReader(pdf.id) },
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                                modifier = Modifier.width(220.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(pdf.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(pdf.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(pdf.departmentName, style = MaterialTheme.typography.bodySmall)
-                                }
+                            IconButton(onClick = { onOpenPdfReader(pdf.id) }) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = "Read PDF", tint = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
                 }
             }
 
-            item {
-                Text("Select Honours Department", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            }
-
             items(filteredDepts, key = { it.id }) { dept ->
-                val count = pdfs.count { it.departmentId == dept.id }
+                val meta = remember(dept.id) {
+                    NuHonoursBookCatalog.metaForDepartment(dept.id, dept.nameBn, dept.nameEn)
+                }
+                val accentColor = remember(meta.accentColorHex) { Color(meta.accentColorHex) }
+                val totalBooks = remember(pdfs, dept.id) {
+                    pdfs.count { it.departmentId == dept.id }
+                }
+
                 Card(
-                    onClick = { onDepartmentClick(dept.id) },
+                    onClick = { onDepartmentYearClick(dept.id, 1) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(16.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("dept_card_${dept.id}")
@@ -208,37 +332,64 @@ fun AllDepartmentsPdfLibraryScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            color = if (dept.hasStructuredSolution) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(46.dp)
+                        NuDepartmentBookCoverBadge(
+                            deptNameBn = meta.badgeTitleBn,
+                            accentColor = accentColor
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Surface(
+                                color = accentColor,
+                                shape = RoundedCornerShape(4.dp)
+                            ) {
                                 Text(
-                                    text = dept.code.ifBlank { dept.nameEn.take(3).uppercase() },
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = meta.degreeTag,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (dept.hasStructuredSolution) Color.White else MaterialTheme.colorScheme.primary
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                 )
                             }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(dept.nameBn, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text(dept.nameEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
                             Text(
-                                text = "$count PDF",
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                text = meta.englishHeaderTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = meta.badgeTitleBn,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Total $totalBooks books in 4 years of education.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                (1..4).forEach { yr ->
+                                    CircularYearButton(
+                                        yearNumber = yr,
+                                        onClick = { onDepartmentYearClick(dept.id, yr) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -250,6 +401,7 @@ fun AllDepartmentsPdfLibraryScreen(
 @Composable
 fun DepartmentPdfScreen(
     department: Department?,
+    initialYear: Int = 1,
     pdfs: List<PdfResource>,
     downloadStates: Map<String, PdfDownloadState>,
     isDownloadedCheck: (PdfResource) -> Boolean,
@@ -257,112 +409,295 @@ fun DepartmentPdfScreen(
     onBackClick: () -> Unit,
     onOpenPdfReader: (String) -> Unit,
     onDownloadPdf: (PdfResource) -> Unit,
-    onCancelDownload: (String) -> Unit
+    onCancelDownload: (String) -> Unit,
+    onOpenFullBook: (String) -> Unit = onOpenPdfReader
 ) {
-    var selectedYear by remember { mutableIntStateOf(0) } // 0 = All Years
+    var selectedYear by remember(department?.id, initialYear) {
+        mutableIntStateOf(initialYear.coerceIn(0, 4))
+    }
     var selectedCategory by remember { mutableStateOf("All") }
+    var selectedCode by remember(department?.id, selectedYear) { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf("") }
 
-    val deptPdfs = remember(pdfs, department?.id, selectedYear, selectedCategory, searchQuery) {
-        pdfs.filter { pdf ->
-            (department == null || pdf.departmentId == department.id) &&
-                (selectedYear == 0 || pdf.yearNumber == selectedYear.toLong()) &&
-                (selectedCategory == "All" || pdf.category.equals(selectedCategory, ignoreCase = true)) &&
-                (searchQuery.isBlank() ||
-                    pdf.title.contains(searchQuery, ignoreCase = true) ||
-                    pdf.subjectName.contains(searchQuery, ignoreCase = true) ||
-                    pdf.courseCode.contains(searchQuery, ignoreCase = true))
+    val meta = remember(department?.id) {
+        NuHonoursBookCatalog.metaForDepartment(
+            departmentId = department?.id.orEmpty(),
+            fallbackBn = department?.nameBn ?: "বিভাগীয় লাইব্রেরি",
+            fallbackEn = department?.nameEn ?: "Honours Department"
+        )
+    }
+    val accentColor = remember(meta.accentColorHex) { Color(meta.accentColorHex) }
+
+    val yearScopedPdfs = remember(pdfs, department?.id, selectedYear) {
+        NuHonoursBookCatalog.sortByCourseCode(
+            pdfs.filter { pdf ->
+                (department == null || pdf.departmentId == department.id) &&
+                    (selectedYear == 0 || pdf.yearNumber == selectedYear.toLong())
+            }
+        )
+    }
+    val availableCodes = remember(yearScopedPdfs) {
+        yearScopedPdfs.map { it.courseCode }.filter { it.isNotBlank() }.distinct()
+    }
+
+    val deptPdfs = remember(yearScopedPdfs, selectedCategory, selectedCode, searchQuery) {
+        yearScopedPdfs.filter { pdf ->
+            (selectedCategory == "All" || pdf.category.equals(selectedCategory, ignoreCase = true)) &&
+                (selectedCode == "All" || pdf.courseCode == selectedCode) &&
+                NuHonoursBookCatalog.matchesBookQuery(pdf, searchQuery)
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        HonoursTopBar(
-            title = department?.nameBn ?: "Department PDFs",
-            subtitle = department?.nameEn ?: "PDF Library",
-            onBackClick = onBackClick
-        )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF3F6FB))
+    ) {
+        // Signature bright azure header banner matching Reference Screenshot 2
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF0284C7), Color(0xFF0EA5E9))
+                    )
+                )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 0.dp, top = 8.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBackClick) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
+                    Text(
+                        text = meta.englishHeaderTitle,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = meta.badgeTitleBn,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "কোড অনুযায়ী সাজানো সকল বিষয় ও বই (${deptPdfs.size})",
+                        color = Color.White.copy(alpha = 0.92f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
 
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("বিষয়, কোর্স কোড বা PDF খুঁজুন...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().testTag("dept_pdf_search_input")
-            )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(selected = selectedYear == 0, onClick = { selectedYear = 0 }, label = { Text("All Years") })
-                }
-                items(4) { idx ->
-                    val yr = idx + 1
-                    FilterChip(selected = selectedYear == yr, onClick = { selectedYear = yr }, label = { Text("Year $yr") })
-                }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    FilterChip(selected = selectedCategory == "All", onClick = { selectedCategory = "All" }, label = { Text("All Categories") })
-                }
-                items(AcademicSeedCatalog.pdfCategories) { cat ->
-                    FilterChip(selected = selectedCategory == cat, onClick = { selectedCategory = cat }, label = { Text(cat) })
+                // Top-right white curved Year badge
+                Surface(
+                    color = Color.White.copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 24.dp),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        val yrTop = when (selectedYear) {
+                            1 -> "1st"
+                            2 -> "2nd"
+                            3 -> "3rd"
+                            4 -> "4th"
+                            else -> "All"
+                        }
+                        Text(
+                            text = yrTop,
+                            color = Color(0xFF0F172A),
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontStyle = FontStyle.Italic
+                        )
+                        Text(
+                            text = "Year",
+                            color = Color(0xFF334155),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontStyle = FontStyle.Italic
+                        )
+                    }
                 }
             }
         }
 
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        // Year, Code & Search Filter Controls
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(4) { idx ->
+                    val yr = idx + 1
+                    FilterChip(
+                        selected = selectedYear == yr,
+                        onClick = { selectedYear = yr },
+                        label = { Text(ordinalYearLabel(yr)) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedYear == 0,
+                        onClick = { selectedYear = 0 },
+                        label = { Text("All Years") }
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("বিষয়, বিষয় কোড (যেমন 211901 বা ২১১৯০১) খুঁজুন...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotBlank()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Default.Cancel, contentDescription = "Clear")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("dept_pdf_search_input")
+            )
+            if (availableCodes.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedCode == "All",
+                            onClick = { selectedCode = "All" },
+                            label = { Text("সব কোড (${availableCodes.size})") }
+                        )
+                    }
+                    items(availableCodes) { code ->
+                        FilterChip(
+                            selected = selectedCode == code,
+                            onClick = { selectedCode = if (selectedCode == code) "All" else code },
+                            label = { Text("$code (${toBanglaDigits(code)})") }
+                        )
+                    }
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedCategory == "All",
+                        onClick = { selectedCategory = "All" },
+                        label = { Text("All (${deptPdfs.size})") }
+                    )
+                }
+                items(AcademicSeedCatalog.pdfCategories) { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = cat },
+                        label = { Text(cat) }
+                    )
+                }
+            }
+        }
+
+        // 2-Column Geometric Book Cover Grid
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxSize()
         ) {
             if (deptPdfs.isEmpty()) {
-                item {
+                item(span = { GridItemSpan(2) }) {
                     EmptyStateView(
                         icon = Icons.Default.PictureAsPdf,
-                        title = "No PDFs in this filter yet",
-                        message = "Administrators can upload PDF books, class notes, lecture sheets, and previous-year papers for ${department?.nameBn ?: "this department"} from Content Management."
+                        title = "এই ফিল্টারে কোনো বই পাওয়া যায়নি",
+                        message = "অন্য বর্ষ বা 'All Years' নির্বাচন করে দেখুন।"
                     )
                 }
             } else {
-                items(deptPdfs, key = { it.id }) { pdf ->
+                gridItems(deptPdfs, key = { it.id }) { pdf ->
                     val dlState = downloadStates[pdf.id]
                     val isOffline = remember(pdf.id, offlineRefreshTick, dlState) { isDownloadedCheck(pdf) }
+                    val englishSubtitle = remember(pdf.description) {
+                        pdf.description.substringBefore("•").trim()
+                    }
 
                     Card(
-                        onClick = { onOpenPdfReader(pdf.id) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        onClick = { onOpenFullBook(pdf.id) },
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("nu_book_card_${pdf.id}")
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(pdf.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "Year ${pdf.yearNumber} • ${pdf.subjectName} • ${pdf.category}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (isOffline) {
-                                    Icon(
-                                        Icons.Default.CheckCircle,
-                                        contentDescription = "Available offline",
-                                        tint = Color(0xFF059669),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            NuSubjectBookCover(
+                                titleBn = pdf.subjectName.ifBlank { pdf.title },
+                                accentColor = accentColor
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            if (pdf.courseCode.isNotBlank()) {
+                                Text(
+                                    text = "বিষয় কোডঃ ${toBanglaDigits(pdf.courseCode)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF475569),
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
                             }
-                            if (pdf.description.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(pdf.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = pdf.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (englishSubtitle.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = englishSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF64748B),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
+
                             if (dlState is PdfDownloadState.Downloading) {
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
                                 LinearProgressIndicator(
                                     progress = { dlState.progressPercent / 100f },
                                     modifier = Modifier.fillMaxWidth()
@@ -372,26 +707,46 @@ fun DepartmentPdfScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Downloading ${dlState.progressPercent}%", style = MaterialTheme.typography.labelSmall)
+                                    Text("${dlState.progressPercent}%", fontSize = 11.sp)
                                     IconButton(onClick = { onCancelDownload(pdf.id) }) {
-                                        Icon(Icons.Default.Cancel, contentDescription = "Cancel download")
+                                        Icon(Icons.Default.Cancel, contentDescription = "Cancel", modifier = Modifier.size(18.dp))
                                     }
                                 }
-                            } else if (dlState is PdfDownloadState.Failed) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                ErrorStateCard(message = dlState.message, onRetry = { onDownloadPdf(pdf) })
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { onOpenPdfReader(pdf.id) }, modifier = Modifier.weight(1f)) {
-                                    Text("Read PDF")
+
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    onClick = { onOpenFullBook(pdf.id) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFF0284C7),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "পূর্ণ বই পড়ুন",
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                                    )
                                 }
-                                if (!isOffline) {
-                                    OutlinedButton(onClick = { onDownloadPdf(pdf) }, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Save Offline")
+                                Spacer(modifier = Modifier.width(4.dp))
+                                IconButton(
+                                    onClick = {
+                                        if (isOffline) onOpenPdfReader(pdf.id) else onDownloadPdf(pdf)
                                     }
+                                ) {
+                                    Icon(
+                                        imageVector = if (isOffline) Icons.Default.CheckCircle else Icons.Default.PictureAsPdf,
+                                        contentDescription = if (isOffline) "Read Offline PDF" else "Save PDF Offline",
+                                        tint = if (isOffline) Color(0xFF059669) else Color(0xFF0369A1),
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }

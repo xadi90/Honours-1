@@ -9,6 +9,7 @@ import com.example.core.PdfUtils
 import com.example.core.PreferencesManager
 import com.example.core.toUserFriendlyFirestoreMessage
 import com.example.data.catalog.AcademicSeedCatalog
+import com.example.data.catalog.NuFullBookContentBuilder
 import com.example.data.model.CatalogMetaConfig
 import com.example.data.model.Chapter
 import com.example.data.model.Department
@@ -143,35 +144,15 @@ class AcademicViewModel(
             }
             return finalResult
         }
-        // Starter or metadata-only PDF -> materialize clean offline study guide PDF so PdfRenderer always opens cleanly
-        val body = buildString {
-            appendLine("National University (NU) Honours Academic Resource")
-            appendLine("Department: ${pdf.departmentName.ifBlank { pdf.departmentId }}")
-            appendLine("Honours Year: Year ${pdf.yearNumber}")
-            appendLine("Subject / Paper: ${pdf.subjectName} (${pdf.courseCode.ifBlank { "NU Core" }})")
-            appendLine("Category: ${pdf.category}")
-            appendLine()
-            appendLine("1. Course & Resource Overview")
-            appendLine(pdf.description.ifBlank { "National University Honours study guide managed via Honours Solution." })
-            appendLine()
-            appendLine("2. NU Honours Exam Structure & Preparation Strategy")
-            appendLine("- Part A (Brief Questions - 10 marks): Memorize definitions, key scholars, dates, and constitutional/core concepts.")
-            appendLine("- Part B (Short Questions - 20 marks): Write structured 1.5-2 page answers with clear headings and examples.")
-            appendLine("- Part C (Broad Essay Questions - 50 marks): Include Bhumika, Theorists/Definitions, Core Analysis, Critical Evaluation, and Uposhonghar.")
-            appendLine()
-            appendLine("3. Smart Study Workflow in Honours Solution")
-            appendLine("- Open 'AI প্রশ্ন সমাধান' and select Year ${pdf.yearNumber} (${pdf.subjectName}) to generate exam-ready Bangla or English answers.")
-            appendLine("- Practice timed MCQ sets & review previous-year NU board questions before exams.")
-            appendLine("- Bookmark key pages here for instant offline revision.")
-            appendLine()
-            appendLine("Live Sync Notice: Whenever Admin uploads or updates the full PDF in Content Management, your app updates automatically.")
-        }
+        // Starter or full-book resource without remote pdfUrl -> materialize full multi-chapter textbook PDF
+        val chapters = NuFullBookContentBuilder.buildFullBookChapters(pdf)
+        val fullTextbookBody = NuFullBookContentBuilder.toFullTextbookPdfString(pdf, chapters)
         val generated = PdfUtils.createStudyGuidePdf(
             context = appContext,
             fileName = destFile.name,
             title = pdf.title,
-            subtitle = "${pdf.departmentName} • Year ${pdf.yearNumber} • ${pdf.category}",
-            body = body
+            subtitle = "${pdf.departmentName} • Year ${pdf.yearNumber} • Code ${pdf.courseCode.ifBlank { "NU" }}",
+            body = fullTextbookBody
         )
         _offlineRefreshTick.update { it + 1 }
         return Result.success(generated)

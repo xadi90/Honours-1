@@ -543,6 +543,93 @@ class FootballRepositoryUnitTest {
         assertEquals("গোল", detail.seasonStats[1].label)
         assertEquals("9", detail.seasonStats[1].value)
         assertEquals(1, detail.matchStats.size)
+        assertTrue("Expected computed season rating to be populated", detail.rating.isNotBlank())
+    }
+
+    @Test
+    fun computePerformanceRating_calculatesMatchRatingsWhenEspnOmitsRating() {
+        assertEquals("8.7", FootballRepository.computePerformanceRating("8.7", 1, 0, 0, 0, 1, 1, 0, isStarter = true, playedInMatch = true, subbedIn = false))
+        val scorerRating = FootballRepository.computePerformanceRating("", 2, 1, 0, 0, 4, 3, 0, isStarter = true, playedInMatch = true, subbedIn = false)
+        assertTrue("Goal+Assist starter rating should be high: $scorerRating", (scorerRating.toDoubleOrNull() ?: 0.0) >= 8.5)
+        val benchUnused = FootballRepository.computePerformanceRating("", 0, 0, 0, 0, 0, 0, 0, isStarter = false, playedInMatch = false, subbedIn = false)
+        assertEquals("", benchUnused)
+    }
+
+    @Test
+    fun parsePlayerSearchJson_andWikipediaSearchJson_parsePlayersCleanly() {
+        val espnSearchJson = """
+            {
+              "items": [
+                {
+                  "id": "45843",
+                  "sport": "soccer",
+                  "displayName": "Lionel Messi",
+                  "shortName": "L. Messi",
+                  "jersey": "10",
+                  "position": {"displayName": "Forward"},
+                  "teamRelationships": [
+                    {"core": {"displayName": "Inter Miami CF"}}
+                  ]
+                },
+                {
+                  "id": "999",
+                  "sport": "basketball",
+                  "displayName": "LeBron James"
+                }
+              ]
+            }
+        """.trimIndent()
+        val espnPlayers = repo.parsePlayerSearchJson(espnSearchJson)
+        assertEquals(1, espnPlayers.size)
+        assertEquals("Lionel Messi", espnPlayers[0].fullName)
+        assertEquals("Inter Miami CF", espnPlayers[0].teamName)
+        assertEquals("https://a.espncdn.com/i/headshots/soccer/players/full/45843.png", espnPlayers[0].headshotUrl)
+
+        val wikiSearchJson = """
+            {
+              "query": {
+                "pages": [
+                  {
+                    "title": "Jamal Bhuyan",
+                    "description": "Bangladeshi footballer (born 1990)",
+                    "thumbnail": {"source": "https://upload.wikimedia.org/wikipedia/commons/thumb/j/jb.jpg"}
+                  },
+                  {
+                    "title": "Lionel Messi (song)",
+                    "description": "2023 pop song"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val wikiPlayers = repo.parseWikipediaSearchJson(wikiSearchJson)
+        assertEquals(1, wikiPlayers.size)
+        assertEquals("wiki:Jamal Bhuyan", wikiPlayers[0].athleteId)
+        assertEquals("https://upload.wikimedia.org/wikipedia/commons/thumb/j/jb.jpg", wikiPlayers[0].headshotUrl)
+    }
+
+    @Test
+    fun parseWikipediaHonoursWikitext_extractsClubInternationalAndIndividualAwards() {
+        val wikitext = """
+            === Club ===
+            ;[[FC Barcelona|Barcelona]]
+            * [[La Liga]]: [[2004–05 La Liga|2004–05]], [[2005–06 La Liga|2005–06]]
+            * [[UEFA Champions League]]: 2005–06, 2008–09, 2010–11, 2014–15
+
+            === International ===
+            ;Argentina
+            * [[FIFA World Cup]]: [[2022 FIFA World Cup|2022]]
+            * [[Copa América]]: 2021, 2024
+
+            === Individual ===
+            * [[Ballon d'Or]]: 2009, 2010, 2011, 2012, 2015, 2019, 2021, 2023
+        """.trimIndent()
+
+        val achievements = repo.parseWikipediaHonoursWikitext(wikitext)
+        assertEquals(5, achievements.size)
+        assertTrue(achievements.any { it.category == "ক্লাব শিরোপা" && it.title.contains("La Liga") && it.title.contains("Barcelona") })
+        assertTrue(achievements.any { it.category == "আন্তর্জাতিক শিরোপা" && it.title.contains("FIFA World Cup") && it.detail.contains("2022") })
+        assertTrue(achievements.any { it.category == "ব্যক্তিগত অ্যাওয়ার্ড" && it.title.contains("Ballon d'Or") })
     }
 }
 

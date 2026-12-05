@@ -441,8 +441,8 @@ fun McqPracticeScreen(
             )
         }
     }
-    var customTopic by remember { mutableStateOf("রাষ্ট্রবিজ্ঞান ও বাংলাদেশের সংবিধান") }
-    var selectedYearLabel by remember { mutableStateOf("অনার্স ১ম বর্ষ") }
+    var customTopic by remember { mutableStateOf("সাধারণ জ্ঞান ও বাংলাদেশের সংবিধান") }
+    var selectedYearLabel by remember { mutableStateOf("সাধারণ (সব বিষয়)") }
     val selectedOptions = remember { mutableStateMapOf<Int, Int>() }
 
     val aiList = (generatedMcqsState as? UiState.Success)?.data ?: emptyList()
@@ -481,19 +481,19 @@ fun McqPracticeScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Gemini AI দিয়ে নতুন MCQ তৈরি করুন",
+                            text = "Gemini AI দিয়ে যেকোনো বিষয়ের MCQ তৈরি করুন",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
                         OutlinedTextField(
                             value = customTopic,
                             onValueChange = { customTopic = it },
-                            label = { Text("বিষয় বা অধ্যায়ের নাম লিখুন") },
+                            label = { Text("বিষয়, অধ্যায় বা যেকোনো টপিক লিখুন") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(listOf("অনার্স ১ম বর্ষ", "অনার্স ২য় বর্ষ", "অনার্স ৩য় বর্ষ", "অনার্স ৪র্থ বর্ষ")) { yr ->
+                            items(listOf("সাধারণ (সব বিষয়)", "অনার্স ১ম বর্ষ", "অনার্স ২য় বর্ষ", "অনার্স ৩য় বর্ষ", "অনার্স ৪র্থ বর্ষ")) { yr ->
                                 FilterChip(
                                     selected = selectedYearLabel == yr,
                                     onClick = { selectedYearLabel = yr },

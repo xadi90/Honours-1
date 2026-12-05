@@ -45,6 +45,7 @@ data class MatchScorerPreview(
     val playerName: String,
     val playerId: String = "",
     val playerPhotoUrl: String = "",
+    val fallbackPhotoUrl: String = "",
     val clock: String,
     val teamId: String,
     val isOwnGoal: Boolean = false,
@@ -89,7 +90,8 @@ data class MatchTimelineEvent(
     val secondaryText: String = "",
     val primaryPlayerId: String = "",
     val primaryPlayerName: String = "",
-    val primaryPlayerPhotoUrl: String = ""
+    val primaryPlayerPhotoUrl: String = "",
+    val primaryPlayerFallbackPhotoUrl: String = ""
 )
 
 data class MatchLineupPlayer(
@@ -100,6 +102,7 @@ data class MatchLineupPlayer(
     val position: String,
     val positionName: String = "",
     val headshotUrl: String = "",
+    val fallbackHeadshotUrl: String = "",
     val nationality: String = "",
     val flagUrl: String = "",
     val formationPlace: Int = 0,
@@ -182,6 +185,27 @@ data class PlayerStatBox(
     val value: String
 )
 
+data class PlayerAchievementItem(
+    val title: String,
+    val detail: String = "",
+    val category: String = "অর্জন"
+)
+
+data class PlayerSearchResult(
+    val athleteId: String,
+    val fullName: String,
+    val displayName: String,
+    val teamName: String = "",
+    val leagueName: String = "",
+    val leagueSlug: String = "eng.1",
+    val position: String = "",
+    val jersey: String = "",
+    val headshotUrl: String = "",
+    val fallbackHeadshotUrl: String = "",
+    val nationality: String = "",
+    val source: String = "espn"
+)
+
 data class FootballPlayerDetail(
     val athleteId: String,
     val leagueSlug: String,
@@ -190,6 +214,8 @@ data class FootballPlayerDetail(
     val jersey: String = "",
     val position: String = "",
     val headshotUrl: String = "",
+    val fallbackHeadshotUrl: String = "",
+    val rating: String = "",
     val teamId: String = "",
     val teamName: String = "",
     val teamLogoUrl: String = "",
@@ -202,9 +228,11 @@ data class FootballPlayerDetail(
     val weight: String = "",
     val foot: String = "",
     val seasonLabel: String = "",
+    val careerSummary: String = "",
     val bioItems: List<PlayerStatBox> = emptyList(),
     val seasonStats: List<PlayerStatBox> = emptyList(),
-    val matchStats: List<PlayerStatBox> = emptyList()
+    val matchStats: List<PlayerStatBox> = emptyList(),
+    val achievements: List<PlayerAchievementItem> = emptyList()
 )
 
 data class SquadPlayerItem(
@@ -215,6 +243,8 @@ data class SquadPlayerItem(
     val positionGroup: String = "", // Goalkeeper, Defender, Midfielder, Forward
     val positionAbbr: String = "",
     val headshotUrl: String = "",
+    val fallbackHeadshotUrl: String = "",
+    val rating: String = "",
     val age: String = "",
     val height: String = "",
     val weight: String = "",

@@ -53,15 +53,29 @@ object AcademicSeedCatalog {
     )
 
     val starterSubjects: List<Subject> = listOf(
-        Subject("pol_y1_1", "political_science", 1, "PS-101 (Editable)", "রাজনৈতিক তত্ত্ব পরিচিতি", "Introduction to Political Theory", 4, "Starter template — verify & update exact NU course code via Content Management."),
-        Subject("pol_y1_2", "political_science", 1, "PS-102 (Editable)", "পাশ্চাত্য রাষ্ট্রচিন্তা", "Western Political Thought", 4, "Starter template — editable from Admin Panel."),
-        Subject("pol_y1_3", "political_science", 1, "PS-103 (Editable)", "প্রধান প্রধান বৈদেশিক সরকার", "Major Foreign Governments", 4, "Starter template — editable from Admin Panel."),
-        Subject("pol_y2_1", "political_science", 2, "PS-201 (Editable)", "বাংলাদেশের সরকার ও রাজনীতি", "Government and Politics of Bangladesh", 4, "Starter template — editable from Admin Panel."),
-        Subject("pol_y2_2", "political_science", 2, "PS-202 (Editable)", "প্রাচ্যের রাষ্ট্রচিন্তা", "Oriental Political Thought", 4, "Starter template — editable from Admin Panel."),
-        Subject("pol_y3_1", "political_science", 3, "PS-301 (Editable)", "আন্তর্জাতিক রাজনীতি ও সংগঠন", "International Politics & Organization", 4, "Starter template — editable from Admin Panel."),
-        Subject("pol_y3_2", "political_science", 3, "PS-302 (Editable)", "লোক প্রশাসন পরিচিতি", "Introduction to Public Administration", 4, "Starter template — editable from Admin Panel."),
-        Subject("pol_y4_1", "political_science", 4, "PS-401 (Editable)", "আধুনিক রাজনৈতিক তত্ত্ব ও বিশ্লেষণ", "Modern Political Theory & Analysis", 4, "Starter template — editable from Admin Panel."),
-        Subject("pol_y4_2", "political_science", 4, "PS-402 (Editable)", "বাংলাদেশের বৈদেশিক সম্পর্ক ও পররাষ্ট্রনীতি", "Foreign Relations & Foreign Policy of Bangladesh", 4, "Starter template — editable from Admin Panel.")
+        // 1st Year NU Political Science
+        Subject("pol_y1_1", "political_science", 1, "211901", "রাজনৈতিক প্রতিষ্ঠান ও সংগঠন", "Political Institutions and Organizations", 4, "NU Course Code 211901 — রাষ্ট্র, সার্বভৌমত্ব, সংবিধান, শাসনব্যবস্থা ও রাজনৈতিক দল।"),
+        Subject("pol_y1_2", "political_science", 1, "211903", "পাশ্চাত্যের রাষ্ট্রচিন্তা", "Western Political Thought", 4, "NU Course Code 211903 — প্লেটো, অ্যারিস্টটল, ম্যাকিয়াভেলি, হবস, লক, রুশো ও জে.এস. মিল।"),
+        Subject("pol_y1_3", "political_science", 1, "211905", "প্রধান প্রধান বৈদেশিক সরকার (যুক্তরাজ্য, যুক্তরাষ্ট্র ও ফ্রান্স)", "Major Foreign Governments: UK, USA & France", 4, "NU Course Code 211905 — তুলনামূলক শাসনব্যবস্থা ও সাংবিধানিক কাঠামো।"),
+        Subject("pol_y1_4", "political_science", 1, "211907", "লোক প্রশাসনের পরিচিতি", "Introduction to Public Administration", 4, "NU Course Code 211907 — প্রশাসনিক সংগঠন, আমলাতন্ত্র, নেতৃত্ব ও নিয়ন্ত্রণ।"),
+        Subject("pol_y1_5", "political_science", 1, "211501", "স্বাধীন বাংলাদেশের অভ্যুদয়ের ইতিহাস", "History of the Emergence of Independent Bangladesh", 4, "NU Course Code 211501 — সকল বিভাগের ১ম বর্ষ আবশ্যিক কোর্স।"),
+        // 2nd Year NU Political Science
+        Subject("pol_y2_1", "political_science", 2, "221901", "ব্রিটিশ ভারতের রাজনৈতিক ও সাংবিধানিক উন্নয়ন (১৭৫৭-১৯৪৭)", "Political & Constitutional Development in British India", 4, "NU Course Code 221901 — বঙ্গভঙ্গ, লাহোর প্রস্তাব, ভারত শাসন আইন ও ১৯৪৭ স্বাধীনতা।"),
+        Subject("pol_y2_2", "political_science", 2, "221903", "বাংলাদেশের রাজনৈতিক অর্থনীতি", "Political Economy of Bangladesh", 4, "NU Course Code 221903 — কৃষি, শিল্প, বাজেট ও উন্নয়ন অর্থনীতি।"),
+        Subject("pol_y2_3", "political_science", 2, "221905", "রাজনীতি ও উন্নয়নে নারী", "Women in Politics and Development", 4, "NU Course Code 221905 — নারীর ক্ষমতায়ন, নেতৃত্ব ও জেন্ডার বাজেটিং।"),
+        Subject("pol_y2_4", "political_science", 2, "221907", "প্রাচ্যের রাষ্ট্রচিন্তা", "Oriental Political Thought", 4, "NU Course Code 221907 — আল-ফারাবি, ইবনে খালদুন, কৌটিল্য ও কনফুসিয়াস।"),
+        Subject("pol_y2_5", "political_science", 2, "221109", "ইংরেজি (আবশ্যিক)", "English (Compulsory)", 0, "NU Course Code 221109 — অনার্স ২য় বর্ষের আবশ্যিক ইংরেজি (Non-credit)।"),
+        // 3rd Year NU Political Science
+        Subject("pol_y3_1", "political_science", 3, "231901", "বাংলাদেশের রাজনৈতিক ও সাংবিধানিক উন্নয়ন (১৯৭১-বর্তমান)", "Political & Constitutional Development in Bangladesh", 4, "NU Course Code 231901 — ১৯৭২ সংবিধান, মৌলিক অধিকার ও সাংবিধানিক সংশোধনী।"),
+        Subject("pol_y3_2", "political_science", 3, "231903", "আন্তর্জাতিক রাজনীতির মূলনীতি", "Fundamentals of International Politics", 4, "NU Course Code 231903 — জাতীয় শক্তি, ভারসাম্য, জাতিসংঘ ও পররাষ্ট্রনীতি।"),
+        Subject("pol_y3_3", "political_science", 3, "231905", "দক্ষিণ এশিয়ার সরকার ও রাজনীতি", "Government and Politics in South Asia", 4, "NU Course Code 231905 — ভারত, পাকিস্তান, নেপাল ও শ্রীলঙ্কার শাসনব্যবস্থা।"),
+        Subject("pol_y3_4", "political_science", 3, "231911", "বাংলাদেশের লোক প্রশাসন", "Public Administration in Bangladesh", 4, "NU Course Code 231911 — সচিবালয়, বিসিএস ও মাঠ প্রশাসন।"),
+        Subject("pol_y3_5", "political_science", 3, "231913", "গবেষণা পদ্ধতি ও পরিসংখ্যান", "Research Methodology and Statistics", 4, "NU Course Code 231913 — সামাজিক গবেষণা, স্যাম্পলিং ও পরিসংখ্যান।"),
+        // 4th Year NU Political Science
+        Subject("pol_y4_1", "political_science", 4, "241901", "রাজনৈতিক তত্ত্ব: পরিবর্তন ও ধারাবাহিকতা", "Political Theories: Changes and Continuities", 4, "NU Course Code 241901 — সিস্টেম তত্ত্ব, বহুত্ববাদ ও আধুনিক রাজনৈতিক বিশ্লেষণ।"),
+        Subject("pol_y4_2", "political_science", 4, "241903", "বাংলাদেশের স্থানীয় সরকার ও গ্রামীণ উন্নয়ন", "Local Government and Rural Development in Bangladesh", 4, "NU Course Code 241903 — ইউনিয়ন, উপজেলা, জেলা পরিষদ ও পল্লী উন্নয়ন।"),
+        Subject("pol_y4_3", "political_science", 4, "241911", "বাংলাদেশের বৈদেশিক সম্পর্ক", "Foreign Relations of Bangladesh", 4, "NU Course Code 241911 — বাংলাদেশের পররাষ্ট্রনীতি, সার্ক, বিমসটেক ও কূটনীতি।"),
+        Subject("pol_y4_4", "political_science", 4, "241917", "আধুনিক রাষ্ট্রচিন্তা", "Modern Political Thought", 4, "NU Course Code 241917 — হেগেল, কার্ল মার্ক্স, লেনিন ও গ্রামসি।")
     )
 
     val starterChapters: List<Chapter> = listOf(
@@ -115,8 +129,8 @@ object AcademicSeedCatalog {
             departmentId = "political_science",
             yearNumber = 1,
             subjectId = "pol_y1_1",
-            subjectName = "রাজনৈতিক তত্ত্ব পরিচিতি",
-            courseCode = "PS-101",
+            subjectName = "রাজনৈতিক প্রতিষ্ঠান ও সংগঠন",
+            courseCode = "211901",
             questionType = "previous_year",
             examYear = "2023",
             partLabel = "খ-বিভাগ (সংক্ষিপ্ত)",
@@ -130,7 +144,7 @@ object AcademicSeedCatalog {
             yearNumber = 1,
             subjectId = "pol_y1_2",
             subjectName = "পাশ্চাত্য রাষ্ট্রচিন্তা",
-            courseCode = "PS-102",
+            courseCode = "211903",
             questionType = "previous_year",
             examYear = "2023",
             partLabel = "গ-বিভাগ (রচনামূলক)",
@@ -141,10 +155,10 @@ object AcademicSeedCatalog {
         StudyQuestion(
             id = "q_sug_1",
             departmentId = "political_science",
-            yearNumber = 2,
-            subjectId = "pol_y2_1",
-            subjectName = "বাংলাদেশের সরকার ও রাজনীতি",
-            courseCode = "PS-201",
+            yearNumber = 3,
+            subjectId = "pol_y3_1",
+            subjectName = "বাংলাদেশের রাজনৈতিক ও সাংবিধানিক উন্নয়ন",
+            courseCode = "231901",
             questionType = "suggestion",
             examYear = "Target Exam",
             partLabel = "গ-বিভাগ সাজেশন",
@@ -156,9 +170,9 @@ object AcademicSeedCatalog {
             id = "q_mcq_1",
             departmentId = "political_science",
             yearNumber = 1,
-            subjectId = "pol_y1_1",
-            subjectName = "রাজনৈতিক তত্ত্ব পরিচিতি",
-            courseCode = "PS-101",
+            subjectId = "pol_y1_2",
+            subjectName = "পাশ্চাত্য রাষ্ট্রচিন্তা",
+            courseCode = "211903",
             questionType = "mcq",
             prompt = "'Politics' গ্রন্থটির রচয়িতা কে?",
             options = listOf("প্লেটো", "অ্যারিস্টটল", "সক্রেটিস", "ম্যাকিয়াভেলি"),
@@ -172,7 +186,7 @@ object AcademicSeedCatalog {
             yearNumber = 1,
             subjectId = "pol_y1_2",
             subjectName = "পাশ্চাত্য রাষ্ট্রচিন্তা",
-            courseCode = "PS-102",
+            courseCode = "211903",
             questionType = "mcq",
             prompt = "মন্টেস্কু কোন তত্ত্বের জন্য বিখ্যাত?",
             options = listOf("সামাজিক চুক্তি তত্ত্ব", "ক্ষমতা স্বতন্ত্রীকরণ নীতি", "সার্বভৌমত্ব তত্ত্ব", "উপযোগবাদ"),
@@ -183,10 +197,10 @@ object AcademicSeedCatalog {
         StudyQuestion(
             id = "q_mcq_3",
             departmentId = "political_science",
-            yearNumber = 2,
-            subjectId = "pol_y2_1",
-            subjectName = "বাংলাদেশের সরকার ও রাজনীতি",
-            courseCode = "PS-201",
+            yearNumber = 3,
+            subjectId = "pol_y3_1",
+            subjectName = "বাংলাদেশের রাজনৈতিক ও সাংবিধানিক উন্নয়ন",
+            courseCode = "231901",
             questionType = "mcq",
             prompt = "বাংলাদেশের সংবিধানের কত নং অনুচ্ছেদে আইনের দৃষ্টিতে সমতার কথা বলা হয়েছে?",
             options = listOf("২৬ নং অনুচ্ছেদ", "২৭ নং অনুচ্ছেদ", "৩১ নং অনুচ্ছেদ", "৩৯ নং অনুচ্ছেদ"),
@@ -209,7 +223,7 @@ object AcademicSeedCatalog {
         )
     )
 
-    const val PDF_SEED_VERSION = 2L
+    const val PDF_SEED_VERSION = 4L
 
     private fun honoursPdf(
         id: String,
@@ -232,13 +246,13 @@ object AcademicSeedCatalog {
         category = category,
         description = desc,
         localFileName = "${id}.pdf",
-        pageCount = 2L,
-        fileSizeBytes = 14800L,
+        pageCount = 6L,
+        fileSizeBytes = 42000L,
         uploadedBy = "Admin",
         status = "published"
     )
 
-    val starterPdfs: List<PdfResource> = listOf(
+    private val curatedStudyGuides: List<PdfResource> = listOf(
         // ১. রাষ্ট্রবিজ্ঞান (Political Science) - ১ম থেকে ৪র্থ বর্ষের সকল মূল বিষয়
         honoursPdf("pdf_starter_pol1", "political_science", "রাষ্ট্রবিজ্ঞান", 1, "রাজনৈতিক তত্ত্ব পরিচিতি", "211901", "রাজনৈতিক তত্ত্ব পরিচিতি — সম্পূর্ণ স্টাডি গাইড ও প্রশ্ন কাঠামো", "Suggestions", "রাষ্ট্রের উৎপত্তি, সার্বভৌমত্ব, আইন, স্বাধীনতা, সাম্য, অধিকার ও গণতন্ত্র বিষয়ক জাতীয় বিশ্ববিদ্যালয় ১ম বর্ষ গাইড।"),
         honoursPdf("pdf_pol_102", "political_science", "রাষ্ট্রবিজ্ঞান", 1, "পাশ্চাত্য রাষ্ট্রচিন্তা", "211903", "পাশ্চাত্য রাষ্ট্রচিন্তা (প্লেটো, অ্যারিস্টটল, হবস, লক, রুশো) নোট", "Class Notes", "প্রাচীন ও আধুনিক পাশ্চাত্য রাষ্ট্রদার্শনিকদের মূল তত্ত্ব ও বিগত সালের সংক্ষিপ্ত-রচনামূলক প্রশ্নের গাইড।"),
@@ -377,6 +391,12 @@ object AcademicSeedCatalog {
         honoursPdf("pdf_oth_301", "other_honours", "অন্যান্য উপলব্ধ অনার্স বিভাগ", 3, "বাংলা ভাষা ও সাহিত্য (ঐচ্ছিক/কমন গাইড)", "231009", "অনার্স ৩য় বর্ষ প্রশ্নব্যাংক ও উত্তর লেখার কৌশল PDF", "Previous-Year Question Papers", "ক, খ ও গ বিভাগের নম্বর বণ্টন, ভালো ফলাফলের কৌশল ও পূর্ববর্তী প্রশ্ন কাঠামো।"),
         honoursPdf("pdf_oth_401", "other_honours", "অন্যান্য উপলব্ধ অনার্স বিভাগ", 4, "অনার্স ৪র্থ বর্ষ প্রজেক্ট, ভাইভা ও চূড়ান্ত প্রস্তুতি", "240001", "অনার্স ৪র্থ বর্ষ মৌখিক (Viva-Voce) ও চূড়ান্ত পরীক্ষার গাইড", "Reference Materials", "রিসার্চ মনোগ্রাফ/টার্ম পেপার, ভাইভা প্রস্তুতি ও শেষ মুহূর্তের রিভিশন চেকলিস্ট।")
     )
+
+    val starterPdfs: List<PdfResource> by lazy {
+        NuHonoursBookCatalog.sortByCourseCode(
+            (NuHonoursBookCatalog.allHonoursBooks + curatedStudyGuides).distinctBy { it.id }
+        )
+    }
 
     val starterAnnouncements: List<Announcement> = listOf(
         Announcement(

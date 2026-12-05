@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Campaign
@@ -87,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.catalog.AcademicSeedCatalog
+import com.example.data.catalog.NuHonoursBookCatalog
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
 import com.example.data.model.Chapter
@@ -143,7 +145,8 @@ fun HomeDashboardScreen(
     onUserChatClick: () -> Unit = {},
     campusUnreadCount: Int = 0,
     onCampusBookClick: () -> Unit = {},
-    onFootballCenterClick: () -> Unit = {}
+    onFootballCenterClick: () -> Unit = {},
+    onExamResultsClick: () -> Unit = {}
 ) {
     val studentName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "NU Student"
     val recentPdfs = remember(pdfs, recentPdfIds) {
@@ -491,21 +494,76 @@ fun HomeDashboardScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "সকল বিভাগের PDF লাইব্রেরি",
+                            text = "NU সকল বিভাগের বই ও PDF লাইব্রেরি",
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "22+ Honours Departments • Books, Notes, Lecture Sheets & Offline Reader",
+                            text = "22+ Departments • 1st–4th Year Full Honours Books, Notes & Offline PDFs",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.8f)
+                            color = Color.White.copy(alpha = 0.85f)
                         )
                     }
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Open PDF Library",
                         tint = Gold500
+                    )
+                }
+            }
+        }
+
+        // All Exam Results Portal Card (NU, SSC, HSC, Technical, Medical & Admission)
+        item {
+            Card(
+                onClick = onExamResultsClick,
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0C4A6E)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_exam_results_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(Color(0xFF0C4A6E), Color(0xFF0284C7))))
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.18f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.size(50.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Assessment,
+                                contentDescription = "সকল পরীক্ষার রেজাল্ট",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "সকল পরীক্ষার রেজাল্ট (All Exam Results)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = "NU Honours • SSC / HSC • BTEB • ভর্তি ফলাফল, 16222 SMS ও CGPA হিসাব",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Open All Exam Results",
+                        tint = Color.White
                     )
                 }
             }
@@ -1074,17 +1132,19 @@ fun GlobalSearchScreen(
     val filters = listOf("All", "Departments", "Subjects", "Chapters", "PDFs", "Questions")
 
     val q = query.trim().lowercase()
+    val normQ = NuHonoursBookCatalog.normalizeDigits(q)
     val matchedDepts = remember(q, departments) {
         if (q.isBlank()) emptyList()
         else departments.filter {
             it.nameBn.lowercase().contains(q) || it.nameEn.lowercase().contains(q) || it.code.lowercase().contains(q)
         }
     }
-    val matchedSubjects = remember(q, subjects) {
+    val matchedSubjects = remember(q, normQ, subjects) {
         if (q.isBlank()) emptyList()
         else subjects.filter {
             it.titleBn.lowercase().contains(q) || it.titleEn.lowercase().contains(q) ||
-                it.courseCode.lowercase().contains(q) || "year ${it.yearNumber}".contains(q)
+                it.courseCode.lowercase().contains(q) || it.courseCode.lowercase().contains(normQ) ||
+                "year ${it.yearNumber}".contains(q)
         }
     }
     val matchedChapters = remember(q, chapters) {
@@ -1096,11 +1156,9 @@ fun GlobalSearchScreen(
     }
     val matchedPdfs = remember(q, pdfs) {
         if (q.isBlank()) emptyList()
-        else pdfs.filter {
-            it.title.lowercase().contains(q) || it.subjectName.lowercase().contains(q) ||
-                it.departmentName.lowercase().contains(q) || it.category.lowercase().contains(q) ||
-                it.courseCode.lowercase().contains(q)
-        }
+        else NuHonoursBookCatalog.sortByCourseCode(
+            pdfs.filter { NuHonoursBookCatalog.matchesBookQuery(it, query) || it.category.lowercase().contains(q) }
+        )
     }
     val matchedQuestions = remember(q, questions) {
         if (q.isBlank()) emptyList()
@@ -1238,8 +1296,9 @@ fun GlobalSearchScreen(
                     }
                     if (selectedFilter in listOf("All", "PDFs")) {
                         items(matchedPdfs, key = { "p_${it.id}" }) { pdf ->
+                            val codePart = if (pdf.courseCode.isNotBlank()) " • কোড ${pdf.courseCode}" else ""
                             SearchResultCard(
-                                badge = "PDF • ${pdf.category}",
+                                badge = "PDF • ${pdf.category}$codePart",
                                 title = pdf.title,
                                 subtitle = "${pdf.departmentName} • Year ${pdf.yearNumber}",
                                 onClick = {

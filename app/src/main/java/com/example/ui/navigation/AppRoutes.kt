@@ -24,16 +24,20 @@ object AppRoutes {
     const val QUESTION_IMAGE_UPLOAD = "question_image_upload"
     const val ANSWER_DETAILS = "answer_details"
 
-    // PDF Library & Reader
-    const val DEPARTMENT_PDFS = "department_pdfs/{departmentId}"
-    fun departmentPdfs(departmentId: String) = "department_pdfs/$departmentId"
+    // PDF Library, Full Book Reader & Exam Results
+    const val DEPARTMENT_PDFS = "department_pdfs/{departmentId}?year={year}"
+    fun departmentPdfs(departmentId: String, year: Int = 1) = "department_pdfs/$departmentId?year=$year"
+
+    const val FULL_BOOK_READER = "full_book_reader/{pdfId}"
+    fun fullBookReader(pdfId: String) = "full_book_reader/$pdfId"
 
     const val PDF_READER = "pdf_reader/{pdfId}"
     fun pdfReader(pdfId: String) = "pdf_reader/$pdfId"
 
     const val DOWNLOAD_MANAGER = "download_manager"
 
-    // Exam Preparation & Search
+    // Exam Preparation, Results & Search
+    const val EXAM_RESULTS = "exam_results"
     const val GLOBAL_SEARCH = "global_search"
     const val PREVIOUS_QUESTIONS = "previous_questions"
     const val SUGGESTIONS = "suggestions"
