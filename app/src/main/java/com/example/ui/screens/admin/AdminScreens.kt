@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CloudDone
@@ -37,11 +38,13 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -85,6 +88,7 @@ import com.example.core.UpdateChecker
 import com.example.core.formatBlockRemainingTime
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.model.AdminLog
+import com.example.data.model.AdminMember
 import com.example.data.model.AdminUserUsageSummary
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
@@ -236,7 +240,7 @@ fun AdminPasswordScreen(
                         )
                     } else {
                         Text(
-                            text = "কনটেন্ট ম্যানেজমেন্ট প্যানেলে প্রবেশ করতে অ্যাডমিন পাসওয়ার্ড লিখুন। ভুলে গেলে নিচে থেকে রিসেট করতে পারবেন।",
+                            text = "মাদার অ্যাডমিন / অনুমোদিত পূর্ণ-অ্যাক্সেস অ্যাডমিন হিসেবে কনটেন্ট ম্যানেজমেন্ট প্যানেলে প্রবেশ করতে অ্যাডমিন পাসওয়ার্ড লিখুন।",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -344,7 +348,12 @@ fun AdminDashboardScreen(
     appVersionInfo: Map<String, Any?> = emptyMap(),
     apkVerification: UiState<ApkLinkVerification> = UiState.Idle,
     onVerifyApkUrl: (String) -> Unit = {},
-    onPublishAppUpdate: (Int, String, String, String, Boolean) -> Unit = { _, _, _, _, _ -> }
+    onPublishAppUpdate: (Int, String, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
+    isMotherAdmin: Boolean = false,
+    currentAdminEmail: String = "",
+    adminMembers: List<AdminMember> = emptyList(),
+    onSaveAdminMember: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
+    onDeleteAdminMember: (String) -> Unit = {}
 ) {
     val currentAppCode = com.example.BuildConfig.VERSION_CODE
     val savedCode = (appVersionInfo["versionCode"] as? Number)?.toInt() ?: (currentAppCode + 1)
@@ -387,7 +396,7 @@ fun AdminDashboardScreen(
     ) {
         HonoursTopBar(
             title = "Admin Dashboard",
-            subtitle = "কনটেন্ট ম্যানেজমেন্ট • Verified Session",
+            subtitle = if (isMotherAdmin) "মাদার অ্যাডমিন • Full Control" else "অনুমোদিত অ্যাডমিন • Full Access",
             onBackClick = onBack,
             actions = {
                 IconButton(onClick = onLockPanel, modifier = Modifier.testTag("lock_admin_button")) {
@@ -412,6 +421,16 @@ fun AdminDashboardScreen(
                     AdminStatCard("PDF", "$pdfsCount", Modifier.weight(1f))
                     AdminStatCard("রিপোর্ট", "$openReportsCount", Modifier.weight(1f))
                 }
+            }
+
+            item {
+                AdminTeamManagementCard(
+                    isMotherAdmin = isMotherAdmin,
+                    currentAdminEmail = currentAdminEmail,
+                    adminMembers = adminMembers,
+                    onSaveAdminMember = onSaveAdminMember,
+                    onDeleteAdminMember = onDeleteAdminMember
+                )
             }
 
             item {
@@ -508,7 +527,7 @@ fun AdminDashboardScreen(
                         ) {
                             Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = "জিরো-ট্রাস্ট প্রাইভেসি: ইউজারের নাম ও মেইল তালিকা শুধুমাত্র মূল অ্যাডমিন দেখতে পারেন; ব্যক্তিগত নোট ও AI চ্যাট সম্পূর্ণ সুরক্ষিত।",
+                                text = "জিরো-ট্রাস্ট প্রাইভেসি: ইউজারের নাম ও মেইল তালিকা শুধুমাত্র অনুমোদিত অ্যাডমিনরা দেখতে পারেন; ব্যক্তিগত নোট ও AI চ্যাট সম্পূর্ণ সুরক্ষিত।",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -610,6 +629,33 @@ fun AdminDashboardScreen(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                val normalizedEntryEmail = entry.email.trim().lowercase()
+                                                val isAlreadyMother = normalizedEntryEmail == "xadiahmed7@gmail.com" ||
+                                                    normalizedEntryEmail == "xadiahmed23@gmail.com"
+                                                val isAlreadyActiveAdmin = adminMembers.any {
+                                                    it.email.trim().lowercase() == normalizedEntryEmail && it.active
+                                                }
+                                                if (isMotherAdmin && normalizedEntryEmail.contains("@") && !isAlreadyMother && !isAlreadyActiveAdmin) {
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            onSaveAdminMember(
+                                                                normalizedEntryEmail,
+                                                                entry.displayName.ifBlank { normalizedEntryEmail.substringBefore("@") },
+                                                                "অ্যাপ থেকে পূর্ণ-অ্যাক্সেস অ্যাডমিন",
+                                                                true
+                                                            )
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("promote_user_admin_$normalizedEntryEmail")
+                                                    ) {
+                                                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text("এডমিন বানান (সব অ্যাক্সেস)", style = MaterialTheme.typography.labelMedium)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1096,6 +1142,262 @@ fun AdminDashboardScreen(
                             Text(log.summary, style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminTeamManagementCard(
+    isMotherAdmin: Boolean,
+    currentAdminEmail: String,
+    adminMembers: List<AdminMember>,
+    onSaveAdminMember: (String, String, String, Boolean) -> Unit,
+    onDeleteAdminMember: (String) -> Unit
+) {
+    var newAdminEmail by remember { mutableStateOf("") }
+    var newAdminName by remember { mutableStateOf("") }
+    var newAdminNote by remember { mutableStateOf("") }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("admin_team_management_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AdminPanelSettings,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                SectionHeader(
+                    title = "অ্যাডমিন দল ও পূর্ণ অ্যাক্সেস নিয়ন্ত্রণ",
+                    subtitle = "মাদার অ্যাডমিন (আপনি) যেকোনো Gmail-কে সব ফিচারের পূর্ণ অ্যাক্সেসসহ অ্যাডমিন বানাতে পারবেন"
+                )
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mother_admin_badge_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "মাদার অ্যাডমিন (স্থায়ী ও অপরিবর্তনীয়)",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "xadiahmed7@gmail.com • সর্বোচ্চ নিয়ন্ত্রণ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "MOTHER",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            if (isMotherAdmin) {
+                OutlinedTextField(
+                    value = newAdminEmail,
+                    onValueChange = { newAdminEmail = it },
+                    label = { Text("নতুন অ্যাডমিনের Gmail ঠিকানা *") },
+                    placeholder = { Text("example@gmail.com") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_member_email_input")
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newAdminName,
+                        onValueChange = { newAdminName = it },
+                        label = { Text("নাম / পদবি") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_member_name_input")
+                    )
+                    OutlinedTextField(
+                        value = newAdminNote,
+                        onValueChange = { newAdminNote = it },
+                        label = { Text("দায়িত্ব নোট (ঐচ্ছিক)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_member_note_input")
+                    )
+                }
+                Button(
+                    onClick = {
+                        onSaveAdminMember(
+                            newAdminEmail.trim().lowercase(),
+                            newAdminName.trim(),
+                            newAdminNote.trim().ifBlank { "পূর্ণ অ্যাক্সেস অ্যাডমিন" },
+                            true
+                        )
+                        newAdminEmail = ""
+                        newAdminName = ""
+                        newAdminNote = ""
+                    },
+                    enabled = newAdminEmail.trim().contains("@"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("admin_member_add_button")
+                ) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("নতুন এডমিন এড করুন (সব অ্যাক্সেস)")
+                }
+
+                if (adminMembers.isNotEmpty()) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                    Text(
+                        text = "নিয়োগকৃত পূর্ণ-অ্যাক্সেস অ্যাডমিন তালিকা (${adminMembers.size} জন)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    adminMembers.forEach { member ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_member_card_${member.email}")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = member.displayName.ifBlank { member.email.substringBefore("@") },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Surface(
+                                            color = if (member.active) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.errorContainer
+                                            },
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (member.active) "FULL ACCESS" else "PAUSED",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = member.email,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (member.note.isNotBlank()) {
+                                        Text(
+                                            text = member.note,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Switch(
+                                    checked = member.active,
+                                    onCheckedChange = { enabled ->
+                                        onSaveAdminMember(
+                                            member.email,
+                                            member.displayName,
+                                            member.note,
+                                            enabled
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("toggle_admin_${member.email}")
+                                )
+                                IconButton(
+                                    onClick = { onDeleteAdminMember(member.email) },
+                                    modifier = Modifier.testTag("delete_admin_${member.email}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "Remove admin ${member.email}",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "এখনও অন্য কোনো অ্যাডমিন যোগ করা হয়নি। উপরে Gmail লিখে অথবা নিচের নিবন্ধিত ইউজার তালিকা থেকে ১-ট্যাপেই পূর্ণ-অ্যাক্সেস অ্যাডমিন যোগ করতে পারবেন।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("appointed_admin_access_notice")
+                ) {
+                    Text(
+                        text = "আপনি অনুমোদিত পূর্ণ-অ্যাক্সেস অ্যাডমিন (${currentAdminEmail.ifBlank { "Verified Admin" }})। আপনি অ্যাপের সকল কনটেন্ট, ইউজার ও সেটিংস পরিচালনা করতে পারবেন। তবে নতুন অ্যাডমিন যুক্ত বা বাতিল করার ক্ষমতা শুধুমাত্র মাদার অ্যাডমিন (xadiahmed7@gmail.com)-এর।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
                 }
             }
         }

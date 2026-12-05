@@ -12,10 +12,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -40,12 +41,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +85,7 @@ fun FootballMatchDetailSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedSubTab by remember { mutableIntStateOf(0) }
+    var selectedSubTab by rememberSaveable(match.id) { mutableIntStateOf(0) }
     val subTabs = listOf("ঘটনা", "পরিসংখ্যান", "লাইনআপ ও পিচ", "H2H ও ফর্ম")
 
     val summary = (detailState as? UiState.Success)?.data
@@ -97,7 +100,9 @@ fun FootballMatchDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 440.dp, max = 740.dp)
+                .fillMaxHeight(0.92f)
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally)
         ) {
             // Stadium Scoreboard Hero Header
             Box(
@@ -183,7 +188,7 @@ fun FootballMatchDetailSheet(
                                 logoUrl = displayMatch.homeTeam.logoUrl,
                                 sizeDp = 52
                             )
-                            Spacer(modifier = Modifier.height(5.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = displayMatch.homeTeam.name,
                                 style = MaterialTheme.typography.bodySmall,
@@ -233,7 +238,10 @@ fun FootballMatchDetailSheet(
                                 } else {
                                     "${displayMatch.homeTeam.score.ifBlank { "0" }} : ${displayMatch.awayTeam.score.ifBlank { "0" }}"
                                 },
-                                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 30.sp),
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontSize = 30.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White
                             )
@@ -260,7 +268,7 @@ fun FootballMatchDetailSheet(
                                 logoUrl = displayMatch.awayTeam.logoUrl,
                                 sizeDp = 52
                             )
-                            Spacer(modifier = Modifier.height(5.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = displayMatch.awayTeam.name,
                                 style = MaterialTheme.typography.bodySmall,
@@ -279,17 +287,30 @@ fun FootballMatchDetailSheet(
                 }
             }
 
-            SecondaryTabRow(selectedTabIndex = selectedSubTab) {
+            SecondaryTabRow(
+                selectedTabIndex = selectedSubTab,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = Emerald600,
+                indicator = {
+                    TabRowDefaults.SecondaryIndicator(
+                        modifier = Modifier.tabIndicatorOffset(selectedSubTab),
+                        color = Emerald600,
+                        height = 3.dp
+                    )
+                }
+            ) {
                 subTabs.forEachIndexed { idx, label ->
                     Tab(
                         selected = selectedSubTab == idx,
                         onClick = { selectedSubTab = idx },
+                        selectedContentColor = Emerald600,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = {
                             Text(
                                 text = label,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (selectedSubTab == idx) FontWeight.Bold else FontWeight.Normal
+                                fontWeight = if (selectedSubTab == idx) FontWeight.Bold else FontWeight.Medium
                             )
                         }
                     )
@@ -350,14 +371,17 @@ private fun MatchTimelineAndInfoTab(
     val events = summary.timeline
     val m = summary.match
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -468,7 +492,7 @@ private fun TimelineEventRow(
             ) {
                 Text(
                     text = ev.clock,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     fontWeight = FontWeight.ExtraBold,
                     color = if (ev.eventType == "goal") Emerald600 else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -533,7 +557,9 @@ private fun MatchStatsTab(
         return
     }
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -551,9 +577,24 @@ private fun StatComparisonBar(item: MatchStatItem) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(text = item.homeValue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Emerald600)
-            Text(text = item.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-            Text(text = item.awayValue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold, color = Gold500)
+            Text(
+                text = item.homeValue,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+                color = Emerald600
+            )
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = item.awayValue,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.ExtraBold,
+                color = Gold500
+            )
         }
         Row(
             modifier = Modifier
@@ -597,7 +638,7 @@ private fun MatchLineupsAndPitchTab(
         }
         return
     }
-    var selectedTeamIdx by remember { mutableIntStateOf(0) }
+    var selectedTeamIdx by rememberSaveable(lineups.firstOrNull()?.teamId) { mutableIntStateOf(0) }
     val activeTeam = lineups.getOrElse(selectedTeamIdx) { lineups.first() }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -623,7 +664,9 @@ private fun MatchLineupsAndPitchTab(
             }
         }
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .navigationBarsPadding(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -687,7 +730,9 @@ private fun MatchFormAndH2HTab(
 ) {
     val m = summary.match
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -770,7 +815,7 @@ private fun MatchFormAndH2HTab(
                         ) {
                             Text(
                                 text = h2h.scoreLabel,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Emerald600,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)

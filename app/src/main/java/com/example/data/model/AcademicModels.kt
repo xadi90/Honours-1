@@ -209,6 +209,20 @@ data class AdminLog(
 
 @Keep
 @IgnoreExtraProperties
+data class AdminMember(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val note: String = "",
+    val active: Boolean = true,
+    val role: String = "admin",
+    val addedByEmail: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
 data class BookmarkItem(
     @DocumentId val id: String = "",
     val userId: String = "",

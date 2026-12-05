@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -140,7 +138,10 @@ fun PlayerPhotoAvatar(
             ) {
                 Text(
                     text = jersey,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
                     fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
@@ -152,7 +153,7 @@ fun PlayerPhotoAvatar(
 
 /**
  * All Football-style visual turf pitch showing the starting XI positioned across
- * Goalkeeper, Defenders, Midfielders, and Forwards lines with real player photos.
+ * Goalkeeper, Defenders, Midfielders, and Forwards lines with crisp symmetrical pitch markings.
  */
 @Composable
 fun FootballPitchFormationView(
@@ -165,53 +166,75 @@ fun FootballPitchFormationView(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF0D5C3B))
+            .background(FootballPalette.TurfDark)
     ) {
-        // Football turf stripes + chalk markings
         Canvas(modifier = Modifier.matchParentSize()) {
-            val stripeCount = 8
+            val stripeCount = 10
             val stripeH = size.height / stripeCount
             for (i in 0 until stripeCount) {
                 drawRect(
-                    color = if (i % 2 == 0) Color(0xFF106843) else Color(0xFF0D5838),
+                    color = if (i % 2 == 0) FootballPalette.TurfLight else FootballPalette.TurfDark,
                     topLeft = Offset(0f, i * stripeH),
                     size = Size(size.width, stripeH)
                 )
             }
-            val lineColor = Color.White.copy(alpha = 0.28f)
-            val stroke = Stroke(width = 2.2f)
+            val lineColor = Color.White.copy(alpha = 0.30f)
+            val stroke = Stroke(width = 2.4f)
+            val margin = 16f
+            val pitchW = size.width - margin * 2f
+            val pitchH = size.height - margin * 2f
+
             // Outer pitch boundary
             drawRect(
                 color = lineColor,
-                topLeft = Offset(14f, 14f),
-                size = Size(size.width - 28f, size.height - 28f),
+                topLeft = Offset(margin, margin),
+                size = Size(pitchW, pitchH),
                 style = stroke
             )
-            // Top penalty box (GK side)
-            val boxW = size.width * 0.48f
-            drawRect(
-                color = lineColor,
-                topLeft = Offset((size.width - boxW) / 2f, 14f),
-                size = Size(boxW, size.height * 0.14f),
-                style = stroke
-            )
-            // Halfway line & center circle
+
+            // Corner arcs
+            val cornerR = 18f
+            drawArc(lineColor, startAngle = 0f, sweepAngle = 90f, useCenter = false, topLeft = Offset(margin - cornerR, margin - cornerR), size = Size(cornerR * 2, cornerR * 2), style = stroke)
+            drawArc(lineColor, startAngle = 90f, sweepAngle = 90f, useCenter = false, topLeft = Offset(size.width - margin - cornerR, margin - cornerR), size = Size(cornerR * 2, cornerR * 2), style = stroke)
+            drawArc(lineColor, startAngle = 180f, sweepAngle = 90f, useCenter = false, topLeft = Offset(size.width - margin - cornerR, size.height - margin - cornerR), size = Size(cornerR * 2, cornerR * 2), style = stroke)
+            drawArc(lineColor, startAngle = 270f, sweepAngle = 90f, useCenter = false, topLeft = Offset(margin - cornerR, size.height - margin - cornerR), size = Size(cornerR * 2, cornerR * 2), style = stroke)
+
+            // Top penalty box + 6-yard goal box
+            val boxW = pitchW * 0.52f
+            val boxH = pitchH * 0.16f
+            val boxLeft = (size.width - boxW) / 2f
+            drawRect(color = lineColor, topLeft = Offset(boxLeft, margin), size = Size(boxW, boxH), style = stroke)
+            val sixW = pitchW * 0.24f
+            val sixH = pitchH * 0.06f
+            drawRect(color = lineColor, topLeft = Offset((size.width - sixW) / 2f, margin), size = Size(sixW, sixH), style = stroke)
+
+            // Bottom penalty box + 6-yard goal box
+            drawRect(color = lineColor, topLeft = Offset(boxLeft, size.height - margin - boxH), size = Size(boxW, boxH), style = stroke)
+            drawRect(color = lineColor, topLeft = Offset((size.width - sixW) / 2f, size.height - margin - sixH), size = Size(sixW, sixH), style = stroke)
+
+            // Halfway line & center circle + center spot
+            val midY = size.height * 0.52f
             drawLine(
                 color = lineColor,
-                start = Offset(14f, size.height * 0.56f),
-                end = Offset(size.width - 14f, size.height * 0.56f),
-                strokeWidth = 2f
+                start = Offset(margin, midY),
+                end = Offset(size.width - margin, midY),
+                strokeWidth = 2.2f
             )
             drawCircle(
                 color = lineColor,
-                radius = size.width * 0.14f,
-                center = Offset(size.width / 2f, size.height * 0.56f),
+                radius = pitchW * 0.14f,
+                center = Offset(size.width / 2f, midY),
                 style = stroke
+            )
+            drawCircle(
+                color = lineColor,
+                radius = 4f,
+                center = Offset(size.width / 2f, midY)
             )
         }
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 14.dp)
@@ -235,7 +258,7 @@ fun FootballPitchFormationView(
                 ) {
                     Text(
                         text = lineupTeam.formation,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.Black,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -244,6 +267,7 @@ fun FootballPitchFormationView(
             }
 
             rows.forEach { rowPlayers ->
+                val isDenseRow = rowPlayers.size >= 5
                 Row(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.Top,
@@ -252,6 +276,7 @@ fun FootballPitchFormationView(
                     rowPlayers.forEach { player ->
                         PitchPlayerNode(
                             player = player,
+                            compact = isDenseRow,
                             onClick = { onPlayerClick(player) },
                             modifier = Modifier.weight(1f)
                         )
@@ -265,9 +290,11 @@ fun FootballPitchFormationView(
 @Composable
 private fun PitchPlayerNode(
     player: MatchLineupPlayer,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val avatarSize = if (compact) 34 else 40
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
@@ -281,7 +308,7 @@ private fun PitchPlayerNode(
                 name = player.name,
                 photoUrl = player.headshotUrl,
                 fallbackPhotoUrl = player.fallbackHeadshotUrl,
-                sizeDp = 38,
+                sizeDp = avatarSize,
                 jersey = player.jersey,
                 borderColor = if (player.position.equals("GK", ignoreCase = true) || player.position.equals("G", ignoreCase = true)) {
                     Gold500
@@ -300,14 +327,13 @@ private fun PitchPlayerNode(
                 ) {
                     Text(
                         text = player.rating,
-                        fontSize = 9.sp,
+                        fontSize = if (compact) 8.5.sp else 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
                     )
                 }
             }
-            // Goal / Card indicator badge
             val badgeText = buildString {
                 if (player.goals > 0) append("⚽".repeat(player.goals.coerceAtMost(2)))
                 if (player.yellowCards > 0) append("🟨")
@@ -316,12 +342,14 @@ private fun PitchPlayerNode(
             if (badgeText.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = Color.Black.copy(alpha = 0.78f),
-                    modifier = Modifier.align(Alignment.TopEnd)
+                    color = Color.Black.copy(alpha = 0.82f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 3.dp, y = (-2).dp)
                 ) {
                     Text(
                         text = badgeText,
-                        fontSize = 9.sp,
+                        fontSize = 8.5.sp,
                         modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
                     )
                 }
@@ -330,14 +358,14 @@ private fun PitchPlayerNode(
         Spacer(modifier = Modifier.height(3.dp))
         Surface(
             shape = RoundedCornerShape(6.dp),
-            color = Color.Black.copy(alpha = 0.45f)
+            color = Color.Black.copy(alpha = 0.52f)
         ) {
             Text(
                 text = buildString {
                     if (player.isCaptain) append("© ")
                     append(player.shortName.ifBlank { player.name.substringAfterLast(' ') })
                 },
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 9.5.sp else 10.sp),
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -361,7 +389,7 @@ private fun groupStartersIntoFormationRows(
 
     if (counts.isNotEmpty() && starters.size >= 2) {
         val rows = mutableListOf<List<MatchLineupPlayer>>()
-        rows.add(listOf(starters.first())) // Goalkeeper
+        rows.add(listOf(starters.first()))
         var idx = 1
         for (lineCount in counts) {
             if (idx >= starters.size) break
@@ -375,7 +403,6 @@ private fun groupStartersIntoFormationRows(
         return rows
     }
 
-    // Position-based fallback grouping
     val gk = starters.filter { it.position.uppercase().startsWith("G") }
     val defs = starters.filter { it.position.uppercase().contains("D") || it.position.uppercase().endsWith("B") }
     val mids = starters.filter { it.position.uppercase().contains("M") }
@@ -388,6 +415,7 @@ fun MatchPlayerLineupCard(
     player: MatchLineupPlayer,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -423,11 +451,22 @@ fun MatchPlayerLineupCard(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (player.isStarter) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (player.flagUrl.isNotBlank()) {
+                        val flagReq = remember(player.flagUrl) {
+                            ImageRequest.Builder(context)
+                                .data(player.flagUrl)
+                                .setHeader(
+                                    "User-Agent",
+                                    "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                )
+                                .crossfade(true)
+                                .build()
+                        }
                         AsyncImage(
-                            model = player.flagUrl,
+                            model = flagReq,
                             contentDescription = player.nationality,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.size(16.dp)
@@ -477,7 +516,7 @@ fun MatchPlayerLineupCard(
                 ) {
                     Text(
                         text = player.rating,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)

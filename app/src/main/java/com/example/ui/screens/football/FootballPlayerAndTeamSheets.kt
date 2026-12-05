@@ -11,13 +11,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,16 +40,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.FootballPlayerDetail
 import com.example.data.model.FootballTeamRoster
 import com.example.data.model.PlayerAchievementItem
@@ -65,6 +69,7 @@ fun FootballPlayerDetailSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = LocalContext.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -75,7 +80,9 @@ fun FootballPlayerDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 380.dp, max = 700.dp)
+                .fillMaxHeight(0.92f)
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally)
         ) {
             when (state) {
                 is UiState.Idle, is UiState.Loading -> {
@@ -83,7 +90,7 @@ fun FootballPlayerDetailSheet(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(340.dp)
+                            .weight(1f)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = Emerald600)
@@ -97,7 +104,7 @@ fun FootballPlayerDetailSheet(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(260.dp)
+                            .weight(1f)
                             .padding(24.dp)
                     ) {
                         Text(state.message, textAlign = TextAlign.Center)
@@ -120,7 +127,8 @@ fun FootballPlayerDetailSheet(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
                                 ) {
                                     if (player.teamLogoUrl.isNotBlank()) {
                                         TeamCrestBadge(player.teamName, player.teamLogoUrl, sizeDp = 28)
@@ -129,7 +137,9 @@ fun FootballPlayerDetailSheet(
                                         text = player.teamName.ifBlank { "প্রোফাইল" },
                                         style = MaterialTheme.typography.labelLarge,
                                         color = Gold500,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 IconButton(
@@ -151,7 +161,7 @@ fun FootballPlayerDetailSheet(
                                     name = player.fullName,
                                     photoUrl = player.headshotUrl,
                                     fallbackPhotoUrl = player.fallbackHeadshotUrl,
-                                    sizeDp = 76,
+                                    sizeDp = 78,
                                     jersey = player.jersey,
                                     borderColor = Gold500
                                 )
@@ -160,9 +170,11 @@ fun FootballPlayerDetailSheet(
                                         text = player.fullName,
                                         style = MaterialTheme.typography.titleLarge,
                                         color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(5.dp))
                                     FlowRow(
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -186,7 +198,7 @@ fun FootballPlayerDetailSheet(
                                                     )
                                                     Text(
                                                         text = "রেটিং ${player.rating}",
-                                                        style = MaterialTheme.typography.labelSmall,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = Color.White
                                                     )
@@ -203,7 +215,7 @@ fun FootballPlayerDetailSheet(
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color.White,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                                 )
                                             }
                                         }
@@ -213,8 +225,18 @@ fun FootballPlayerDetailSheet(
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 if (player.flagUrl.isNotBlank()) {
+                                                    val flagReq = remember(player.flagUrl) {
+                                                        ImageRequest.Builder(context)
+                                                            .data(player.flagUrl)
+                                                            .setHeader(
+                                                                "User-Agent",
+                                                                "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                                            )
+                                                            .crossfade(true)
+                                                            .build()
+                                                    }
                                                     AsyncImage(
-                                                        model = player.flagUrl,
+                                                        model = flagReq,
                                                         contentDescription = player.citizenship,
                                                         contentScale = ContentScale.Fit,
                                                         modifier = Modifier.size(18.dp)
@@ -223,7 +245,7 @@ fun FootballPlayerDetailSheet(
                                                 Text(
                                                     text = player.citizenship,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = Color.White.copy(alpha = 0.9f),
+                                                    color = Color.White.copy(alpha = 0.92f),
                                                     fontWeight = FontWeight.Medium
                                                 )
                                             }
@@ -235,7 +257,10 @@ fun FootballPlayerDetailSheet(
                     }
 
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .navigationBarsPadding(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
@@ -244,6 +269,7 @@ fun FootballPlayerDetailSheet(
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
@@ -275,7 +301,7 @@ fun FootballPlayerDetailSheet(
                                     color = Emerald600
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                StatBoxFlowGrid(items = player.matchStats, accentColor = Emerald600)
+                                StatBoxTwoColumnGrid(items = player.matchStats, accentColor = Emerald600)
                             }
                         }
 
@@ -288,7 +314,7 @@ fun FootballPlayerDetailSheet(
                                     color = Gold500
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                StatBoxFlowGrid(items = player.seasonStats, accentColor = Gold500)
+                                StatBoxTwoColumnGrid(items = player.seasonStats, accentColor = Gold500)
                             }
                         }
 
@@ -318,7 +344,7 @@ fun FootballPlayerDetailSheet(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                StatBoxFlowGrid(
+                                StatBoxTwoColumnGrid(
                                     items = player.bioItems,
                                     accentColor = MaterialTheme.colorScheme.primary
                                 )
@@ -331,41 +357,49 @@ fun FootballPlayerDetailSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatBoxFlowGrid(
+private fun StatBoxTwoColumnGrid(
     items: List<PlayerStatBox>,
     accentColor: Color
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        items.forEach { box ->
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                modifier = Modifier.width(154.dp)
+        items.chunked(2).forEach { pair ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                    Text(
-                        text = box.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = box.value,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accentColor,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                pair.forEach { box ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(
+                                text = box.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = box.value,
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = accentColor,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -438,11 +472,13 @@ fun FootballTeamSquadSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 420.dp, max = 720.dp)
+                .fillMaxHeight(0.92f)
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally)
         ) {
             when (state) {
                 is UiState.Idle, is UiState.Loading -> {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().weight(1f)) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = Emerald600)
                             Spacer(modifier = Modifier.height(10.dp))
@@ -451,7 +487,7 @@ fun FootballTeamSquadSheet(
                     }
                 }
                 is UiState.Error -> {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(260.dp).padding(24.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)) {
                         Text(state.message, textAlign = TextAlign.Center)
                     }
                 }
@@ -552,7 +588,10 @@ fun FootballTeamSquadSheet(
                         val grouped = roster.players.groupBy { it.positionGroup }
                         val order = listOf("গোলকিপার (GK)", "ডিফেন্ডার (DEF)", "মিডফিল্ডার (MID)", "ফরোয়ার্ড (FWD)", "অন্যান্য")
                         LazyColumn(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .navigationBarsPadding(),
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -560,13 +599,21 @@ fun FootballTeamSquadSheet(
                                 val list = grouped[groupName].orEmpty()
                                 if (list.isNotEmpty()) {
                                     item(key = "grp_$groupName") {
-                                        Text(
-                                            text = "$groupName (${list.size})",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Emerald600,
-                                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Emerald600.copy(alpha = 0.1f),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "$groupName (${list.size})",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Emerald600,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
                                     }
                                     items(list, key = { "${groupName}_${it.athleteId}_${it.fullName}" }) { sqPlayer ->
                                         SquadPlayerCardRow(
@@ -589,6 +636,7 @@ private fun SquadPlayerCardRow(
     player: SquadPlayerItem,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -620,11 +668,22 @@ private fun SquadPlayerCardRow(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (player.flagUrl.isNotBlank()) {
+                        val flagReq = remember(player.flagUrl) {
+                            ImageRequest.Builder(context)
+                                .data(player.flagUrl)
+                                .setHeader(
+                                    "User-Agent",
+                                    "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                )
+                                .crossfade(true)
+                                .build()
+                        }
                         AsyncImage(
-                            model = player.flagUrl,
+                            model = flagReq,
                             contentDescription = player.nationality,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.size(16.dp)
@@ -664,7 +723,7 @@ private fun SquadPlayerCardRow(
                 ) {
                     Text(
                         text = player.rating,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)

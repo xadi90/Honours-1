@@ -13,6 +13,7 @@ import com.example.core.UpdateChecker
 import com.example.core.toUserFriendlyFirestoreMessage
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.model.AdminLog
+import com.example.data.model.AdminMember
 import com.example.data.model.AdminUserUsageSummary
 import com.example.data.model.AiLimitConfig
 import com.example.data.model.AiLimitPurchaseRequest
@@ -34,11 +35,13 @@ import com.example.data.model.UiState
 import com.example.data.model.UserReport
 import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.blockChatUserForDuration
+import com.example.data.repository.deleteAdminMember
 import com.example.data.repository.deleteChapter
 import com.example.data.repository.deleteCollegeModerator
 import com.example.data.repository.deleteQuestion
 import com.example.data.repository.mergeCatalogItems
 import com.example.data.repository.observeActiveChatBlocksForAdmin
+import com.example.data.repository.observeAdminMembers
 import com.example.data.repository.observeAdminUserUsageSummary
 import com.example.data.repository.observeAllAnnouncementsForAdmin
 import com.example.data.repository.observeAllChaptersForAdmin
@@ -49,10 +52,12 @@ import com.example.data.repository.observeAllSubjectsForAdmin
 import com.example.data.repository.observeAuthPolicy
 import com.example.data.repository.observeCatalogMeta
 import com.example.data.repository.observeCollegeModerators
+import com.example.data.repository.observeIsAdmin
 import com.example.data.repository.observeIsCollegeModerator
 import com.example.data.repository.saveAuthPolicy
 import com.example.data.repository.seedAllHonoursPdfsToFirestore
 import com.example.data.repository.unblockChatUser
+import com.example.data.repository.upsertAdminMember
 import com.example.data.repository.upsertCollegeModerator
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -82,6 +87,12 @@ class AdminViewModel(
 
     private val _isAdminAuthorized = MutableStateFlow(false)
     val isAdminAuthorized: StateFlow<Boolean> = _isAdminAuthorized.asStateFlow()
+
+    val isMotherAdmin: StateFlow<Boolean> =
+        MutableStateFlow(firestoreRepo.isMotherAdminUser()).asStateFlow()
+
+    val currentAdminEmail: String
+        get() = firestoreRepo.resolvedUserEmail()
 
     private val _isBackendAdminAccount = MutableStateFlow(firestoreRepo.isBootstrappedAdminUser())
     val isBackendAdminAccount: StateFlow<Boolean> = _isBackendAdminAccount.asStateFlow()
@@ -229,6 +240,36 @@ class AdminViewModel(
             emit(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val adminMembers: StateFlow<List<AdminMember>> = firestoreRepo.observeAdminMembers()
+        .catch { err ->
+            val firestoreErr = generateSequence(err) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreErr == null && err is CancellationException) throw err
+            Log.w(TAG, "Unable to load admin members", firestoreErr ?: err)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    init {
+        viewModelScope.launch {
+            firestoreRepo.observeIsAdmin()
+                .catch { err ->
+                    val firestoreErr = generateSequence(err) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreErr == null && err is CancellationException) throw err
+                    emit(firestoreRepo.isBootstrappedAdminUser())
+                }
+                .collect { isAdmin ->
+                    _isBackendAdminAccount.value = isAdmin
+                    if (!isAdmin) {
+                        _isAdminAuthorized.value = false
+                    }
+                }
+        }
+    }
 
     val appVersionInfo: StateFlow<Map<String, Any?>> = firestoreRepo.observeVersionInfoMap()
         .catch { err ->
@@ -655,6 +696,29 @@ class AdminViewModel(
             firestoreRepo.deleteCollegeModerator(email)
                 .onSuccess { _adminToast.value = "কলেজ মডারেটর মুছে ফেলা হয়েছে।" }
                 .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("মডারেটর মুছে ফেলা যায়নি।") }
+        }
+    }
+
+    fun saveAdminMember(email: String, displayName: String, note: String, active: Boolean) {
+        viewModelScope.launch {
+            firestoreRepo.upsertAdminMember(email, displayName, note, active)
+                .onSuccess {
+                    val clean = email.trim().lowercase()
+                    _adminToast.value = if (active) {
+                        "$clean কে পূর্ণ অ্যাক্সেসসহ অ্যাডমিন করা হয়েছে।"
+                    } else {
+                        "$clean এর অ্যাডমিন অ্যাক্সেস সাময়িকভাবে স্থগিত করা হয়েছে।"
+                    }
+                }
+                .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("নতুন অ্যাডমিন যুক্ত করা যায়নি।") }
+        }
+    }
+
+    fun deleteAdminMember(email: String) {
+        viewModelScope.launch {
+            firestoreRepo.deleteAdminMember(email)
+                .onSuccess { _adminToast.value = "অ্যাডমিন অ্যাকাউন্ট তালিকা থেকে সরানো হয়েছে।" }
+                .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("অ্যাডমিন সরানো যায়নি।") }
         }
     }
 

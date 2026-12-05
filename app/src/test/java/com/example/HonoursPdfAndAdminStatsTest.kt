@@ -111,6 +111,8 @@ class HonoursPdfAndAdminStatsTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_dashboard_list")
+            .performScrollToNode(hasTestTag("admin_user_usage_card"))
         composeRule.onNodeWithTag("admin_user_usage_card", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("admin_total_users_count", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("148", useUnmergedTree = true).assertExists()
@@ -201,21 +203,24 @@ class HonoursPdfAndAdminStatsTest {
         composeRule.waitForIdle()
         // Directory list is initially collapsed until Admin expands it
         composeRule.onNodeWithTag("admin_user_directory_list").assertDoesNotExist()
+        composeRule.onNodeWithTag("admin_dashboard_list")
+            .performScrollToNode(hasTestTag("admin_user_directory_toggle"))
         composeRule.onNodeWithTag("admin_user_directory_toggle")
-            .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("admin_dashboard_list")
+            .performScrollToNode(hasTestTag("admin_user_directory_list"))
         composeRule.onNodeWithTag("admin_user_directory_list", useUnmergedTree = true)
-            .performScrollTo()
             .assertExists()
         composeRule.onNodeWithText("Rafiqul Islam", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("rafiq.nu@gmail.com", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("Nusrat Jahan", useUnmergedTree = true).assertExists()
 
         // Filter directory by email
+        composeRule.onNodeWithTag("admin_dashboard_list")
+            .performScrollToNode(hasTestTag("admin_user_directory_search"))
         composeRule.onNodeWithTag("admin_user_directory_search")
-            .performScrollTo()
             .performTextInput("nusrat")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("nusrat.honours@gmail.com", useUnmergedTree = true).assertExists()

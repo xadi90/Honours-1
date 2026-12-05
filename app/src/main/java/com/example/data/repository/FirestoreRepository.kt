@@ -8,6 +8,7 @@ import com.example.core.handleFirestoreError
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.catalog.CollegeSeedCatalog
 import com.example.data.model.AdminLog
+import com.example.data.model.AdminMember
 import com.example.data.model.AiConversation
 import com.example.data.model.AiLimitConfig
 import com.example.data.model.AiLimitPurchaseRequest
@@ -39,7 +40,10 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
@@ -58,7 +62,8 @@ class FirestoreRepository(
     private var lastHeartbeatUid: String? = null
 
     companion object {
-        private val BOOTSTRAPPED_ADMIN_EMAILS = setOf(
+        const val PRIMARY_MOTHER_ADMIN_EMAIL = "xadiahmed7@gmail.com"
+        internal val BOOTSTRAPPED_ADMIN_EMAILS = setOf(
             "xadiahmed7@gmail.com",
             "xadiahmed23@gmail.com"
         )
@@ -87,9 +92,25 @@ class FirestoreRepository(
         return user.isEmailVerified && email in BOOTSTRAPPED_ADMIN_EMAILS
     }
 
+    fun isMotherAdminUser(): Boolean = isBootstrappedAdminUser()
+
     suspend fun checkIsAdmin(): Boolean {
         if (isBootstrappedAdminUser()) return true
-        val uid = auth.currentUser?.uid ?: return false
+        val user = auth.currentUser ?: return false
+        val email = resolvedUserEmail()
+        if (user.isEmailVerified && email.isNotBlank() && isValidAdminEmailSyntax(email)) {
+            val emailAdmin = try {
+                val snap = db.collection("admin_members").document(email).get().await()
+                snap.exists() && (snap.getBoolean("active") == true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                handleFirestoreError(e, OperationType.GET, "admin_members/$email")
+                false
+            }
+            if (emailAdmin) return true
+        }
+        val uid = user.uid
         return try {
             val snap = db.collection("admins").document(uid).get().await()
             snap.exists()
@@ -780,16 +801,23 @@ class FirestoreRepository(
                     .sortedByDescending { it.createdAt?.seconds ?: 0L }
             }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeAllPurchaseRequestsForAdmin(): Flow<List<AiLimitPurchaseRequest>> =
-        db.collection("ai_purchase_requests")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(AiLimitPurchaseRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    .sortedWith(
-                        compareBy<AiLimitPurchaseRequest> { it.status != "pending" }
-                            .thenByDescending { it.createdAt?.seconds ?: 0L }
-                    )
+        observeIsAdmin().flatMapLatest { isAdmin ->
+            if (!isAdmin) {
+                flowOf(emptyList())
+            } else {
+                db.collection("ai_purchase_requests")
+                    .snapshots()
+                    .map { snap ->
+                        snap.toObjects(AiLimitPurchaseRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            .sortedWith(
+                                compareBy<AiLimitPurchaseRequest> { it.status != "pending" }
+                                    .thenByDescending { it.createdAt?.seconds ?: 0L }
+                            )
+                    }
             }
+        }
 
     suspend fun reviewAiLimitPurchaseRequest(
         requestId: String,
@@ -885,20 +913,34 @@ class FirestoreRepository(
     }
 
     // --- Admin Streams & Mutations ---
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeAllReportsForAdmin(): Flow<List<UserReport>> =
-        db.collection("user_reports")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(UserReport::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+        observeIsAdmin().flatMapLatest { isAdmin ->
+            if (!isAdmin) {
+                flowOf(emptyList())
+            } else {
+                db.collection("user_reports")
+                    .snapshots()
+                    .map { snap ->
+                        snap.toObjects(UserReport::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    }
             }
+        }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeAdminLogs(): Flow<List<AdminLog>> =
-        db.collection("admin_logs")
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(40)
-            .snapshots()
-            .map { it.toObjects(AdminLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+        observeIsAdmin().flatMapLatest { isAdmin ->
+            if (!isAdmin) {
+                flowOf(emptyList())
+            } else {
+                db.collection("admin_logs")
+                    .orderBy("createdAt", Query.Direction.DESCENDING)
+                    .limit(40)
+                    .snapshots()
+                    .map { it.toObjects(AdminLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+            }
+        }
 
     suspend fun logAdminAction(action: String, summary: String) {
         val user = auth.currentUser ?: return
@@ -1408,7 +1450,7 @@ class FirestoreRepository(
                 ),
                 SetOptions.merge()
             ).await()
-            if (isBootstrappedAdminUser()) {
+            if (checkIsAdmin()) {
                 logAdminAction("UPDATE_COLLEGE_PROFILE", "Updated Sujat Ali Honours College layout (${config.layoutMode}, ${config.heroThemePreset})")
             }
             Result.success(Unit)
@@ -1473,7 +1515,7 @@ class FirestoreRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            if (isBootstrappedAdminUser()) {
+            if (checkIsAdmin()) {
                 logAdminAction("UPSERT_COLLEGE_SECTION", "${section.blockType}: $cleanTitle")
             }
             Result.success(Unit)
@@ -1490,7 +1532,7 @@ class FirestoreRepository(
         return try {
             requireUserId()
             db.document(path).delete().await()
-            if (isBootstrappedAdminUser()) {
+            if (checkIsAdmin()) {
                 logAdminAction("DELETE_COLLEGE_SECTION", "Deleted college section $sectionId")
             }
             Result.success(Unit)
@@ -1546,7 +1588,7 @@ class FirestoreRepository(
                 upsertCollegeSection(section).getOrThrow()
                 count++
             }
-            if (isBootstrappedAdminUser()) {
+            if (checkIsAdmin()) {
                 logAdminAction("SEED_COLLEGE_PORTAL", "Published Sujat Ali Honours College template ($count sections)")
             }
             Result.success(count)

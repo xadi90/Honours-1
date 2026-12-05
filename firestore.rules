@@ -25,14 +25,24 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isSignedIn() &&
-        request.auth.token.email_verified == true &&
-        (request.auth.token.email == "xadiahmed7@gmail.com" ||
-         request.auth.token.email == "xadiahmed23@gmail.com");
+      return hasVerifiedEmail() &&
+        (request.auth.token.email.lower() == "xadiahmed7@gmail.com" ||
+         request.auth.token.email.lower() == "xadiahmed23@gmail.com");
+    }
+
+    function isMotherAdmin() {
+      return isBootstrappedAdmin();
+    }
+
+    function isAdminMemberEmail() {
+      return hasVerifiedEmail() &&
+        exists(/databases/$(database)/documents/admin_members/$(request.auth.token.email.lower())) &&
+        get(/databases/$(database)/documents/admin_members/$(request.auth.token.email.lower())).data.active == true;
     }
 
     function isAdmin() {
-      return isBootstrappedAdmin() ||
+      return isMotherAdmin() ||
+        isAdminMemberEmail() ||
         (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
@@ -365,6 +375,18 @@ service cloud.firestore {
         isValidTimestamp(data.updatedAt);
     }
 
+    function isValidAdminMember(data, adminEmail) {
+      return isBoundedString(data.email, 5, 160) &&
+        data.email.lower() == adminEmail &&
+        (!('displayName' in data) || isBoundedString(data.displayName, 0, 120)) &&
+        (!('note' in data) || isBoundedString(data.note, 0, 300)) &&
+        data.active is bool &&
+        (!('role' in data) || data.role == 'admin') &&
+        (!('addedByEmail' in data) || isBoundedString(data.addedByEmail, 0, 160)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     function isValidChatProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         isBoundedString(data.displayName, 1, 100) &&
@@ -590,8 +612,8 @@ service cloud.firestore {
 
     // --- User Scoped Collections ---
     match /users/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
-      allow list: if isBootstrappedAdmin();
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         incoming().userId == request.auth.uid &&
@@ -698,7 +720,7 @@ service cloud.firestore {
     // --- Shared Academic Collections (Published read by signed-in students; writes strictly Admin-only) ---
     match /departments/{departmentId} {
       allow get: if isSignedIn() && isValidId(departmentId) && (existing().status == 'published' || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'published' || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
       allow create: if isAdmin() && isValidId(departmentId) && isValidDepartment(incoming());
       allow update: if isAdmin() && isValidId(departmentId) && incoming().createdAt == existing().createdAt && isValidDepartment(incoming());
       allow delete: if isAdmin() && isValidId(departmentId);
@@ -706,7 +728,7 @@ service cloud.firestore {
 
     match /subjects/{subjectId} {
       allow get: if isSignedIn() && isValidId(subjectId) && (existing().status == 'published' || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'published' || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
       allow create: if isAdmin() && isValidId(subjectId) && isValidSubject(incoming());
       allow update: if isAdmin() && isValidId(subjectId) && incoming().createdAt == existing().createdAt && isValidSubject(incoming());
       allow delete: if isAdmin() && isValidId(subjectId);
@@ -714,7 +736,7 @@ service cloud.firestore {
 
     match /chapters/{chapterId} {
       allow get: if isSignedIn() && isValidId(chapterId) && (existing().status == 'published' || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'published' || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
       allow create: if isAdmin() && isValidId(chapterId) && isValidChapter(incoming());
       allow update: if isAdmin() && isValidId(chapterId) && incoming().createdAt == existing().createdAt && isValidChapter(incoming());
       allow delete: if isAdmin() && isValidId(chapterId);
@@ -722,7 +744,7 @@ service cloud.firestore {
 
     match /pdf_library/{pdfId} {
       allow get: if isSignedIn() && isValidId(pdfId) && (existing().status == 'published' || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'published' || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
       allow create: if isAdmin() && isValidId(pdfId) && isValidPdfResource(incoming());
       allow update: if isAdmin() && isValidId(pdfId) && incoming().createdAt == existing().createdAt && isValidPdfResource(incoming());
       allow delete: if isAdmin() && isValidId(pdfId);
@@ -730,7 +752,7 @@ service cloud.firestore {
 
     match /questions/{questionId} {
       allow get: if isSignedIn() && isValidId(questionId) && (existing().status == 'published' || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'published' || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
       allow create: if isAdmin() && isValidId(questionId) && isValidStudyQuestion(incoming());
       allow update: if isAdmin() && isValidId(questionId) && incoming().createdAt == existing().createdAt && isValidStudyQuestion(incoming());
       allow delete: if isAdmin() && isValidId(questionId);
@@ -738,7 +760,7 @@ service cloud.firestore {
 
     match /model_tests/{testId} {
       allow get: if isSignedIn() && isValidId(testId) && (existing().status == 'published' || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'published' || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
       allow create: if isAdmin() && isValidId(testId) && isValidModelTest(incoming());
       allow update: if isAdmin() && isValidId(testId) && incoming().createdAt == existing().createdAt && isValidModelTest(incoming());
       allow delete: if isAdmin() && isValidId(testId);
@@ -746,7 +768,7 @@ service cloud.firestore {
 
     match /announcements/{announcementId} {
       allow get: if isSignedIn() && isValidId(announcementId) && (existing().status == 'published' || isAdmin());
-      allow list: if isSignedIn() && (existing().status == 'published' || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().status == 'published' || isAdmin());
       allow create: if isAdmin() && isValidId(announcementId) && isValidAnnouncement(incoming());
       allow update: if isAdmin() && isValidId(announcementId) && incoming().createdAt == existing().createdAt && isValidAnnouncement(incoming());
       allow delete: if isAdmin() && isValidId(announcementId);
@@ -875,30 +897,45 @@ service cloud.firestore {
 
     match /college_moderators/{moderatorEmail} {
       allow get: if hasVerifiedEmail() && isValidEmailDocId(moderatorEmail) &&
-        (moderatorEmail == request.auth.token.email.lower() || isBootstrappedAdmin());
-      allow list: if isBootstrappedAdmin();
-      allow create: if isBootstrappedAdmin() && isValidEmailDocId(moderatorEmail) &&
+        (moderatorEmail == request.auth.token.email.lower() || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidEmailDocId(moderatorEmail) &&
         isValidCollegeModerator(incoming(), moderatorEmail);
-      allow update: if isBootstrappedAdmin() && isValidEmailDocId(moderatorEmail) &&
+      allow update: if isAdmin() && isValidEmailDocId(moderatorEmail) &&
         incoming().createdAt == existing().createdAt &&
         isValidCollegeModerator(incoming(), moderatorEmail);
-      allow delete: if isBootstrappedAdmin() && isValidEmailDocId(moderatorEmail);
+      allow delete: if isAdmin() && isValidEmailDocId(moderatorEmail);
     }
 
     match /email_verifications/{userId} {
       allow read, write: if false;
     }
 
+    // --- Mother Admin & Appointed Full-Access Admins ---
+    match /admin_members/{adminEmail} {
+      allow get: if hasVerifiedEmail() && isValidEmailDocId(adminEmail) &&
+        (adminEmail == request.auth.token.email.lower() || isMotherAdmin());
+      allow list: if isMotherAdmin();
+      allow create: if isMotherAdmin() && isValidEmailDocId(adminEmail) &&
+        !(adminEmail in ['xadiahmed7@gmail.com', 'xadiahmed23@gmail.com']) &&
+        isValidAdminMember(incoming(), adminEmail);
+      allow update: if isMotherAdmin() && isValidEmailDocId(adminEmail) &&
+        !(adminEmail in ['xadiahmed7@gmail.com', 'xadiahmed23@gmail.com']) &&
+        incoming().createdAt == existing().createdAt &&
+        isValidAdminMember(incoming(), adminEmail);
+      allow delete: if isMotherAdmin() && isValidEmailDocId(adminEmail);
+    }
+
     // --- Admin, Settings, Reports & Audit Logs ---
     match /admins/{adminUid} {
-      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
-      allow list: if isBootstrappedAdmin();
-      allow write: if isAdmin() && isValidId(adminUid);
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isMotherAdmin());
+      allow list: if isMotherAdmin();
+      allow create, update, delete: if isMotherAdmin() && isValidId(adminUid);
     }
 
     match /app_settings/{settingId} {
       allow get: if isSignedIn() && isValidId(settingId) && (settingId != 'admin_security' || isAdmin());
-      allow list: if isBootstrappedAdmin();
+      allow list: if isAdmin();
       allow write: if isValidId(settingId) && (
         (
           settingId == 'sujat_ali_college' &&
@@ -907,7 +944,7 @@ service cloud.firestore {
         ) ||
         (
           settingId == 'auth_policy' &&
-          isBootstrappedAdmin() &&
+          isAdmin() &&
           (!('requireEmailOtp' in incoming()) || incoming().requireEmailOtp is bool) &&
           (!('emailJsServiceId' in incoming()) || isBoundedString(incoming().emailJsServiceId, 0, 120)) &&
           (!('emailJsTemplateId' in incoming()) || isBoundedString(incoming().emailJsTemplateId, 0, 120)) &&
@@ -930,7 +967,7 @@ service cloud.firestore {
 
     match /user_reports/{reportId} {
       allow get: if isSignedIn() && isValidId(reportId) && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(reportId) &&
         incoming().userId == request.auth.uid &&
@@ -946,7 +983,7 @@ service cloud.firestore {
 
     match /admin_logs/{logId} {
       allow get: if isValidId(logId) && isAdmin();
-      allow list: if isBootstrappedAdmin();
+      allow list: if isAdmin();
       allow create: if isAdmin() && isValidId(logId) &&
         incoming().adminUid == request.auth.uid &&
         isValidAdminLog(incoming());
@@ -955,7 +992,7 @@ service cloud.firestore {
 
     match /ai_purchase_requests/{requestId} {
       allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isSignedIn() &&
         isValidId(requestId) &&
         incoming().userId == request.auth.uid &&
@@ -992,7 +1029,7 @@ service cloud.firestore {
 
     match /chat_blocks/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isBootstrappedAdmin();
+      allow list: if isAdmin();
       allow create, update: if isAdmin() && isValidId(userId) && isValidChatBlock(incoming(), userId);
       allow delete: if isAdmin() && isValidId(userId);
     }

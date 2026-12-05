@@ -1811,5 +1811,317 @@ test("High Security + Disguised Twitter features: Study Threads, 1-tap Echo/Repo
   );
 });
 
+test("Mother Admin governance: appoint/toggle/delete admins, immutable Mother Admin, and full-access parity for appointed admins", async () => {
+  const CO_ADMIN_EMAIL = "co.admin@example.com";
+  const CO_ADMIN_UID = "co_admin_uid_1";
+  const motherDb = testEnv.authenticatedContext("mother_uid_1", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const coAdminDb = testEnv.authenticatedContext(CO_ADMIN_UID, {
+    email: CO_ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Seed student Alice profile and a pending AI purchase request + draft PDF + open user report
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const adminBypass = context.firestore();
+    await adminBypass.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice Student",
+      email: "alice@example.com",
+      selectedDepartmentId: "political_science",
+      selectedYear: 2,
+      freeAiLimit: 30,
+      aiUsageCount: 5,
+      purchasedAiCredits: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await adminBypass.collection("ai_purchase_requests").doc("req_admin_test").set({
+      userId: ALICE_UID,
+      userName: "Alice Student",
+      userEmail: "alice@example.com",
+      packageTitle: "100 Credits Pack",
+      creditsAmount: 100,
+      priceBdt: 99,
+      paymentMethod: "bKash",
+      senderNumber: "01700000000",
+      transactionId: "TXN889900",
+      status: "pending",
+      adminNote: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await adminBypass.collection("user_reports").doc("rep_admin_test").set({
+      userId: ALICE_UID,
+      reporterName: "Alice Student",
+      targetType: "question",
+      targetId: "q_1",
+      reason: "Typo",
+      details: "Needs fix",
+      status: "open",
+      adminNote: "",
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  // 1. Before being appointed, coAdmin cannot access admin collections or write admin_members
+  await assertFails(coAdminDb.collection("users").get());
+  await assertFails(coAdminDb.collection("app_settings").doc("admin_security").get());
+  await assertFails(
+    coAdminDb.collection("admin_members").doc(CO_ADMIN_EMAIL).set({
+      email: CO_ADMIN_EMAIL,
+      displayName: "Self Escalation",
+      note: "",
+      active: true,
+      role: "admin",
+      addedByEmail: CO_ADMIN_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 2. Mother Admin CANNOT overwrite or add Mother Admin emails inside admin_members
+  await assertFails(
+    motherDb.collection("admin_members").doc(ADMIN_EMAIL).set({
+      email: ADMIN_EMAIL,
+      displayName: "Mother",
+      note: "",
+      active: false,
+      role: "admin",
+      addedByEmail: ADMIN_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    motherDb.collection("admin_members").doc("xadiahmed23@gmail.com").set({
+      email: "xadiahmed23@gmail.com",
+      displayName: "Backup Mother",
+      note: "",
+      active: false,
+      role: "admin",
+      addedByEmail: ADMIN_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 3. Mother Admin appoints coAdmin cleanly
+  await assertSucceeds(
+    motherDb.collection("admin_members").doc(CO_ADMIN_EMAIL).set({
+      email: CO_ADMIN_EMAIL,
+      displayName: "Co Admin",
+      note: "Full Access Partner",
+      active: true,
+      role: "admin",
+      addedByEmail: ADMIN_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Co-admin can read own admin_members doc, CANNOT list/create/update/delete other admin_members or admins
+  await assertSucceeds(coAdminDb.collection("admin_members").doc(CO_ADMIN_EMAIL).get());
+  await assertFails(coAdminDb.collection("admin_members").get());
+  await assertFails(aliceDb.collection("admin_members").doc(CO_ADMIN_EMAIL).get());
+  await assertFails(
+    coAdminDb.collection("admin_members").doc("another.admin@example.com").set({
+      email: "another.admin@example.com",
+      displayName: "Sub Admin",
+      note: "",
+      active: true,
+      role: "admin",
+      addedByEmail: CO_ADMIN_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(coAdminDb.collection("admin_members").doc(CO_ADMIN_EMAIL).delete());
+  await assertFails(coAdminDb.collection("admins").get());
+  await assertFails(coAdminDb.collection("admins").doc("hack_uid").set({ active: true }));
+
+  // 4. Appointed admin gets FULL ACCESS to all admin collections & settings
+  await assertSucceeds(coAdminDb.collection("users").get());
+  await assertSucceeds(coAdminDb.collection("users").doc(ALICE_UID).get());
+  await assertSucceeds(
+    coAdminDb.collection("users").doc(ALICE_UID).update({
+      purchasedAiCredits: 100,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("ai_purchase_requests").doc("req_admin_test").update({
+      status: "approved",
+      adminNote: "Verified by co-admin",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("user_reports").doc("rep_admin_test").update({
+      status: "resolved",
+      adminNote: "Fixed",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("departments").doc("dept_co_admin").set({
+      nameBn: "সমাজকর্ম",
+      nameEn: "Social Work",
+      code: "SW",
+      description: "Full access test",
+      hasStructuredSolution: false,
+      sortOrder: 25,
+      status: "published",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("subjects").doc("sub_co_admin").set({
+      departmentId: "dept_co_admin",
+      yearNumber: 1,
+      courseCode: "212101",
+      titleBn: "সামাজিক সমস্যা বিশ্লেষণ",
+      titleEn: "Analysis of Social Problems",
+      credits: 4,
+      syllabusNote: "",
+      status: "published",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("pdf_library").doc("pdf_co_draft").set({
+      departmentId: "dept_co_admin",
+      departmentName: "সমাজকর্ম",
+      yearNumber: 1,
+      subjectName: "সামাজিক সমস্যা বিশ্লেষণ",
+      courseCode: "212101",
+      title: "Draft Lecture PDF",
+      category: "book",
+      description: "Draft",
+      pdfUrl: "https://example.com/draft.pdf",
+      localFileName: "",
+      coverImageUrl: "",
+      pageCount: 12,
+      fileSizeBytes: 1024,
+      uploadedBy: CO_ADMIN_EMAIL,
+      status: "draft",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(coAdminDb.collection("pdf_library").doc("pdf_co_draft").get());
+  await assertSucceeds(
+    coAdminDb.collection("questions").doc("q_co_admin").set({
+      departmentId: "dept_co_admin",
+      yearNumber: 1,
+      subjectId: "sub_co_admin",
+      subjectName: "সামাজিক সমস্যা বিশ্লেষণ",
+      courseCode: "212101",
+      questionType: "suggestion",
+      examYear: "2025",
+      partLabel: "খ-বিভাগ",
+      prompt: "সামাজিক সমস্যার বৈশিষ্ট্য আলোচনা করো।",
+      answerText: "উত্তর",
+      options: [],
+      correctOptionIndex: 0,
+      explanation: "",
+      priority: "99%",
+      status: "published",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(coAdminDb.collection("app_settings").doc("admin_security").get());
+  await assertSucceeds(
+    coAdminDb.collection("app_settings").doc("auth_policy").set({
+      requireEmailOtp: true,
+      emailJsServiceId: "svc_test",
+      emailJsTemplateId: "tpl_test",
+      emailJsPublicKey: "pk_test",
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("app_settings").doc("version_info").set({
+      versionCode: 25,
+      versionName: "2.5.0",
+      downloadUrl: "https://github.com/xadi90/Honours-1/releases/latest/download/HonoursSolution.apk",
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("app_settings").doc("sujat_ali_college").set({
+      collegeName: "Sujat Ali Honours College",
+      heroImageUrl: "https://example.com/hero.jpg",
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("college_moderators").doc("mod.sub@example.com").set({
+      email: "mod.sub@example.com",
+      displayName: "College Mod",
+      note: "",
+      active: true,
+      addedByEmail: CO_ADMIN_EMAIL,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    coAdminDb.collection("chat_blocks").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      blockedUntil: new Date(Date.now() + 600000),
+      durationMinutes: 10,
+      reason: "Spam check",
+      blockedByUid: CO_ADMIN_UID,
+      reportId: "rep_admin_test",
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(coAdminDb.collection("chat_blocks").get());
+  await assertSucceeds(
+    coAdminDb.collection("admin_logs").doc("log_co_admin_1").set({
+      adminUid: CO_ADMIN_UID,
+      adminEmail: CO_ADMIN_EMAIL,
+      action: "update_policy",
+      summary: "Co-admin updated auth policy",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(coAdminDb.collection("admin_logs").get());
+
+  // 5. Mother Admin pauses coAdmin -> full admin access is immediately revoked
+  await assertSucceeds(
+    motherDb.collection("admin_members").doc(CO_ADMIN_EMAIL).update({
+      active: false,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertFails(coAdminDb.collection("users").get());
+  await assertFails(coAdminDb.collection("app_settings").doc("admin_security").get());
+  await assertFails(coAdminDb.collection("admin_logs").get());
+  await assertFails(
+    coAdminDb.collection("departments").doc("dept_co_denied").set({
+      nameBn: "ব্লকড",
+      nameEn: "Blocked",
+      status: "published",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 6. Mother Admin can delete coAdmin cleanly
+  await assertSucceeds(motherDb.collection("admin_members").doc(CO_ADMIN_EMAIL).delete());
+});
+
+
 
 

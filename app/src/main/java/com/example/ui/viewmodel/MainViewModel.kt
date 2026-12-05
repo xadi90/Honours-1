@@ -36,6 +36,7 @@ import com.example.data.repository.observeAuthPolicy
 import com.example.data.repository.observeCatalogMeta
 import com.example.data.repository.observeCollegePostComments
 import com.example.data.repository.observeCollegePosts
+import com.example.data.repository.observeIsAdmin
 import com.example.data.repository.observeIsCollegeModerator
 import com.example.data.repository.toggleLikeCollegePost
 import com.example.data.repository.togglePinCollegePost
@@ -186,8 +187,15 @@ class MainViewModel(
     private val _isSubmittingCollegePost = MutableStateFlow(false)
     val isSubmittingCollegePost: StateFlow<Boolean> = _isSubmittingCollegePost.asStateFlow()
 
-    private val _isAdmin = MutableStateFlow(firestoreRepo.isBootstrappedAdminUser())
-    val isAdmin: StateFlow<Boolean> = _isAdmin.asStateFlow()
+    val isMotherAdmin: StateFlow<Boolean> =
+        MutableStateFlow(firestoreRepo.isMotherAdminUser()).asStateFlow()
+
+    val isAdmin: StateFlow<Boolean> = firestoreRepo.observeIsAdmin()
+        .catch { error ->
+            unwrapFirestoreErrorOrThrow(error, "is_admin")
+            emit(firestoreRepo.isBootstrappedAdminUser())
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, firestoreRepo.isBootstrappedAdminUser())
 
     val isCollegeModerator: StateFlow<Boolean> = firestoreRepo.observeIsCollegeModerator()
         .catch { error ->
@@ -217,7 +225,6 @@ class MainViewModel(
     init {
         viewModelScope.launch {
             firestoreRepo.ensureUserProfileExists()
-            _isAdmin.value = firestoreRepo.checkIsAdmin()
         }
         viewModelScope.launch {
             firestoreRepo.observeVersionInfoMap()

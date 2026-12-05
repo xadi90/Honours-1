@@ -344,6 +344,22 @@
       },
       "required": ["email", "active", "createdAt", "updatedAt"]
     },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Full-access administrator appointed in-app by the Mother Admin",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "note": { "type": "string" },
+        "active": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["admin"] },
+        "addedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "active", "createdAt", "updatedAt"]
+    },
     "ChatUserProfile": {
       "title": "ChatUserProfile",
       "description": "Public student chat directory profile containing non-sensitive fields only (no email/phone)",
@@ -605,6 +621,10 @@
     "/college_moderators/{moderatorEmail}": {
       "schema": { "$ref": "#/entities/CollegeModerator" },
       "description": "Dedicated moderators authorized only for Sujat Ali Honours College"
+    },
+    "/admin_members/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Full-access administrators appointed by Mother Admin"
     },
     "/chat_profiles/{userId}": {
       "schema": { "$ref": "#/entities/ChatUserProfile" },

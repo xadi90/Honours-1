@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.core.OperationType
 import com.example.core.handleFirestoreError
 import com.example.data.catalog.AcademicSeedCatalog
+import com.example.data.model.AdminMember
 import com.example.data.model.AdminUserDirectoryEntry
 import com.example.data.model.AdminUserUsageSummary
 import com.example.data.model.Announcement
@@ -22,7 +23,10 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -96,135 +100,150 @@ internal suspend fun FirestoreRepository.syncCatalogMetaEntry(
     }
 }
 
-fun FirestoreRepository.observeAdminUserUsageSummary(): Flow<AdminUserUsageSummary> {
-    if (!isBootstrappedAdminUser()) {
-        return flowOf(AdminUserUsageSummary())
-    }
-    return db.collection("users")
-        .snapshots()
-        .map { snap ->
-            val users = snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            val nowMs = System.currentTimeMillis()
-            val dayAgoMs = nowMs - 24L * 60L * 60L * 1000L
-            val weekAgoMs = nowMs - 7L * 24L * 60L * 60L * 1000L
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeAdminUserUsageSummary(): Flow<AdminUserUsageSummary> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) {
+            flowOf(AdminUserUsageSummary())
+        } else {
+            db.collection("users")
+                .snapshots()
+                .map { snap ->
+                    val users = snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    val nowMs = System.currentTimeMillis()
+                    val dayAgoMs = nowMs - 24L * 60L * 60L * 1000L
+                    val weekAgoMs = nowMs - 7L * 24L * 60L * 60L * 1000L
 
-            var activeToday = 0
-            var active7Days = 0
-            var newThisWeek = 0
-            var totalAiUsed = 0L
-            val deptCountMap = linkedMapOf<String, Int>()
-            val yearCountMap = mutableMapOf(1L to 0, 2L to 0, 3L to 0, 4L to 0)
+                    var activeToday = 0
+                    var active7Days = 0
+                    var newThisWeek = 0
+                    var totalAiUsed = 0L
+                    val deptCountMap = linkedMapOf<String, Int>()
+                    val yearCountMap = mutableMapOf(1L to 0, 2L to 0, 3L to 0, 4L to 0)
 
-            for (u in users) {
-                val activeMs = (u.lastActiveAt ?: u.updatedAt ?: u.createdAt)?.toDate()?.time ?: 0L
-                val createdMs = u.createdAt?.toDate()?.time ?: 0L
-                if (activeMs >= dayAgoMs) activeToday++
-                if (activeMs >= weekAgoMs) active7Days++
-                if (createdMs >= weekAgoMs) newThisWeek++
-                totalAiUsed += u.aiUsageCount.coerceAtLeast(0L)
+                    for (u in users) {
+                        val activeMs = (u.lastActiveAt ?: u.updatedAt ?: u.createdAt)?.toDate()?.time ?: 0L
+                        val createdMs = u.createdAt?.toDate()?.time ?: 0L
+                        if (activeMs >= dayAgoMs) activeToday++
+                        if (activeMs >= weekAgoMs) active7Days++
+                        if (createdMs >= weekAgoMs) newThisWeek++
+                        totalAiUsed += u.aiUsageCount.coerceAtLeast(0L)
 
-                val deptLabel = u.selectedDepartmentName.ifBlank {
-                    AcademicSeedCatalog.defaultDepartments.firstOrNull { it.id == u.selectedDepartmentId }?.nameBn
-                        ?: u.selectedDepartmentId.ifBlank { "অনির্ধারিত" }
-                }
-                deptCountMap[deptLabel] = (deptCountMap[deptLabel] ?: 0) + 1
-
-                val yr = u.selectedYear.coerceIn(1L, 4L)
-                yearCountMap[yr] = (yearCountMap[yr] ?: 0) + 1
-            }
-
-            val directoryEntries = users
-                .map { u ->
-                    AdminUserDirectoryEntry(
-                        userId = u.userId.ifBlank { u.id },
-                        displayName = u.displayName.ifBlank { "NU Student" },
-                        email = u.email,
-                        selectedDepartmentName = u.selectedDepartmentName.ifBlank {
+                        val deptLabel = u.selectedDepartmentName.ifBlank {
                             AcademicSeedCatalog.defaultDepartments.firstOrNull { it.id == u.selectedDepartmentId }?.nameBn
                                 ?: u.selectedDepartmentId.ifBlank { "অনির্ধারিত" }
-                        },
-                        selectedYear = u.selectedYear.coerceIn(1L, 4L),
-                        aiUsageCount = u.aiUsageCount.coerceAtLeast(0L),
-                        lastActiveAt = u.lastActiveAt ?: u.updatedAt ?: u.createdAt,
-                        createdAt = u.createdAt
+                        }
+                        deptCountMap[deptLabel] = (deptCountMap[deptLabel] ?: 0) + 1
+
+                        val yr = u.selectedYear.coerceIn(1L, 4L)
+                        yearCountMap[yr] = (yearCountMap[yr] ?: 0) + 1
+                    }
+
+                    val directoryEntries = users
+                        .map { u ->
+                            AdminUserDirectoryEntry(
+                                userId = u.userId.ifBlank { u.id },
+                                displayName = u.displayName.ifBlank { "NU Student" },
+                                email = u.email,
+                                selectedDepartmentName = u.selectedDepartmentName.ifBlank {
+                                    AcademicSeedCatalog.defaultDepartments.firstOrNull { it.id == u.selectedDepartmentId }?.nameBn
+                                        ?: u.selectedDepartmentId.ifBlank { "অনির্ধারিত" }
+                                },
+                                selectedYear = u.selectedYear.coerceIn(1L, 4L),
+                                aiUsageCount = u.aiUsageCount.coerceAtLeast(0L),
+                                lastActiveAt = u.lastActiveAt ?: u.updatedAt ?: u.createdAt,
+                                createdAt = u.createdAt
+                            )
+                        }
+                        .sortedByDescending { (it.lastActiveAt ?: it.createdAt)?.seconds ?: 0L }
+
+                    AdminUserUsageSummary(
+                        totalUsers = users.size,
+                        activeTodayCount = activeToday,
+                        activeLast7DaysCount = active7Days,
+                        newUsersLast7DaysCount = newThisWeek,
+                        totalAiQueriesUsed = totalAiUsed,
+                        departmentCounts = deptCountMap.entries
+                            .sortedByDescending { it.value }
+                            .take(6)
+                            .map { it.key to it.value },
+                        yearCounts = listOf(1L, 2L, 3L, 4L).map { it to (yearCountMap[it] ?: 0) },
+                        users = directoryEntries
                     )
                 }
-                .sortedByDescending { (it.lastActiveAt ?: it.createdAt)?.seconds ?: 0L }
-
-            AdminUserUsageSummary(
-                totalUsers = users.size,
-                activeTodayCount = activeToday,
-                activeLast7DaysCount = active7Days,
-                newUsersLast7DaysCount = newThisWeek,
-                totalAiQueriesUsed = totalAiUsed,
-                departmentCounts = deptCountMap.entries
-                    .sortedByDescending { it.value }
-                    .take(6)
-                    .map { it.key to it.value },
-                yearCounts = listOf(1L, 2L, 3L, 4L).map { it to (yearCountMap[it] ?: 0) },
-                users = directoryEntries
-            )
         }
-}
+    }
 
-fun FirestoreRepository.observeAllDepartmentsForAdmin(): Flow<List<Department>> {
-    if (!isBootstrappedAdminUser()) return observePublishedDepartments()
-    return db.collection("departments")
-        .snapshots()
-        .map { snap ->
-            snap.toObjects(Department::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                .sortedBy { it.sortOrder }
-        }
-}
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeAllDepartmentsForAdmin(): Flow<List<Department>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) observePublishedDepartments()
+        else db.collection("departments")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Department::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedBy { it.sortOrder }
+            }
+    }
 
-fun FirestoreRepository.observeAllSubjectsForAdmin(): Flow<List<Subject>> {
-    if (!isBootstrappedAdminUser()) return observePublishedSubjects()
-    return db.collection("subjects")
-        .snapshots()
-        .map { snap ->
-            snap.toObjects(Subject::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                .sortedWith(compareBy({ it.departmentId }, { it.yearNumber }, { it.courseCode }))
-        }
-}
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeAllSubjectsForAdmin(): Flow<List<Subject>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) observePublishedSubjects()
+        else db.collection("subjects")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Subject::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedWith(compareBy({ it.departmentId }, { it.yearNumber }, { it.courseCode }))
+            }
+    }
 
-fun FirestoreRepository.observeAllChaptersForAdmin(): Flow<List<Chapter>> {
-    if (!isBootstrappedAdminUser()) return observePublishedChapters()
-    return db.collection("chapters")
-        .snapshots()
-        .map { snap ->
-            snap.toObjects(Chapter::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                .sortedWith(compareBy({ it.yearNumber }, { it.chapterNumber }))
-        }
-}
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeAllChaptersForAdmin(): Flow<List<Chapter>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) observePublishedChapters()
+        else db.collection("chapters")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Chapter::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedWith(compareBy({ it.yearNumber }, { it.chapterNumber }))
+            }
+    }
 
-fun FirestoreRepository.observeAllPdfsForAdmin(): Flow<List<PdfResource>> {
-    if (!isBootstrappedAdminUser()) return observePublishedPdfs()
-    return db.collection("pdf_library")
-        .snapshots()
-        .map { snap ->
-            snap.toObjects(PdfResource::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                .sortedByDescending { it.createdAt?.seconds ?: 0L }
-        }
-}
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeAllPdfsForAdmin(): Flow<List<PdfResource>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) observePublishedPdfs()
+        else db.collection("pdf_library")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(PdfResource::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+    }
 
-fun FirestoreRepository.observeAllQuestionsForAdmin(): Flow<List<StudyQuestion>> {
-    if (!isBootstrappedAdminUser()) return observePublishedQuestions()
-    return db.collection("questions")
-        .snapshots()
-        .map { snap ->
-            snap.toObjects(StudyQuestion::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-        }
-}
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeAllQuestionsForAdmin(): Flow<List<StudyQuestion>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) observePublishedQuestions()
+        else db.collection("questions")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(StudyQuestion::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            }
+    }
 
-fun FirestoreRepository.observeAllAnnouncementsForAdmin(): Flow<List<Announcement>> {
-    if (!isBootstrappedAdminUser()) return observePublishedAnnouncements()
-    return db.collection("announcements")
-        .snapshots()
-        .map { snap ->
-            snap.toObjects(Announcement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                .sortedWith(compareByDescending<Announcement> { it.pinned }.thenByDescending { it.createdAt?.seconds ?: 0L })
-        }
-}
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeAllAnnouncementsForAdmin(): Flow<List<Announcement>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) observePublishedAnnouncements()
+        else db.collection("announcements")
+            .snapshots()
+            .map { snap ->
+                snap.toObjects(Announcement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .sortedWith(compareByDescending<Announcement> { it.pinned }.thenByDescending { it.createdAt?.seconds ?: 0L })
+            }
+    }
 
 suspend fun FirestoreRepository.deleteChapter(chapterId: String): Result<Unit> {
     val path = "chapters/$chapterId"
@@ -318,6 +337,107 @@ suspend fun FirestoreRepository.seedAllHonoursPdfsToFirestore(): Result<Int> {
 
 private val MODERATOR_EMAIL_REGEX = Regex("^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$")
 
+internal fun isValidAdminEmailSyntax(email: String): Boolean =
+    email.length in 5..160 && MODERATOR_EMAIL_REGEX.matches(email)
+
+fun FirestoreRepository.observeIsAdmin(): Flow<Boolean> {
+    if (isBootstrappedAdminUser()) return flowOf(true)
+    val user = auth.currentUser ?: return flowOf(false)
+    val email = resolvedUserEmail()
+    val emailFlow: Flow<Boolean> = if (user.isEmailVerified && isValidAdminEmailSyntax(email)) {
+        db.collection("admin_members").document(email)
+            .snapshots()
+            .map { snap -> snap.exists() && (snap.getBoolean("active") == true) }
+    } else {
+        flowOf(false)
+    }
+    val uidFlow: Flow<Boolean> = db.collection("admins").document(user.uid)
+        .snapshots()
+        .map { it.exists() }
+    return combine(emailFlow, uidFlow) { byEmail, byUid -> byEmail || byUid }
+}
+
+fun FirestoreRepository.observeAdminMembers(): Flow<List<AdminMember>> {
+    if (!isMotherAdminUser()) {
+        return flowOf(emptyList())
+    }
+    return db.collection("admin_members")
+        .snapshots()
+        .map { snap ->
+            snap.toObjects(AdminMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                .sortedBy { it.email }
+        }
+}
+
+suspend fun FirestoreRepository.upsertAdminMember(
+    email: String,
+    displayName: String,
+    note: String,
+    active: Boolean
+): Result<Unit> {
+    val normalizedEmail = email.trim().lowercase()
+    return try {
+        requireUserId()
+        require(isMotherAdminUser()) {
+            "শুধুমাত্র মাদার অ্যাডমিন (xadiahmed7@gmail.com) নতুন অ্যাডমিন যুক্ত বা পরিবর্তন করতে পারবেন।"
+        }
+        require(isValidAdminEmailSyntax(normalizedEmail)) {
+            "সঠিক Google / Gmail ঠিকানা লিখুন।"
+        }
+        require(normalizedEmail !in FirestoreRepository.BOOTSTRAPPED_ADMIN_EMAILS) {
+            "মাদার অ্যাডমিন অ্যাকাউন্ট সবসময় স্থায়ী এবং অপরিবর্তনীয়।"
+        }
+        val docRef = db.collection("admin_members").document(normalizedEmail)
+        val existing = docRef.get().await()
+        val addedBy = resolvedUserEmail().ifBlank { FirestoreRepository.PRIMARY_MOTHER_ADMIN_EMAIL }.take(160)
+        docRef.set(
+            mapOf(
+                "email" to normalizedEmail,
+                "displayName" to displayName.trim().take(120),
+                "note" to note.trim().take(300),
+                "active" to active,
+                "role" to "admin",
+                "addedByEmail" to (existing.getString("addedByEmail")?.takeIf { it.isNotBlank() } ?: addedBy),
+                "createdAt" to (existing.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        logAdminAction(
+            "UPSERT_ADMIN_MEMBER",
+            "Full-access admin $normalizedEmail (active=$active)"
+        )
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.WRITE, "admin_members/$normalizedEmail")
+        Result.failure(e)
+    }
+}
+
+suspend fun FirestoreRepository.deleteAdminMember(adminEmail: String): Result<Unit> {
+    val normalizedEmail = adminEmail.trim().lowercase()
+    val path = "admin_members/$normalizedEmail"
+    return try {
+        requireUserId()
+        require(isMotherAdminUser()) {
+            "শুধুমাত্র মাদার অ্যাডমিন (xadiahmed7@gmail.com) অ্যাডমিন অপসারণ করতে পারবেন।"
+        }
+        require(isValidAdminEmailSyntax(normalizedEmail)) { "অবৈধ ইমেইল।" }
+        require(normalizedEmail !in FirestoreRepository.BOOTSTRAPPED_ADMIN_EMAILS) {
+            "মাদার অ্যাডমিন অ্যাকাউন্ট অপসারণ করা যাবে না।"
+        }
+        db.document(path).delete().await()
+        logAdminAction("DELETE_ADMIN_MEMBER", "Removed full-access admin $normalizedEmail")
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.DELETE, path)
+        Result.failure(e)
+    }
+}
+
 fun FirestoreRepository.observeAuthPolicy(): Flow<AuthPolicyConfig> =
     db.collection("app_settings").document("auth_policy")
         .snapshots()
@@ -371,17 +491,20 @@ fun FirestoreRepository.observeIsCollegeModerator(): Flow<Boolean> {
         }
 }
 
-fun FirestoreRepository.observeCollegeModerators(): Flow<List<CollegeModerator>> {
-    if (!isBootstrappedAdminUser()) {
-        return flowOf(emptyList())
-    }
-    return db.collection("college_moderators")
-        .snapshots()
-        .map { snap ->
-            snap.toObjects(CollegeModerator::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                .sortedBy { it.email }
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeCollegeModerators(): Flow<List<CollegeModerator>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) {
+            flowOf(emptyList())
+        } else {
+            db.collection("college_moderators")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(CollegeModerator::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedBy { it.email }
+                }
         }
-}
+    }
 
 suspend fun FirestoreRepository.upsertCollegeModerator(
     email: String,
@@ -439,18 +562,21 @@ suspend fun FirestoreRepository.deleteCollegeModerator(moderatorEmail: String): 
     }
 }
 
-fun FirestoreRepository.observeActiveChatBlocksForAdmin(): Flow<Map<String, ChatBlockStatus>> {
-    if (!isBootstrappedAdminUser()) {
-        return flowOf(emptyMap())
-    }
-    return db.collection("chat_blocks")
-        .snapshots()
-        .map { snap ->
-            snap.documents.mapNotNull { doc ->
-                runCatching { doc.toObject(ChatBlockStatus::class.java) }.getOrNull()
-            }.associateBy { it.userId.ifBlank { it.id } }
+@OptIn(ExperimentalCoroutinesApi::class)
+fun FirestoreRepository.observeActiveChatBlocksForAdmin(): Flow<Map<String, ChatBlockStatus>> =
+    observeIsAdmin().flatMapLatest { isAdmin ->
+        if (!isAdmin) {
+            flowOf(emptyMap())
+        } else {
+            db.collection("chat_blocks")
+                .snapshots()
+                .map { snap ->
+                    snap.documents.mapNotNull { doc ->
+                        runCatching { doc.toObject(ChatBlockStatus::class.java) }.getOrNull()
+                    }.associateBy { it.userId.ifBlank { it.id } }
+                }
         }
-}
+    }
 
 suspend fun FirestoreRepository.blockChatUserForDuration(
     targetUserId: String,

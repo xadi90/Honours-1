@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,16 +28,19 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,8 +63,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.core.AppSecurityGuard
 import com.example.data.model.FootballLeague
 import com.example.data.model.FootballNewsItem
@@ -132,120 +139,133 @@ fun FootballStandingsTab(
                         }
                     }
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        item {
-                            Text(
-                                text = "$standingsTitle • টিমে ট্যাপ করে স্কোয়াড দেখুন",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = FootballPalette.PitchDeep,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                ) {
-                                    Text("#", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
-                                    Text("দল / ক্লাব", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                    TableHeaderCell("MP")
-                                    TableHeaderCell("W")
-                                    TableHeaderCell("D")
-                                    TableHeaderCell("L")
-                                    TableHeaderCell("GD")
-                                    TableHeaderCell("PTS", highlight = true)
-                                }
-                            }
-                        }
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val isCompactWidth = maxWidth < 370.dp
+                        val cellWidth: Dp = if (isCompactWidth) 24.dp else 28.dp
+                        val ptsWidth: Dp = if (isCompactWidth) 30.dp else 34.dp
+                        val showFullWdl = maxWidth >= 340.dp
 
-                        items(rows, key = { "${it.rank}_${it.teamId}_${it.teamName}" }) { row ->
-                            val zoneColor = when {
-                                row.rank <= 4 -> Emerald600
-                                row.rank in 5..6 -> Gold500
-                                row.rank >= rows.size - 2 && rows.size >= 10 -> CrimsonError
-                                else -> Color.Transparent
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = row.teamId.isNotBlank()) { onTeamClick(row) }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            item {
+                                Text(
+                                    text = "$standingsTitle • টিমে ট্যাপ করে স্কোয়াড দেখুন",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = FootballPalette.PitchDeep,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(4.dp)
-                                            .height(22.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(zoneColor)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${row.rank}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.width(20.dp)
-                                    )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
-                                        TeamCrestBadge(
-                                            teamName = row.teamShortName.ifBlank { row.teamName },
-                                            logoUrl = row.teamLogoUrl,
-                                            sizeDp = 24
-                                        )
-                                        Text(
-                                            text = row.teamShortName.ifBlank { row.teamName },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Text("#", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
+                                        Text("দল / ক্লাব", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                        TableHeaderCell("MP", cellWidth)
+                                        if (showFullWdl) {
+                                            TableHeaderCell("W", cellWidth)
+                                            TableHeaderCell("D", cellWidth)
+                                            TableHeaderCell("L", cellWidth)
+                                        }
+                                        TableHeaderCell("GD", cellWidth)
+                                        TableHeaderCell("PTS", ptsWidth, highlight = true)
                                     }
-                                    TableNumCell("${row.played}")
-                                    TableNumCell("${row.won}")
-                                    TableNumCell("${row.drawn}")
-                                    TableNumCell("${row.lost}")
-                                    TableNumCell(if (row.goalDifference > 0) "+${row.goalDifference}" else "${row.goalDifference}")
-                                    Text(
-                                        text = "${row.points}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Emerald600,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.width(34.dp)
-                                    )
                                 }
                             }
-                        }
 
-                        item {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            ) {
-                                ZoneLegendDot("শীর্ষ ৪ / কোয়ালিফাইড", Emerald600)
-                                ZoneLegendDot("পরবর্তী রাউন্ড", Gold500)
-                                ZoneLegendDot("রেলিগেশন জোন", CrimsonError)
+                            items(rows, key = { "${it.rank}_${it.teamId}_${it.teamName}" }) { row ->
+                                val zoneColor = when {
+                                    row.rank <= 4 -> Emerald600
+                                    row.rank in 5..6 -> Gold500
+                                    row.rank >= rows.size - 2 && rows.size >= 10 -> CrimsonError
+                                    else -> Color.Transparent
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = row.teamId.isNotBlank()) { onTeamClick(row) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(4.dp)
+                                                .height(22.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(zoneColor)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "${row.rank}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.width(20.dp)
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            TeamCrestBadge(
+                                                teamName = row.teamShortName.ifBlank { row.teamName },
+                                                logoUrl = row.teamLogoUrl,
+                                                sizeDp = 24
+                                            )
+                                            Text(
+                                                text = row.teamShortName.ifBlank { row.teamName },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        TableNumCell("${row.played}", cellWidth)
+                                        if (showFullWdl) {
+                                            TableNumCell("${row.won}", cellWidth)
+                                            TableNumCell("${row.drawn}", cellWidth)
+                                            TableNumCell("${row.lost}", cellWidth)
+                                        }
+                                        TableNumCell(if (row.goalDifference > 0) "+${row.goalDifference}" else "${row.goalDifference}", cellWidth)
+                                        Text(
+                                            text = "${row.points}",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Emerald600,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.width(ptsWidth)
+                                        )
+                                    }
+                                }
+                            }
+
+                            item {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    ZoneLegendDot("শীর্ষ ৪ / কোয়ালিফাইড", Emerald600)
+                                    ZoneLegendDot("পরবর্তী রাউন্ড", Gold500)
+                                    ZoneLegendDot("রেলিগেশন জোন", CrimsonError)
+                                }
                             }
                         }
                     }
@@ -256,25 +276,25 @@ fun FootballStandingsTab(
 }
 
 @Composable
-private fun TableHeaderCell(label: String, highlight: Boolean = false) {
+private fun TableHeaderCell(label: String, width: Dp, highlight: Boolean = false) {
     Text(
         text = label,
         color = if (highlight) Gold500 else Color.White.copy(alpha = 0.9f),
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
-        modifier = Modifier.width(if (highlight) 34.dp else 28.dp)
+        modifier = Modifier.width(width)
     )
 }
 
 @Composable
-private fun TableNumCell(value: String) {
+private fun TableNumCell(value: String, width: Dp) {
     Text(
         text = value,
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
-        modifier = Modifier.width(28.dp)
+        modifier = Modifier.width(width)
     )
 }
 
@@ -315,7 +335,13 @@ fun FootballTeamsDirectoryTab(
             FilterChip(
                 selected = nationalMode,
                 onClick = { onModeChange(true) },
-                label = { Text("🏳️ ন্যাশনাল টিম (দেশ)") },
+                leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("ন্যাশনাল টিম (দেশ)") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Emerald600.copy(alpha = 0.16f),
+                    selectedLabelColor = Emerald600,
+                    selectedLeadingIconColor = Emerald600
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .testTag("teams_mode_national")
@@ -323,7 +349,13 @@ fun FootballTeamsDirectoryTab(
             FilterChip(
                 selected = !nationalMode,
                 onClick = { onModeChange(false) },
-                label = { Text("🏟️ ক্লাব টিম") },
+                leadingIcon = { Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                label = { Text("ক্লাব টিম") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Emerald600.copy(alpha = 0.16f),
+                    selectedLabelColor = Emerald600,
+                    selectedLeadingIconColor = Emerald600
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .testTag("teams_mode_clubs")
@@ -413,7 +445,10 @@ fun FootballTeamsDirectoryTab(
                     }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -511,7 +546,9 @@ fun FootballNewsTab(
                 }
             } else {
                 LazyColumn(
-                    modifier = modifier.fillMaxSize(),
+                    modifier = modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -532,13 +569,23 @@ fun FootballNewsTab(
                         ) {
                             Column {
                                 if (item.imageUrl.isNotBlank()) {
+                                    val imageReq = remember(item.imageUrl) {
+                                        ImageRequest.Builder(context)
+                                            .data(item.imageUrl)
+                                            .setHeader(
+                                                "User-Agent",
+                                                "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                            )
+                                            .crossfade(true)
+                                            .build()
+                                    }
                                     AsyncImage(
-                                        model = item.imageUrl,
+                                        model = imageReq,
                                         contentDescription = item.headline,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(165.dp)
+                                            .height(175.dp)
                                     )
                                 }
                                 Column(

@@ -1554,6 +1554,8 @@ private fun MainAuthenticatedShell(
                         val adminAuthPolicy by adminViewModel.authPolicy.collectAsStateWithLifecycle()
                         val appVersionInfo by adminViewModel.appVersionInfo.collectAsStateWithLifecycle()
                         val apkVerification by adminViewModel.apkVerification.collectAsStateWithLifecycle()
+                        val isMotherAdmin by adminViewModel.isMotherAdmin.collectAsStateWithLifecycle()
+                        val adminMembers by adminViewModel.adminMembers.collectAsStateWithLifecycle()
                         val openReportsCount = (reportsState as? UiState.Success)?.data?.count { it.status == "open" } ?: 0
                         val pendingPurchasesCount = (purchaseRequestsState as? UiState.Success)?.data?.count { it.status == "pending" } ?: 0
                         AdminDashboardScreen(
@@ -1588,6 +1590,15 @@ private fun MainAuthenticatedShell(
                             onVerifyApkUrl = { url -> adminViewModel.verifyApkDownloadUrl(url) },
                             onPublishAppUpdate = { code, name, url, notes, force ->
                                 adminViewModel.publishAppVersionUpdate(code, name, url, notes, force)
+                            },
+                            isMotherAdmin = isMotherAdmin,
+                            currentAdminEmail = adminViewModel.currentAdminEmail,
+                            adminMembers = adminMembers,
+                            onSaveAdminMember = { email, name, note, active ->
+                                adminViewModel.saveAdminMember(email, name, note, active)
+                            },
+                            onDeleteAdminMember = { email ->
+                                adminViewModel.deleteAdminMember(email)
                             }
                         )
                     }

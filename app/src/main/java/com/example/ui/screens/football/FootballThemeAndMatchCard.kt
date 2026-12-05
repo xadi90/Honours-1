@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,16 +37,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.FootballMatch
 import com.example.data.model.FootballTeamInfo
 import com.example.data.model.MatchState
@@ -63,6 +67,8 @@ object FootballPalette {
     val PitchDeep = Color(0xFF062C22)
     val PitchEmerald = Color(0xFF0B5D43)
     val PitchMint = Color(0xFF10B981)
+    val TurfLight = Color(0xFF116D47)
+    val TurfDark = Color(0xFF0D5B3B)
     val LivePulseRed = Color(0xFFEF4444)
     val TrophyGold = Gold500
     val FloodlightNavy = Color(0xFF0A1D37)
@@ -78,6 +84,7 @@ fun TeamCrestBadge(
     logoUrl: String,
     sizeDp: Int = 34
 ) {
+    val context = LocalContext.current
     val initials = teamName
         .split(" ")
         .filter { it.isNotBlank() }
@@ -87,25 +94,37 @@ fun TeamCrestBadge(
 
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
         modifier = Modifier.size(sizeDp.dp)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Text(
                 text = initials,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = (sizeDp * 0.30f).coerceIn(9f, 14f).sp
+                ),
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (logoUrl.isNotBlank()) {
+                val request = remember(logoUrl) {
+                    ImageRequest.Builder(context)
+                        .data(logoUrl)
+                        .setHeader(
+                            "User-Agent",
+                            "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                        )
+                        .crossfade(true)
+                        .build()
+                }
                 AsyncImage(
-                    model = logoUrl,
+                    model = request,
                     contentDescription = "$teamName logo",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(4.dp)
+                        .padding((sizeDp * 0.12f).coerceAtLeast(3f).dp)
                 )
             }
         }
@@ -116,10 +135,10 @@ fun TeamCrestBadge(
 fun LivePulsingBadge(label: String = "LIVE") {
     val transition = rememberInfiniteTransition(label = "live_pulse")
     val dotAlpha by transition.animateFloat(
-        initialValue = 0.35f,
+        initialValue = 0.3f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 750),
+            animation = tween(durationMillis = 700),
             repeatMode = RepeatMode.Reverse
         ),
         label = "dot_alpha"
@@ -142,7 +161,7 @@ fun LivePulsingBadge(label: String = "LIVE") {
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.ExtraBold,
                 color = CrimsonError
             )
@@ -158,11 +177,14 @@ fun LeagueSectionHeader(
     supportsStandings: Boolean,
     onOpenStandings: () -> Unit
 ) {
+    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth()
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (supportsStandings) it.clickable(onClick = onOpenStandings) else it }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -176,15 +198,33 @@ fun LeagueSectionHeader(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.5.dp)
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Emerald600)
+                )
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.size(28.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         if (leagueLogoUrl.isNotBlank()) {
+                            val req = remember(leagueLogoUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(leagueLogoUrl)
+                                    .setHeader(
+                                        "User-Agent",
+                                        "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                    )
+                                    .crossfade(true)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = leagueLogoUrl,
+                                model = req,
                                 contentDescription = leagueName,
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
@@ -201,7 +241,7 @@ fun LeagueSectionHeader(
                         }
                     }
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = leagueName,
                         style = MaterialTheme.typography.titleSmall,
@@ -217,22 +257,32 @@ fun LeagueSectionHeader(
                 }
             }
             if (supportsStandings) {
-                TextButton(
-                    onClick = onOpenStandings,
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Emerald600.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, Emerald600.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(onClick = onOpenStandings)
                 ) {
-                    Text(
-                        text = "পয়েন্ট টেবিল",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Emerald600
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = Emerald600,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp)
+                    ) {
+                        Text(
+                            text = "টেবিল",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Emerald600
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "পয়েন্ট টেবিল দেখুন",
+                            tint = Emerald600,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -248,23 +298,23 @@ fun FootballMatchCard(
 ) {
     val isLive = match.matchState == MatchState.LIVE
     val cardBorder = if (isLive) {
-        BorderStroke(1.5.dp, FootballPalette.LivePulseRed.copy(alpha = 0.55f))
+        BorderStroke(1.4.dp, FootballPalette.LivePulseRed.copy(alpha = 0.55f))
     } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     }
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = cardBorder,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isLive) 4.dp else 1.5.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isLive) 3.dp else 1.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag("football_match_card_${match.id}")
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-            // Top Status Row
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            // Top Meta Row: Match Status + Broadcast + Favorite Star
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -283,11 +333,11 @@ fun FootballMatchCard(
                         MatchState.UPCOMING -> {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
                             ) {
                                 Text(
                                     text = match.localKickoffLabel.ifBlank { match.statusDetail.ifBlank { "আসন্ন" } },
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
@@ -302,7 +352,7 @@ fun FootballMatchCard(
                                 Text(
                                     text = match.statusDetail.ifBlank { "FT" },
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
@@ -311,20 +361,32 @@ fun FootballMatchCard(
                     }
 
                     if (match.broadcastLabel.isNotBlank()) {
-                        Text(
-                            text = "📺 ${match.broadcastLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Tv,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = match.broadcastLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier
-                        .size(36.dp)
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
                         .testTag("football_fav_btn_${match.id}")
                 ) {
                     Icon(
@@ -336,38 +398,44 @@ fun FootballMatchCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Main Scoreboard Row: Home Team | Score/VS | Away Team
+            // Horizontal FotMob / All Football Scoreboard Row
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                TeamColumn(
+                HorizontalTeamSide(
                     team = match.homeTeam,
                     isFinishedOrLive = match.matchState != MatchState.UPCOMING,
+                    alignEnd = true,
                     modifier = Modifier.weight(1f)
                 )
 
-                // Center Score Box
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                // Center Score / VS Pill
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .padding(horizontal = 8.dp)
+                        .widthIn(min = 66.dp)
                 ) {
                     if (match.matchState == MatchState.UPCOMING) {
-                        Text(
-                            text = "VS",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Emerald600
-                        )
-                        if (match.localKickoffLabel.isNotBlank()) {
-                            Text(
-                                text = match.localKickoffLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, Emerald600.copy(alpha = 0.25f))
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "VS",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Emerald600
+                                )
+                            }
                         }
                     } else {
                         Surface(
@@ -375,28 +443,33 @@ fun FootballMatchCard(
                             color = if (isLive) {
                                 FootballPalette.PitchDeep
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
                             }
                         ) {
                             Text(
-                                text = "${match.homeTeam.score.ifBlank { "0" }}  -  ${match.awayTeam.score.ifBlank { "0" }}",
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
+                                text = "${match.homeTeam.score.ifBlank { "0" }} - ${match.awayTeam.score.ifBlank { "0" }}",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 19.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (isLive) Color.White else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
                     }
                 }
 
-                TeamColumn(
+                HorizontalTeamSide(
                     team = match.awayTeam,
                     isFinishedOrLive = match.matchState != MatchState.UPCOMING,
+                    alignEnd = false,
                     modifier = Modifier.weight(1f)
                 )
             }
 
-            // Goal Scorers Preview (All Football Style)
+            // Goal Scorers or Venue Strip
             if (match.scorers.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -463,33 +536,47 @@ fun FootballMatchCard(
 }
 
 @Composable
-private fun TeamColumn(
+private fun HorizontalTeamSide(
     team: FootballTeamInfo,
     isFinishedOrLive: Boolean,
+    alignEnd: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val teamLabel = team.shortName.ifBlank { team.name }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
         modifier = modifier
     ) {
-        TeamCrestBadge(teamName = team.shortName.ifBlank { team.name }, logoUrl = team.logoUrl, sizeDp = 40)
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = team.shortName.ifBlank { team.name },
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = if (team.winner && isFinishedOrLive) FontWeight.ExtraBold else FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = if (team.winner && isFinishedOrLive) {
-                Emerald600
-            } else {
-                MaterialTheme.colorScheme.onSurface
+        if (!alignEnd) {
+            TeamCrestBadge(teamName = teamLabel, logoUrl = team.logoUrl, sizeDp = 34)
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Column(
+            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+            modifier = Modifier.weight(1f, fill = false)
+        ) {
+            Text(
+                text = teamLabel,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                fontWeight = if (team.winner && isFinishedOrLive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (team.winner && isFinishedOrLive) {
+                    Emerald600
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+            )
+            if (team.recentForm.isNotBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                RecentFormDots(form = team.recentForm)
             }
-        )
-        if (team.recentForm.isNotBlank()) {
-            Spacer(modifier = Modifier.height(3.dp))
-            RecentFormDots(form = team.recentForm)
+        }
+        if (alignEnd) {
+            Spacer(modifier = Modifier.width(8.dp))
+            TeamCrestBadge(teamName = teamLabel, logoUrl = team.logoUrl, sizeDp = 34)
         }
     }
 }
