@@ -48,12 +48,19 @@ class FootballRepository(
     companion object {
         const val ALL_LEAGUES_SLUG = "all"
 
-        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
+        private fun defaultClient(): OkHttpClient {
+            val dispatcher = okhttp3.Dispatcher().apply {
+                maxRequests = 32
+                maxRequestsPerHost = 12
+            }
+            return OkHttpClient.Builder()
+                .dispatcher(dispatcher)
+                .connectTimeout(12, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+        }
 
         val curatedLeagues: List<FootballLeague> = listOf(
             FootballLeague("all", "সব ম্যাচ (All Leagues)", "সব লিগ", "বিশ্বব্যাপী", supportsStandings = false, badgeEmoji = "🌍", group = CompetitionGroup.ALL),
@@ -64,12 +71,15 @@ class FootballRepository(
             FootballLeague("ger.1", "German Bundesliga", "Bundesliga", "জার্মানি", supportsStandings = true, badgeEmoji = "🇩🇪", group = CompetitionGroup.CLUB_LEAGUES),
             FootballLeague("fra.1", "French Ligue 1", "Ligue 1", "ফ্রান্স", supportsStandings = true, badgeEmoji = "🇫🇷", group = CompetitionGroup.CLUB_LEAGUES),
             FootballLeague("ksa.1", "Saudi Pro League", "Saudi League", "সৌদি আরব", supportsStandings = true, badgeEmoji = "🇸🇦", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("por.1", "Portuguese Primeira Liga", "Primeira Liga", "পর্তুগাল", supportsStandings = true, badgeEmoji = "🇵🇹", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("ned.1", "Dutch Eredivisie", "Eredivisie", "নেদারল্যান্ডস", supportsStandings = true, badgeEmoji = "🇳🇱", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("tur.1", "Turkish Super Lig", "Super Lig", "তুরস্ক", supportsStandings = true, badgeEmoji = "🇹🇷", group = CompetitionGroup.CLUB_LEAGUES),
             FootballLeague("usa.1", "Major League Soccer", "MLS", "যুক্তরাষ্ট্র", supportsStandings = true, badgeEmoji = "🇺🇸", group = CompetitionGroup.CLUB_LEAGUES),
+            FootballLeague("ind.1", "Indian Super League", "ISL", "ভারত", supportsStandings = true, badgeEmoji = "🇮🇳", group = CompetitionGroup.CLUB_LEAGUES),
             // Continental & Domestic Cups
             FootballLeague("uefa.champions", "UEFA Champions League", "UCL", "ইউরোপ", supportsStandings = true, badgeEmoji = "🏆", group = CompetitionGroup.CUPS),
             FootballLeague("uefa.europa", "UEFA Europa League", "Europa", "ইউরোপ", supportsStandings = true, badgeEmoji = "🟠", group = CompetitionGroup.CUPS),
             FootballLeague("uefa.europa.conf", "UEFA Conference League", "Conference", "ইউরোপ", supportsStandings = true, badgeEmoji = "🟢", group = CompetitionGroup.CUPS),
-            FootballLeague("afc.champ", "AFC Champions League Elite", "AFC Champions", "এশিয়া", supportsStandings = true, badgeEmoji = "🌏", group = CompetitionGroup.CUPS),
             FootballLeague("conmebol.libertadores", "Copa Libertadores", "Libertadores", "দ. আমেরিকা", supportsStandings = true, badgeEmoji = "🌎", group = CompetitionGroup.CUPS),
             FootballLeague("eng.fa", "English FA Cup", "FA Cup", "ইংল্যান্ড কাপ", supportsStandings = false, badgeEmoji = "🏅", group = CompetitionGroup.CUPS),
             FootballLeague("eng.league_cup", "Carabao Cup (EFL)", "Carabao Cup", "ইংল্যান্ড কাপ", supportsStandings = false, badgeEmoji = "🏆", group = CompetitionGroup.CUPS),
@@ -82,7 +92,7 @@ class FootballRepository(
             FootballLeague("uefa.nations", "UEFA Nations League", "Nations League", "ন্যাশনাল ইউরোপ", supportsStandings = true, badgeEmoji = "🇪🇺", group = CompetitionGroup.NATIONAL),
             FootballLeague("uefa.euro", "UEFA European Championship", "UEFA Euro", "ন্যাশনাল ইউরো", supportsStandings = true, badgeEmoji = "🇪🇺", group = CompetitionGroup.NATIONAL),
             FootballLeague("conmebol.america", "Copa America", "Copa America", "ন্যাশনাল দ. আমেরিকা", supportsStandings = true, badgeEmoji = "🌎", group = CompetitionGroup.NATIONAL),
-            FootballLeague("afc.cup", "AFC Asian Cup", "Asian Cup", "ন্যাশনাল এশিয়া", supportsStandings = true, badgeEmoji = "🌏", group = CompetitionGroup.NATIONAL),
+            FootballLeague("afc.cup", "AFC Champions League Two / Asian Cup", "AFC Cup", "ন্যাশনাল এশিয়া", supportsStandings = true, badgeEmoji = "🌏", group = CompetitionGroup.NATIONAL),
             FootballLeague("caf.nations", "Africa Cup of Nations", "AFCON", "ন্যাশনাল আফ্রিকা", supportsStandings = true, badgeEmoji = "🌍", group = CompetitionGroup.NATIONAL),
             FootballLeague("fifa.worldq.uefa", "WCQ Europe (UEFA)", "WCQ Europe", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌐", group = CompetitionGroup.NATIONAL),
             FootballLeague("fifa.worldq.conmebol", "WCQ South America", "WCQ CONMEBOL", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌐", group = CompetitionGroup.NATIONAL),
@@ -91,9 +101,65 @@ class FootballRepository(
             FootballLeague("fifa.worldq.concacaf", "WCQ CONCACAF", "WCQ North Am.", "বিশ্বকাপ বাছাই", supportsStandings = true, badgeEmoji = "🌎", group = CompetitionGroup.NATIONAL)
         )
 
-        private val allFeedLeagueSlugs = curatedLeagues
-            .filter { it.slug != ALL_LEAGUES_SLUG }
-            .map { it.slug }
+        private val marqueeFeedLeagueSlugs = listOf(
+            "uefa.champions",
+            "eng.1",
+            "esp.1",
+            "ita.1",
+            "ger.1",
+            "fra.1",
+            "ksa.1",
+            "fifa.world",
+            "fifa.friendly"
+        )
+
+        private val espnLeagueIdToSlug: Map<String, String> = mapOf(
+            "700" to "eng.1",
+            "740" to "esp.1",
+            "730" to "ita.1",
+            "720" to "ger.1",
+            "710" to "fra.1",
+            "21231" to "ksa.1",
+            "715" to "por.1",
+            "725" to "ned.1",
+            "3946" to "tur.1",
+            "770" to "usa.1",
+            "8316" to "ind.1",
+            "775" to "uefa.champions",
+            "776" to "uefa.europa",
+            "20296" to "uefa.europa.conf",
+            "783" to "conmebol.libertadores",
+            "3918" to "eng.fa",
+            "3920" to "eng.league_cup",
+            "3951" to "esp.copa_del_rey",
+            "3956" to "ita.coppa_italia",
+            "3954" to "ger.dfb_pokal",
+            "606" to "fifa.world",
+            "3922" to "fifa.friendly",
+            "2395" to "uefa.nations",
+            "781" to "uefa.euro",
+            "780" to "conmebol.america",
+            "2466" to "afc.cup",
+            "3908" to "caf.nations"
+        )
+
+        private val leaguePriorityOrder: Map<String, Int> = mapOf(
+            "uefa.champions" to 0,
+            "eng.1" to 1,
+            "esp.1" to 2,
+            "ita.1" to 3,
+            "ger.1" to 4,
+            "fra.1" to 5,
+            "fifa.world" to 6,
+            "fifa.friendly" to 7,
+            "uefa.nations" to 8,
+            "uefa.europa" to 9,
+            "ksa.1" to 10,
+            "usa.1" to 11,
+            "por.1" to 12,
+            "ned.1" to 13,
+            "tur.1" to 14
+        )
 
         val nationalDirectorySlugs = listOf(
             "fifa.world",
@@ -230,39 +296,78 @@ class FootballRepository(
     suspend fun fetchScoreboard(leagueSlug: String, apiDate: String): Result<List<FootballMatch>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val targetSlugs = if (leagueSlug == ALL_LEAGUES_SLUG) {
-                    allFeedLeagueSlugs
-                } else {
-                    listOf(leagueSlug)
-                }
+                val collected: MutableList<FootballMatch> = mutableListOf()
 
-                val results = supervisorScope {
-                    targetSlugs.map { slug ->
-                        async {
+                if (leagueSlug == ALL_LEAGUES_SLUG) {
+                    val (allRes, marqueeResults) = supervisorScope {
+                        val globalJob = async {
                             runCatching {
-                                val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$apiDate&limit=100"
-                                val body = fetchHttpsJson(url)
-                                if (body != null) parseScoreboardJson(body, slug) else emptyList()
+                                val allUrl = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$apiDate&limit=100"
+                                val body = fetchHttpsJson(allUrl)
+                                if (body != null) parseAllScoreboardJson(body) else emptyList()
                             }
                         }
-                    }.awaitAll()
-                }
+                        val marqueeJobs = marqueeFeedLeagueSlugs.map { slug ->
+                            async {
+                                runCatching {
+                                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/scoreboard?dates=$apiDate&limit=40"
+                                    val body = fetchHttpsJson(url)
+                                    if (body != null) parseScoreboardJson(body, slug) else emptyList()
+                                }
+                            }
+                        }
+                        globalJob.await() to marqueeJobs.awaitAll()
+                    }
 
-                val allFailed = results.isNotEmpty() && results.all { it.isFailure }
-                if (allFailed) {
-                    throw (results.first().exceptionOrNull()
-                        ?: IllegalStateException("লাইভ ম্যাচ লোড করা যায়নি।"))
-                }
+                    val allResults = listOf(allRes) + marqueeResults
+                    if (allResults.all { it.isFailure }) {
+                        throw (allRes.exceptionOrNull()
+                            ?: IllegalStateException("লাইভ ম্যাচ লোড করা যায়নি।"))
+                    }
 
-                var collected = results.mapNotNull { it.getOrNull() }.flatten()
+                    // Prefer marquee items first on duplicate IDs so curated league names/logos win
+                    collected.addAll(marqueeResults.mapNotNull { it.getOrNull() }.flatten())
+                    collected.addAll(allRes.getOrNull().orEmpty())
 
-                // If user picked a specific cup/league on a non-matchday, also surface upcoming fixtures in next 14 days
-                if (collected.isEmpty() && leagueSlug != ALL_LEAGUES_SLUG) {
-                    val endDate = addDaysToApiDate(apiDate, 14)
-                    val rangeUrl = "https://site.api.espn.com/apis/site/v2/sports/soccer/$leagueSlug/scoreboard?dates=$apiDate-$endDate&limit=60"
-                    val rangeBody = runCatching { fetchHttpsJson(rangeUrl) }.getOrNull()
-                    if (rangeBody != null) {
-                        collected = parseScoreboardJson(rangeBody, leagueSlug)
+                    // If selected date has 0 matches globally, fallback to nearby window then active global scoreboard
+                    if (collected.isEmpty()) {
+                        val rangeStart = addDaysToApiDate(apiDate, -1)
+                        val rangeEnd = addDaysToApiDate(apiDate, 7)
+                        val rangeUrl = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=$rangeStart-$rangeEnd&limit=100"
+                        val rangeBody = runCatching { fetchHttpsJson(rangeUrl) }.getOrNull()
+                        if (rangeBody != null) {
+                            collected.addAll(parseAllScoreboardJson(rangeBody))
+                        }
+                    }
+                    if (collected.isEmpty()) {
+                        val activeUrl = "https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?limit=80"
+                        val activeBody = runCatching { fetchHttpsJson(activeUrl) }.getOrNull()
+                        if (activeBody != null) {
+                            collected.addAll(parseAllScoreboardJson(activeBody))
+                        }
+                    }
+                } else {
+                    val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$leagueSlug/scoreboard?dates=$apiDate&limit=100"
+                    val body = fetchHttpsJson(url)
+                    if (body != null) {
+                        collected.addAll(parseScoreboardJson(body, leagueSlug))
+                    }
+                    // If chosen date has no matches in this league, surface recent/upcoming window & current matchweek
+                    if (collected.isEmpty()) {
+                        val startDate = addDaysToApiDate(apiDate, -3)
+                        val endDate = addDaysToApiDate(apiDate, 14)
+                        val rangeUrl = "https://site.api.espn.com/apis/site/v2/sports/soccer/$leagueSlug/scoreboard?dates=$startDate-$endDate&limit=60"
+                        val rangeBody = runCatching { fetchHttpsJson(rangeUrl) }.getOrNull()
+                        if (rangeBody != null) {
+                            collected.addAll(parseScoreboardJson(rangeBody, leagueSlug))
+                        }
+                    }
+                    if (collected.isEmpty()) {
+                        val latestUrl = "https://site.api.espn.com/apis/site/v2/sports/soccer/$leagueSlug/scoreboard?limit=50"
+                        val latestBody = runCatching { fetchHttpsJson(latestUrl) }.getOrNull()
+                        if (latestBody != null) {
+                            collected.addAll(parseScoreboardJson(latestBody, leagueSlug))
+                        }
                     }
                 }
 
@@ -271,6 +376,7 @@ class FootballRepository(
                     .sortedWith(
                         compareBy<FootballMatch>(
                             { stateSortOrder(it.matchState) },
+                            { leaguePriorityOrder[it.leagueSlug] ?: 50 },
                             { it.sortEpochMs },
                             { it.leagueName }
                         )
@@ -691,15 +797,94 @@ class FootballRepository(
         MatchState.FINISHED -> 2
     }
 
+    private fun JSONObject.optCleanString(key: String): String {
+        if (!has(key) || isNull(key)) return ""
+        val value = optString(key, "").trim()
+        return if (value.equals("null", ignoreCase = true)) "" else value
+    }
+
+    private fun extractScoreText(competitorObj: JSONObject): String {
+        val raw = competitorObj.optCleanString("score")
+        if (raw.isNotBlank() && !raw.startsWith("{")) return raw
+        return competitorObj.optJSONObject("score")?.optCleanString("displayValue").orEmpty()
+    }
+
+    private fun formatSeasonSlugTitle(slug: String): String {
+        if (slug.isBlank()) return ""
+        val withoutYear = slug.replace(Regex("^\\d{4}(?:-\\d{2})?-"), "")
+            .replace("---", " • ")
+            .replace("-", " ")
+            .trim()
+        if (withoutYear.isBlank()) return ""
+        return withoutYear.split(" ").filter { it.isNotBlank() }.joinToString(" ") { word ->
+            word.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString() }
+        }
+    }
+
+    private fun inferGroupFromSlugOrName(slugOrName: String): CompetitionGroup {
+        val lower = slugOrName.lowercase()
+        return when {
+            "friendly" in lower || "international" in lower || "world cup" in lower ||
+                "nations" in lower || "copa america" in lower || "euro" in lower ||
+                "afcon" in lower || "asian cup" in lower || "qualif" in lower -> CompetitionGroup.NATIONAL
+            "cup" in lower || "champions" in lower || "europa" in lower ||
+                "conference" in lower || "libertadores" in lower || "playoff" in lower ||
+                "pokal" in lower || "copa" in lower || "trophy" in lower -> CompetitionGroup.CUPS
+            else -> CompetitionGroup.CLUB_LEAGUES
+        }
+    }
+
+    internal fun parseAllScoreboardJson(jsonStr: String): List<FootballMatch> {
+        val root = JSONObject(jsonStr)
+        val events = root.optJSONArray("events") ?: return emptyList()
+        val matches = mutableListOf<FootballMatch>()
+
+        for (i in 0 until events.length()) {
+            val ev = events.optJSONObject(i) ?: continue
+            val matchId = ev.optCleanString("id")
+            if (matchId.isEmpty()) continue
+            val dateIso = ev.optCleanString("date")
+            val comp = ev.optJSONArray("competitions")?.optJSONObject(0) ?: continue
+
+            val uid = ev.optCleanString("uid")
+            val espnLeagueId = Regex("~l:(\\d+)").find(uid)?.groupValues?.getOrNull(1).orEmpty()
+            val mappedSlug = espnLeagueIdToSlug[espnLeagueId]
+            val curatedLeague = mappedSlug?.let { slug -> curatedLeagues.firstOrNull { it.slug == slug } }
+
+            val seasonSlug = ev.optJSONObject("season")?.optCleanString("slug").orEmpty()
+            val leagueSlug = curatedLeague?.slug ?: (if (espnLeagueId.isNotBlank()) "league.$espnLeagueId" else "world")
+            val leagueName = curatedLeague?.name
+                ?: formatSeasonSlugTitle(seasonSlug).ifBlank { "আন্তর্জাতিক ও ক্লাব ফুটবল" }
+            val leagueLogoUrl = if (espnLeagueId.isNotBlank()) {
+                AppSecurityGuard.sanitizeHttpsUrl("https://a.espncdn.com/i/leaguelogos/soccer/500/$espnLeagueId.png").orEmpty()
+            } else {
+                ""
+            }
+            val compGroup = curatedLeague?.group ?: inferGroupFromSlugOrName("$seasonSlug $leagueName")
+
+            val match = parseCompetitionToMatch(
+                matchId = matchId,
+                dateIso = dateIso,
+                comp = comp,
+                leagueSlug = leagueSlug,
+                leagueName = leagueName,
+                leagueLogoUrl = leagueLogoUrl,
+                competitionGroup = compGroup
+            )
+            if (match != null) matches.add(match)
+        }
+        return matches
+    }
+
     internal fun parseScoreboardJson(jsonStr: String, leagueSlug: String): List<FootballMatch> {
         val root = JSONObject(jsonStr)
         val leaguesArr = root.optJSONArray("leagues")
         val leagueObj = leaguesArr?.optJSONObject(0)
         val curatedLeague = curatedLeagues.firstOrNull { it.slug == leagueSlug }
-        val leagueName = leagueObj?.optString("name")?.takeIf { it.isNotBlank() }
+        val leagueName = leagueObj?.optCleanString("name")?.takeIf { it.isNotBlank() }
             ?: curatedLeague?.name
             ?: leagueSlug
-        val leagueLogoUrl = leagueObj?.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
+        val leagueLogoUrl = leagueObj?.optJSONArray("logos")?.optJSONObject(0)?.optCleanString("href").orEmpty()
             .let { AppSecurityGuard.sanitizeHttpsUrl(it).orEmpty() }
         val compGroup = curatedLeague?.group ?: CompetitionGroup.CLUB_LEAGUES
 
@@ -708,9 +893,9 @@ class FootballRepository(
 
         for (i in 0 until events.length()) {
             val ev = events.optJSONObject(i) ?: continue
-            val matchId = ev.optString("id").trim()
+            val matchId = ev.optCleanString("id")
             if (matchId.isEmpty()) continue
-            val dateIso = ev.optString("date").trim()
+            val dateIso = ev.optCleanString("date")
             val comp = ev.optJSONArray("competitions")?.optJSONObject(0) ?: continue
             val match = parseCompetitionToMatch(
                 matchId = matchId,
@@ -744,20 +929,20 @@ class FootballRepository(
         for (j in 0 until competitors.length()) {
             val c = competitors.optJSONObject(j) ?: continue
             val teamObj = c.optJSONObject("team") ?: JSONObject()
-            val rawLogo = teamObj.optString("logo").ifBlank {
-                teamObj.optJSONArray("logos")?.optJSONObject(0)?.optString("href").orEmpty()
+            val rawLogo = teamObj.optCleanString("logo").ifBlank {
+                teamObj.optJSONArray("logos")?.optJSONObject(0)?.optCleanString("href").orEmpty()
             }
             val safeLogo = AppSecurityGuard.sanitizeHttpsUrl(rawLogo).orEmpty()
             val info = FootballTeamInfo(
-                id = teamObj.optString("id", c.optString("id")),
-                name = teamObj.optString("displayName").ifBlank { teamObj.optString("name", "Team") },
-                shortName = teamObj.optString("shortDisplayName").ifBlank {
-                    teamObj.optString("abbreviation").ifBlank { teamObj.optString("displayName") }
+                id = teamObj.optCleanString("id").ifBlank { c.optCleanString("id") },
+                name = teamObj.optCleanString("displayName").ifBlank { teamObj.optCleanString("name").ifBlank { "Team" } },
+                shortName = teamObj.optCleanString("shortDisplayName").ifBlank {
+                    teamObj.optCleanString("abbreviation").ifBlank { teamObj.optCleanString("displayName") }
                 },
                 logoUrl = safeLogo,
-                score = c.optString("score", "").trim(),
+                score = extractScoreText(c),
                 winner = c.optBoolean("winner", false),
-                recentForm = c.optString("form", "").trim()
+                recentForm = c.optCleanString("form")
             )
             if (c.optString("homeAway") == "away") {
                 away = info

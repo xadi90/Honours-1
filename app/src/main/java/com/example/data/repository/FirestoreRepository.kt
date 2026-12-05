@@ -1315,7 +1315,8 @@ class FirestoreRepository(
         versionName: String,
         downloadUrl: String,
         releaseNotes: String,
-        forceUpdate: Boolean
+        forceUpdate: Boolean,
+        updateEnabled: Boolean = true
     ): Result<Unit> {
         val path = "app_settings/version_info"
         return try {
@@ -1332,11 +1333,39 @@ class FirestoreRepository(
                     "downloadUrl" to cleanUrl,
                     "releaseNotes" to releaseNotes.trim().take(1500),
                     "forceUpdate" to forceUpdate,
+                    "updateEnabled" to updateEnabled,
                     "updatedAt" to FieldValue.serverTimestamp()
                 ),
                 SetOptions.merge()
             ).await()
-            logAdminAction("PUBLISH_APP_UPDATE", "v$cleanName (code=$cleanCode, force=$forceUpdate)")
+            logAdminAction(
+                "PUBLISH_APP_UPDATE",
+                "v$cleanName (code=$cleanCode, force=$forceUpdate, enabled=$updateEnabled)"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setAppUpdateEnabled(enabled: Boolean): Result<Unit> {
+        val path = "app_settings/version_info"
+        return try {
+            requireUserId()
+            db.document(path).set(
+                mapOf(
+                    "updateEnabled" to enabled,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+            logAdminAction(
+                "TOGGLE_APP_UPDATE_FEATURE",
+                if (enabled) "Enabled app update popup" else "Disabled app update popup"
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

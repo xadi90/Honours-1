@@ -14,11 +14,37 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Date
 
 class CampusBookAndUpdateUnitTest {
+
+    @Test
+    fun updateChecker_respectsRemoteUpdateDisabledToggle() = runBlocking {
+        val disabled = UpdateChecker.checkForUpdates(
+            remoteVersionCode = 999,
+            remoteVersionName = "9.9.9",
+            remoteNotes = "Test release",
+            remoteDownloadUrl = "https://github.com/xadi90/Honours-1/releases/latest/download/HonoursSolution.apk",
+            remoteForceUpdate = true,
+            remoteUpdateEnabled = false
+        )
+        assertFalse(disabled.updateAvailable)
+        assertFalse(disabled.forceUpdate)
+
+        val enabled = UpdateChecker.checkForUpdates(
+            remoteVersionCode = 999,
+            remoteVersionName = "9.9.9",
+            remoteNotes = "Test release",
+            remoteDownloadUrl = "https://github.com/xadi90/Honours-1/releases/latest/download/HonoursSolution.apk",
+            remoteForceUpdate = true,
+            remoteUpdateEnabled = true
+        )
+        assertTrue(enabled.updateAvailable)
+        assertTrue(enabled.forceUpdate)
+    }
 
     @Test
     fun compareSemanticVersions_handlesPatchMinorMajor() {

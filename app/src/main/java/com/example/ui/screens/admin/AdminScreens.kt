@@ -348,7 +348,8 @@ fun AdminDashboardScreen(
     appVersionInfo: Map<String, Any?> = emptyMap(),
     apkVerification: UiState<ApkLinkVerification> = UiState.Idle,
     onVerifyApkUrl: (String) -> Unit = {},
-    onPublishAppUpdate: (Int, String, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onToggleAppUpdateEnabled: (Boolean) -> Unit = {},
+    onPublishAppUpdate: (Int, String, String, String, Boolean, Boolean) -> Unit = { _, _, _, _, _, _ -> },
     isMotherAdmin: Boolean = false,
     currentAdminEmail: String = "",
     adminMembers: List<AdminMember> = emptyList(),
@@ -361,12 +362,14 @@ fun AdminDashboardScreen(
     val savedUrl = (appVersionInfo["downloadUrl"] as? String).orEmpty().ifBlank { UpdateChecker.DEFAULT_RELEASE_APK_URL }
     val savedNotes = (appVersionInfo["releaseNotes"] as? String).orEmpty()
     val savedForce = appVersionInfo["forceUpdate"] as? Boolean ?: false
+    val savedUpdateEnabled = appVersionInfo["updateEnabled"] as? Boolean ?: true
 
     var updateCodeInput by remember(savedCode) { mutableStateOf(savedCode.toString()) }
     var updateNameInput by remember(savedName) { mutableStateOf(savedName) }
     var updateUrlInput by remember(savedUrl) { mutableStateOf(savedUrl) }
     var updateNotesInput by remember(savedNotes) { mutableStateOf(savedNotes) }
     var forceUpdateInput by remember(savedForce) { mutableStateOf(savedForce) }
+    var updateEnabledInput by remember(savedUpdateEnabled) { mutableStateOf(savedUpdateEnabled) }
 
     var modelName by remember(remoteConfig.modelName) { mutableStateOf(remoteConfig.modelName) }
     var sysInstructions by remember(remoteConfig.systemInstructions) { mutableStateOf(remoteConfig.systemInstructions) }
@@ -1018,8 +1021,54 @@ fun AdminDashboardScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader(
                             title = "অ্যাপ অটো-আপডেট ও ভার্সন প্রকাশ",
-                            subtitle = "এখানে নতুন ভার্সন ও GitHub Release APK লিংক প্রকাশ করলে অ্যাপ চালু থাকা সকল ইউজার সাথে সাথে অটো-আপডেট পপ-আপ পাবেন।"
+                            subtitle = "এখানে আপডেট ফিচার চালু/বন্ধ করতে এবং নতুন ভার্সন প্রকাশ করতে পারবেন।"
                         )
+                        Surface(
+                            color = if (updateEnabledInput) {
+                                com.example.ui.theme.Emerald600.copy(alpha = 0.12f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = if (updateEnabledInput) {
+                                            "আপডেট পপ-আপ ফিচার: চালু (ON)"
+                                        } else {
+                                            "আপডেট পপ-আপ ফিচার: বন্ধ (OFF)"
+                                        },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (updateEnabledInput) {
+                                            "ইউজাররা নতুন ভার্সন থাকলে আপডেট ডায়ালগ দেখতে পাবেন।"
+                                        } else {
+                                            "সকল ইউজারের অ্যাপ থেকে আপডেট ডায়ালগ সাথে সাথে বন্ধ থাকবে।"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = updateEnabledInput,
+                                    onCheckedChange = { enabled ->
+                                        updateEnabledInput = enabled
+                                        onToggleAppUpdateEnabled(enabled)
+                                    },
+                                    modifier = Modifier.testTag("admin_update_enabled_switch")
+                                )
+                            }
+                        }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
                                 value = updateCodeInput,
@@ -1064,7 +1113,11 @@ fun AdminDashboardScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Switch(checked = forceUpdateInput, onCheckedChange = { forceUpdateInput = it })
+                            Switch(
+                                checked = forceUpdateInput,
+                                onCheckedChange = { forceUpdateInput = it },
+                                modifier = Modifier.testTag("admin_force_update_switch")
+                            )
                         }
 
                         if (apkVerification is UiState.Success) {
@@ -1110,7 +1163,8 @@ fun AdminDashboardScreen(
                                         updateNameInput,
                                         updateUrlInput,
                                         updateNotesInput,
-                                        forceUpdateInput
+                                        forceUpdateInput,
+                                        updateEnabledInput
                                     )
                                 },
                                 modifier = Modifier

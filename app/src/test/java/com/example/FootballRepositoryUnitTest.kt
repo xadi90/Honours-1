@@ -725,6 +725,76 @@ class FootballRepositoryUnitTest {
         assertTrue("Expected honours rating >= 8.0 for decorated player, got $eliteRating", ratingDouble >= 8.0)
         assertEquals("", FootballRepository.computeCareerHonoursRating(achievementsCount = 0, hasInternationalCap = false))
     }
+
+    @Test
+    fun parseAllScoreboardJson_handlesNullLeagueMetadataObjectScoresAndMapsLeaguesCleanly() {
+        val allJson = """
+            {
+              "leagues": [
+                {
+                  "name": null,
+                  "slug": null
+                }
+              ],
+              "events": [
+                {
+                  "id": "401879213",
+                  "uid": "s:600~l:700~e:401879213",
+                  "date": "2026-12-05T15:00Z",
+                  "season": {"slug": "2026-27-english-premier-league"},
+                  "competitions": [
+                    {
+                      "status": {"type": {"state": "in", "shortDetail": "54'"}},
+                      "competitors": [
+                        {
+                          "homeAway": "home",
+                          "score": {"displayValue": "2"},
+                          "team": {"id": "363", "displayName": "Chelsea", "shortDisplayName": "CHE"}
+                        },
+                        {
+                          "homeAway": "away",
+                          "score": {"displayValue": "1"},
+                          "team": {"id": "364", "displayName": "Liverpool", "shortDisplayName": "LIV"}
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "401879999",
+                  "uid": "s:600~l:9999~e:401879999",
+                  "date": "2026-12-05T18:00Z",
+                  "season": {"slug": "2026-27-international-friendly"},
+                  "competitions": [
+                    {
+                      "status": {"type": {"state": "pre", "shortDetail": "6:00 PM"}},
+                      "competitors": [
+                        {"homeAway": "home", "score": "0", "team": {"id": "202", "displayName": "Argentina"}},
+                        {"homeAway": "away", "score": "0", "team": {"id": "205", "displayName": "Brazil"}}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val matches = repo.parseAllScoreboardJson(allJson)
+        assertEquals(2, matches.size)
+
+        val epl = matches[0]
+        assertEquals("eng.1", epl.leagueSlug)
+        assertEquals("English Premier League", epl.leagueName)
+        assertEquals("2", epl.homeTeam.score)
+        assertEquals("1", epl.awayTeam.score)
+        assertEquals(CompetitionGroup.CLUB_LEAGUES, epl.competitionGroup)
+
+        val friendly = matches[1]
+        assertEquals("league.9999", friendly.leagueSlug)
+        assertTrue(friendly.leagueName.isNotBlank() && !friendly.leagueName.contains("null", ignoreCase = true))
+        assertEquals(CompetitionGroup.NATIONAL, friendly.competitionGroup)
+    }
 }
+
 
 

@@ -378,9 +378,19 @@ fun FootballCenterScreen(
                                 q in it.leagueName.lowercase()
                         }
                     }
+                    val upcomingMatches = remember(allMatches, searchQuery) {
+                        val q = searchQuery.trim().lowercase()
+                        val list = allMatches.filter { it.matchState == MatchState.UPCOMING }
+                        if (q.isEmpty()) list else list.filter {
+                            q in it.homeTeam.name.lowercase() ||
+                                q in it.awayTeam.name.lowercase() ||
+                                q in it.leagueName.lowercase()
+                        }
+                    }
                     LiveMatchesOnlySection(
                         matchesState = matchesState,
                         liveMatches = queryFilteredLive,
+                        upcomingFallback = upcomingMatches.take(15),
                         favoriteIds = favoriteIds,
                         onToggleFavorite = { viewModel.toggleFavoriteMatch(it) },
                         onOpenMatch = { viewModel.openMatchDetail(it) },
@@ -511,7 +521,7 @@ private fun MatchesFeedSection(
     onOpenMatch: (FootballMatch) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showLeagueDrawer by rememberSaveable { mutableStateOf(true) }
+    var showLeagueDrawer by rememberSaveable { mutableStateOf(false) }
     val visibleLeagues = remember(viewModel.leagues, competitionGroup) {
         if (competitionGroup == CompetitionGroup.ALL) {
             viewModel.leagues
@@ -754,6 +764,7 @@ private fun MatchesFeedSection(
 private fun LiveMatchesOnlySection(
     matchesState: UiState<List<FootballMatch>>,
     liveMatches: List<FootballMatch>,
+    upcomingFallback: List<FootballMatch>,
     favoriteIds: Set<String>,
     onToggleFavorite: (String) -> Unit,
     onOpenMatch: (FootballMatch) -> Unit,
@@ -778,28 +789,62 @@ private fun LiveMatchesOnlySection(
             }
         }
         liveMatches.isEmpty() -> {
-            Box(contentAlignment = Alignment.Center, modifier = modifier.fillMaxSize().padding(24.dp)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = Emerald600, modifier = Modifier.size(52.dp))
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "এই মুহূর্তে কোনো লাইভ ম্যাচ চলছে না",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "আজকের আসন্ন ফিক্সচার ও সমাপ্ত ম্যাচের স্কোর দেখতে 'ম্যাচ' ট্যাবে যান।",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = onSeeAllMatches,
-                        colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
+            LazyColumn(
+                modifier = modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, Emerald600.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("আজকের সব ম্যাচ দেখুন")
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = Emerald600, modifier = Modifier.size(38.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "এই মুহূর্তে কোনো লাইভ ম্যাচ চলছে না",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "আজকের আসন্ন ফিক্সচার ও সমাপ্ত ম্যাচের স্কোর দেখতে নিচে বা 'ম্যাচ' ট্যাবে দেখুন।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedButton(onClick = onSeeAllMatches) {
+                                Text("সব ম্যাচ ও ফিক্সচার দেখুন")
+                            }
+                        }
+                    }
+                }
+                if (upcomingFallback.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "শীঘ্রই শুরু হচ্ছে (আসন্ন ম্যাচসমূহ)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Emerald600,
+                            modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                        )
+                    }
+                    items(upcomingFallback, key = { "live_up_${it.id}" }) { match ->
+                        FootballMatchCard(
+                            match = match,
+                            isFavorite = match.id in favoriteIds,
+                            onToggleFavorite = { onToggleFavorite(match.id) },
+                            onClick = { onOpenMatch(match) }
+                        )
                     }
                 }
             }

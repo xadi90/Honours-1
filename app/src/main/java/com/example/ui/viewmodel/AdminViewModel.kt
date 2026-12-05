@@ -766,12 +766,27 @@ class AdminViewModel(
         }
     }
 
+    fun toggleAppUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            firestoreRepo.setAppUpdateEnabled(enabled).onSuccess {
+                _adminToast.value = if (enabled) {
+                    "অ্যাপ আপডেট ফিচার চালু করা হয়েছে!"
+                } else {
+                    "অ্যাপ আপডেট পপ-আপ ফিচার বন্ধ করা হয়েছে!"
+                }
+            }.onFailure { err ->
+                _adminToast.value = err.toUserFriendlyFirestoreMessage("আপডেট স্ট্যাটাস পরিবর্তন করা যায়নি।")
+            }
+        }
+    }
+
     fun publishAppVersionUpdate(
         versionCode: Int,
         versionName: String,
         downloadUrl: String,
         releaseNotes: String,
-        forceUpdate: Boolean
+        forceUpdate: Boolean,
+        updateEnabled: Boolean = true
     ) {
         viewModelScope.launch {
             firestoreRepo.saveAppVersionInfo(
@@ -779,9 +794,14 @@ class AdminViewModel(
                 versionName = versionName,
                 downloadUrl = downloadUrl,
                 releaseNotes = releaseNotes,
-                forceUpdate = forceUpdate
+                forceUpdate = forceUpdate,
+                updateEnabled = updateEnabled
             ).onSuccess {
-                _adminToast.value = "সকল ব্যবহারকারীর কাছে v$versionName অটো-আপডেট পুশ করা হয়েছে!"
+                _adminToast.value = if (updateEnabled) {
+                    "সকল ব্যবহারকারীর কাছে v$versionName অটো-আপডেট পুশ করা হয়েছে!"
+                } else {
+                    "ভার্সন তথ্য সেভ হয়েছে (আপডেট পপ-আপ বর্তমানে বন্ধ আছে)।"
+                }
             }.onFailure { err ->
                 _adminToast.value = err.toUserFriendlyFirestoreMessage("অ্যাপ আপডেট প্রকাশ করা যায়নি।")
             }

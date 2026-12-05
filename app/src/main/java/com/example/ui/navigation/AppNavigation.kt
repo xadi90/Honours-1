@@ -1588,8 +1588,9 @@ private fun MainAuthenticatedShell(
                             appVersionInfo = appVersionInfo,
                             apkVerification = apkVerification,
                             onVerifyApkUrl = { url -> adminViewModel.verifyApkDownloadUrl(url) },
-                            onPublishAppUpdate = { code, name, url, notes, force ->
-                                adminViewModel.publishAppVersionUpdate(code, name, url, notes, force)
+                            onToggleAppUpdateEnabled = { enabled -> adminViewModel.toggleAppUpdateEnabled(enabled) },
+                            onPublishAppUpdate = { code, name, url, notes, force, enabled ->
+                                adminViewModel.publishAppVersionUpdate(code, name, url, notes, force, enabled)
                             },
                             isMotherAdmin = isMotherAdmin,
                             currentAdminEmail = adminViewModel.currentAdminEmail,
@@ -1738,9 +1739,10 @@ private fun MainAuthenticatedShell(
 
         val liveUpdatePrompt = updatePromptInfo
         if (liveUpdatePrompt != null && liveUpdatePrompt.updateAvailable) {
+            val canDismissPrompt = !liveUpdatePrompt.forceUpdate || isAdminAccount
             AlertDialog(
                 onDismissRequest = {
-                    if (!liveUpdatePrompt.forceUpdate) {
+                    if (canDismissPrompt) {
                         mainViewModel.dismissUpdatePrompt()
                     }
                 },
@@ -1787,12 +1789,12 @@ private fun MainAuthenticatedShell(
                     }
                 },
                 dismissButton = {
-                    if (!liveUpdatePrompt.forceUpdate) {
+                    if (canDismissPrompt) {
                         TextButton(
                             onClick = { mainViewModel.dismissUpdatePrompt() },
                             modifier = Modifier.testTag("auto_update_later_button")
                         ) {
-                            Text("পরে করবো")
+                            Text(if (liveUpdatePrompt.forceUpdate && isAdminAccount) "পরে (Admin)" else "পরে করবো")
                         }
                     }
                 }

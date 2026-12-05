@@ -238,21 +238,24 @@ class MainViewModel(
                     val remoteNotes = versionMap["releaseNotes"] as? String
                     val remoteUrl = versionMap["downloadUrl"] as? String
                     val remoteForce = versionMap["forceUpdate"] as? Boolean ?: false
+                    val remoteEnabled = versionMap["updateEnabled"] as? Boolean ?: true
                     runCatching {
                         UpdateChecker.checkForUpdates(
                             remoteVersionCode = remoteCode,
                             remoteVersionName = remoteName,
                             remoteNotes = remoteNotes,
                             remoteDownloadUrl = remoteUrl,
-                            remoteForceUpdate = remoteForce
+                            remoteForceUpdate = remoteForce,
+                            remoteUpdateEnabled = remoteEnabled
                         )
                     }.onSuccess { info ->
                         _updateState.value = UiState.Success(info)
-                        if (info.updateAvailable &&
+                        if (remoteEnabled &&
+                            info.updateAvailable &&
                             (info.forceUpdate || dismissedUpdateVersionName != info.latestVersionName)
                         ) {
                             _updatePromptInfo.value = info
-                        } else if (!info.updateAvailable) {
+                        } else {
                             _updatePromptInfo.value = null
                         }
                     }
@@ -513,16 +516,20 @@ class MainViewModel(
                 val remoteNotes = versionMap["releaseNotes"] as? String
                 val remoteUrl = versionMap["downloadUrl"] as? String
                 val remoteForce = versionMap["forceUpdate"] as? Boolean ?: false
+                val remoteEnabled = versionMap["updateEnabled"] as? Boolean ?: true
                 val info = UpdateChecker.checkForUpdates(
                     remoteVersionCode = remoteCode,
                     remoteVersionName = remoteName,
                     remoteNotes = remoteNotes,
                     remoteDownloadUrl = remoteUrl,
-                    remoteForceUpdate = remoteForce
+                    remoteForceUpdate = remoteForce,
+                    remoteUpdateEnabled = remoteEnabled
                 )
                 _updateState.value = UiState.Success(info)
-                if (info.updateAvailable) {
+                if (remoteEnabled && info.updateAvailable) {
                     _updatePromptInfo.value = info
+                } else {
+                    _updatePromptInfo.value = null
                 }
             } catch (e: CancellationException) {
                 throw e

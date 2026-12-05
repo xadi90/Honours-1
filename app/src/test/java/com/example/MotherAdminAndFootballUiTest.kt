@@ -200,6 +200,46 @@ class MotherAdminAndFootballUiTest {
     }
 
     @Test
+    fun adminCanToggleAppUpdateFeatureOnAndOff() {
+        var latestToggle: Boolean? = null
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                AdminDashboardScreen(
+                    departmentsCount = 22,
+                    subjectsCount = 12,
+                    pdfsCount = 96,
+                    openReportsCount = 0,
+                    remoteConfig = AiRemoteConfig(),
+                    adminLogs = emptyList(),
+                    onBack = {},
+                    onLockPanel = {},
+                    onSeedCatalog = {},
+                    onSaveAiConfig = {},
+                    onNavigatePdfUpload = {},
+                    onNavigateContentEditor = {},
+                    onNavigateAnnouncements = {},
+                    onNavigateReports = {},
+                    appVersionInfo = mapOf("updateEnabled" to true, "versionCode" to 42, "versionName" to "1.0.42"),
+                    onToggleAppUpdateEnabled = { enabled -> latestToggle = enabled },
+                    isMotherAdmin = true
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("admin_dashboard_list")
+            .performScrollToNode(hasTestTag("admin_update_enabled_switch"))
+        composeRule.onNodeWithText("আপডেট পপ-আপ ফিচার: চালু (ON)", useUnmergedTree = true).assertExists()
+
+        composeRule.onNodeWithTag("admin_update_enabled_switch").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(false, latestToggle)
+        composeRule.onNodeWithText("আপডেট পপ-আপ ফিচার: বন্ধ (OFF)", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun redesignedFootballCardsAndPitchRenderCleanly() {
         val sampleMatch = FootballMatch(
             id = "m_7001",

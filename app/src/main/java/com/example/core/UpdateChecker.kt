@@ -51,10 +51,26 @@ object UpdateChecker {
         remoteVersionName: String? = null,
         remoteNotes: String? = null,
         remoteDownloadUrl: String? = null,
-        remoteForceUpdate: Boolean = false
+        remoteForceUpdate: Boolean = false,
+        remoteUpdateEnabled: Boolean = true
     ): AppUpdateInfo = withContext(Dispatchers.IO) {
         val currentCode = BuildConfig.VERSION_CODE
         val currentName = BuildConfig.VERSION_NAME
+
+        if (!remoteUpdateEnabled) {
+            return@withContext AppUpdateInfo(
+                currentVersionCode = currentCode,
+                currentVersionName = currentName,
+                latestVersionCode = remoteVersionCode ?: currentCode,
+                latestVersionName = remoteVersionName?.takeIf { it.isNotBlank() } ?: currentName,
+                releaseNotes = "অ্যাডমিন প্যানেল থেকে অ্যাপ আপডেট ফিচার সাময়িকভাবে বন্ধ রাখা হয়েছে।",
+                downloadUrl = remoteDownloadUrl?.let { AppSecurityGuard.sanitizeHttpsUrl(it) }
+                    ?: OFFICIAL_WEBSITE_URL,
+                updateAvailable = false,
+                sourceLabel = "Admin Controlled (Disabled)",
+                forceUpdate = false
+            )
+        }
 
         // 1. Prefer Firestore-managed version_info when populated by Admin (instant push)
         if (remoteVersionCode != null && remoteVersionCode > 0 && !remoteVersionName.isNullOrBlank()) {
