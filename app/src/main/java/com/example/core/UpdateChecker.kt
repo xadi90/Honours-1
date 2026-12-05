@@ -1,8 +1,12 @@
 package com.example.core
 
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.widget.Toast
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -213,6 +217,65 @@ object UpdateChecker {
                 contentLengthBytes = 0L,
                 diagnosticMessage = "নেটওয়ার্ক ত্রুটি: ${e.localizedMessage ?: "লিংক যাচাই করা যায়নি"}"
             )
+        }
+    }
+
+    internal fun buildVersionedApkFileName(versionName: String): String {
+        val cleanVersion = versionName.trim()
+            .removePrefix("v")
+            .removePrefix("V")
+            .replace("..", "")
+            .replace(Regex("[^a-zA-Z0-9._\\-]"), "_")
+            .trim('.', '_', '-')
+            .ifBlank { "latest" }
+        return "HonoursSolution-v$cleanVersion.apk"
+    }
+
+    /**
+     * Downloads the APK via Android's built-in DownloadManager (API 29+) using a clean
+     * versioned filename into Downloads/, avoiding Chrome FileProvider handoff bugs
+     * on Xiaomi/MIUI ("There was a problem parsing the package (33) / packageInfo is null").
+     * Falls back cleanly to Chrome external download on API < 29 or if DownloadManager is unavailable.
+     */
+    fun enqueueApkViaSystemDownloadManager(
+        context: Context,
+        url: String,
+        versionName: String
+    ): Boolean {
+        val cleanUrl = AppSecurityGuard.sanitizeHttpsUrl(url) ?: DEFAULT_RELEASE_APK_URL
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return openApkDownloadExternally(context, cleanUrl)
+        }
+        val fileName = buildVersionedApkFileName(versionName)
+        return runCatching {
+            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+                ?: return openApkDownloadExternally(context, cleanUrl)
+
+            val request = DownloadManager.Request(Uri.parse(cleanUrl)).apply {
+                setTitle("Honours Solution ($fileName)")
+                setDescription("নতুন অ্যাপ আপডেট ডাউনলোড হচ্ছে...")
+                setMimeType("application/vnd.android.package-archive")
+                addRequestHeader("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            }
+            dm.enqueue(request)
+            Toast.makeText(
+                context,
+                "ডাউনলোড শুরু হয়েছে ($fileName)। শেষ হলে Downloads বা File Manager থেকে ইনস্টল করুন।",
+                Toast.LENGTH_LONG
+            ).show()
+            runCatching {
+                val downloadsIntent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(downloadsIntent)
+            }
+            true
+        }.getOrElse {
+            openApkDownloadExternally(context, cleanUrl)
         }
     }
 

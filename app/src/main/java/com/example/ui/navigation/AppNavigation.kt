@@ -2,6 +2,7 @@ package com.example.ui.navigation
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -1760,27 +1761,38 @@ private fun MainAuthenticatedShell(
                     )
                 },
                 text = {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = liveUpdatePrompt.releaseNotes.ifBlank {
                                 "অ্যাপের নতুন ভার্সন প্রকাশিত হয়েছে। সর্বশেষ ফিচার ও দ্রুত পারফরম্যান্সের জন্য এখনই আপডেট করুন।"
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "টিপস: Xiaomi ফোনে কোনো সমস্যা ছাড়া ইনস্টল করতে Chrome দিয়ে ডাউনলোড হয়ে গেলে Chrome Downloads থেকেই Install করুন।",
+                            text = "টিপস: আপডেট বাটনে চাপলে সরাসরি Downloads ফোল্ডারে সেভ হবে। Xiaomi/MIUI ফোনে 'packageInfo is null (33)' দেখালে File Manager > Download থেকে APK ইনস্টল করুন বা Settings > Apps > Package Installer > Clear Data দিন।",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        TextButton(
+                            onClick = {
+                                UpdateChecker.openApkDownloadExternally(
+                                    context = context,
+                                    url = liveUpdatePrompt.downloadUrl
+                                )
+                            },
+                            modifier = Modifier.testTag("auto_update_chrome_fallback_button")
+                        ) {
+                            Text("অথবা Chrome ব্রাউজার দিয়ে খুলুন")
+                        }
                     }
                 },
                 confirmButton = {
                     Button(
                         onClick = {
-                            UpdateChecker.openApkDownloadExternally(
+                            UpdateChecker.enqueueApkViaSystemDownloadManager(
                                 context = context,
-                                url = liveUpdatePrompt.downloadUrl
+                                url = liveUpdatePrompt.downloadUrl,
+                                versionName = liveUpdatePrompt.latestVersionName
                             )
                         },
                         modifier = Modifier.testTag("auto_update_download_button")

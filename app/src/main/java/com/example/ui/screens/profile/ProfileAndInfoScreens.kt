@@ -721,6 +721,20 @@ fun SettingsScreen(
                                         if (info.updateAvailable) {
                                              Button(
                                                  onClick = {
+                                                     com.example.core.UpdateChecker.enqueueApkViaSystemDownloadManager(
+                                                         context = context,
+                                                         url = info.downloadUrl,
+                                                         versionName = info.latestVersionName
+                                                     )
+                                                 },
+                                                 modifier = Modifier.fillMaxWidth()
+                                             ) {
+                                                 Icon(Icons.Default.Download, contentDescription = null)
+                                                 Spacer(modifier = Modifier.width(6.dp))
+                                                 Text("সরাসরি ফোনে APK সেভ করুন (v${info.latestVersionName})")
+                                             }
+                                             OutlinedButton(
+                                                 onClick = {
                                                      com.example.core.UpdateChecker.openApkDownloadExternally(
                                                          context = context,
                                                          url = info.downloadUrl
@@ -730,7 +744,7 @@ fun SettingsScreen(
                                              ) {
                                                  Icon(Icons.Default.OpenInBrowser, contentDescription = null)
                                                  Spacer(modifier = Modifier.width(6.dp))
-                                                 Text("Chrome দিয়ে নতুন APK ডাউনলোড করুন")
+                                                 Text("Chrome ব্রাউজার দিয়ে খুলুন")
                                              }
                                          }
                                      }
@@ -749,12 +763,12 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Xiaomi/MIUI ফোনে 'packageInfo is null' এড়াতে:",
+                                    text = "Xiaomi/MIUI ফোনে 'packageInfo is null (33)' এড়াতে:",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "• সর্বদা GitHub Releases থেকে সরাসরি HonoursSolution.apk ডাউনলোড করুন (Actions-এর .zip নয়)।\n• Messenger বা Telegram-এর ভেতরের ব্রাউজারে নয়, Chrome ব্রাউজারে ডাউনলোড করে Chrome-এর Downloads বা File Manager থেকে ইনস্টল করুন।",
+                                    text = "• সরাসরি ফোনে APK সেভ করে ফোনের File Manager > Download ফোল্ডার থেকে ইনস্টল করুন (Chrome এর ভিতর থেকে ইনস্টল করলে MIUI অনেক সময় ব্লক করে)।\n• এরপরও সমস্যা হলে Settings > Apps > Manage apps > Show all apps > Package Installer > Clear Data দিয়ে আবার চেষ্টা করুন।",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

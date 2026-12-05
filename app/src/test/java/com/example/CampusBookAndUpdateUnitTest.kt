@@ -44,6 +44,10 @@ class CampusBookAndUpdateUnitTest {
         )
         assertTrue(enabled.updateAvailable)
         assertTrue(enabled.forceUpdate)
+
+        assertEquals("HonoursSolution-v1.0.42.apk", UpdateChecker.buildVersionedApkFileName("v1.0.42"))
+        assertEquals("HonoursSolution-v1.0.42.apk", UpdateChecker.buildVersionedApkFileName("1.0.42"))
+        assertEquals("HonoursSolution-v1.0_43.apk", UpdateChecker.buildVersionedApkFileName("../1.0/43"))
     }
 
     @Test
