@@ -631,5 +631,100 @@ class FootballRepositoryUnitTest {
         assertTrue(achievements.any { it.category == "আন্তর্জাতিক শিরোপা" && it.title.contains("FIFA World Cup") && it.detail.contains("2022") })
         assertTrue(achievements.any { it.category == "ব্যক্তিগত অ্যাওয়ার্ড" && it.title.contains("Ballon d'Or") })
     }
+
+    @Test
+    fun parseMatchSummaryJson_preservesScheduleDateAndTimeForUpcomingFixtures() {
+        val summaryJson = """
+            {
+              "header": {
+                "league": {"name": "UEFA Champions League"},
+                "competitions": [
+                  {
+                    "date": "2026-12-10T20:00Z",
+                    "status": {"type": {"state": "pre", "shortDetail": "Dec 10, 8:00 PM"}},
+                    "competitors": [
+                      {"homeAway": "home", "score": "0", "team": {"id": "86", "displayName": "Real Madrid"}},
+                      {"homeAway": "away", "score": "0", "team": {"id": "81", "displayName": "Man City"}}
+                    ]
+                  }
+                ]
+              },
+              "gameInfo": {"venue": {"fullName": "Santiago Bernabeu"}}
+            }
+        """.trimIndent()
+        val fallback = FootballMatch(
+            id = "8801",
+            leagueSlug = "uefa.champions",
+            leagueName = "UEFA Champions League",
+            localKickoffLabel = "10 Dec, 2:00 AM",
+            localDateLabel = "10 Dec"
+        )
+        val summary = repo.parseMatchSummaryJson(summaryJson, "uefa.champions", fallback)
+        assertTrue(summary.match.localKickoffLabel.isNotBlank())
+        assertTrue(summary.match.localDateLabel.isNotBlank())
+        assertEquals("Santiago Bernabeu", summary.match.venueName)
+        assertEquals("Real Madrid", summary.match.homeTeam.name)
+    }
+
+    @Test
+    fun parseTeamScheduleJson_parsesUpcomingAndCompletedFixtures() {
+        val scheduleJson = """
+            {
+              "events": [
+                {
+                  "id": "sc_1",
+                  "shortName": "BAR vs RMA",
+                  "date": "2026-12-14T20:00Z",
+                  "league": {"abbreviation": "LAL"},
+                  "competitions": [
+                    {
+                      "status": {"type": {"state": "pre", "completed": false, "shortDetail": "14 Dec"}},
+                      "competitors": [
+                        {"homeAway": "home", "score": ""},
+                        {"homeAway": "away", "score": ""}
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "sc_2",
+                  "shortName": "ATM vs BAR",
+                  "date": "2026-11-29T20:00Z",
+                  "league": {"abbreviation": "LAL"},
+                  "competitions": [
+                    {
+                      "status": {"type": {"state": "post", "completed": true, "shortDetail": "FT"}},
+                      "competitors": [
+                        {"homeAway": "home", "score": "1"},
+                        {"homeAway": "away", "score": "3"}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val items = repo.parseTeamScheduleJson(scheduleJson)
+        assertEquals(2, items.size)
+        assertEquals("BAR vs RMA", items[0].shortName)
+        assertEquals("LAL", items[0].leagueName)
+        assertEquals(false, items[0].isCompleted)
+        assertTrue(items[0].dateTimeLabel.isNotBlank())
+        assertEquals("ATM vs BAR", items[1].shortName)
+        assertEquals(true, items[1].isCompleted)
+        assertEquals("1 - 3", items[1].scoreLabel)
+    }
+
+    @Test
+    fun computeCareerHonoursRating_returnsRealisticRatingWhenMatchRatingAbsent() {
+        val eliteRating = FootballRepository.computeCareerHonoursRating(
+            achievementsCount = 25,
+            hasInternationalCap = true
+        )
+        val ratingDouble = eliteRating.toDoubleOrNull() ?: 0.0
+        assertTrue("Expected honours rating >= 8.0 for decorated player, got $eliteRating", ratingDouble >= 8.0)
+        assertEquals("", FootballRepository.computeCareerHonoursRating(achievementsCount = 0, hasInternationalCap = false))
+    }
 }
+
 

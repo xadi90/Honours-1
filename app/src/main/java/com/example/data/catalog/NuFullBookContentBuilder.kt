@@ -22,6 +22,13 @@ object NuFullBookContentBuilder {
         return buildStructuredBookForCourse(pdf)
     }
 
+    fun getChapterCount(pdf: PdfResource): Int {
+        return NuFlagshipBookChapters.findFlagshipChapters(pdf.courseCode, pdf.departmentId)
+            ?.takeIf { it.size >= 6 }
+            ?.size
+            ?: buildStructuredBookForCourse(pdf).size
+    }
+
     private fun buildStructuredBookForCourse(pdf: PdfResource): List<FullBookChapter> {
         val subjectBn = pdf.subjectName.ifBlank { pdf.title }
         val subjectEn = pdf.description.substringBefore("•").trim().ifBlank { subjectBn }
@@ -233,8 +240,81 @@ object NuFullBookContentBuilder {
                 broadQuestions = listOf(
                     "চূড়ান্ত রিভিশন প্রশ্ন: '$subjectBn' ($codeLabel)-এর সার্বিক তাত্ত্বিক ও ব্যবহারিক গুরুত্ব এবং পরীক্ষার কৌশল মূল্যায়ন করো।" to "সব অধ্যায়ের সারসংক্ষেপ, মূল সংজ্ঞা, তাত্ত্বিকদের নাম এবং বাংলাদেশের প্রেক্ষাপট একত্রিত করে চূড়ান্ত রিভিশন সম্পন্ন করুন।"
                 )
+            ),
+            FullBookChapter(
+                chapterNumber = 7,
+                titleBn = "গুরুত্বপূর্ণ কেস স্টাডি, প্রামাণিক উদ্ধৃতি ও গাণিতিক/ব্যবহারিক অনুশীলন",
+                titleEn = "Case Studies, Critical Analysis & Applied Practice ($codeLabel)",
+                learningObjectives = listOf(
+                    "$subjectBn ($codeLabel) বিষয়ে প্রামাণিক তাত্ত্বিকদের উদ্ধৃতি ও ব্যবহারিক দৃষ্টান্ত আয়ত্ত করা",
+                    if (isMathOrScience) "গুরুত্বপূর্ণ সমীকরণ, উপপাদ্য ও ল্যাব/গাণিতিক সমস্যা সমাধানের ধাপ অনুশীলন করা"
+                    else if (isCommerce) "ব্যবসায়িক কেস স্টাডি, গাণিতিক সমস্যা ও আর্থিক সিদ্ধান্ত বিশ্লেষণ অনুশীলন করা"
+                    else "জাতীয় ও আন্তর্জাতিক প্রাসঙ্গিক কেস স্টাডি বিশ্লেষণ করা"
+                ),
+                coreDiscussionBn = buildString {
+                    appendLine("অনার্স পরীক্ষায় উচ্চ নম্বর বা ফার্স্ট ক্লাস পেতে তাত্ত্বিক বর্ণনার পাশাপাশি '$subjectBn'-এর বাস্তব কেস স্টাডি ও প্রাসঙ্গিক উদাহরণ উপস্থাপন করা অত্যন্ত কার্যকর।")
+                    appendLine()
+                    if (isMathOrScience) {
+                        appendLine("১. গাণিতিক ও বৈজ্ঞানিক অনুশীলন নির্দেশিকা: সূত্রাবলি মুখস্থ না করে প্রতিপাদন (Derivation) ধাপগুলো অনুশীলন করুন। প্রতিটি ধাপে প্রদত্ত শর্ত ও একক স্পষ্টভাবে লিখুন।")
+                    } else if (isCommerce) {
+                        appendLine("১. ব্যবহারিক হিসাব ও সিদ্ধান্ত কেস স্টাডি: প্রতিটি নীতি বা সূত্র প্রদত্ত সমস্যায় প্রয়োগ করার আগে প্রদত্ত উপাত্ত (Given Data) গুছিয়ে লিখুন এবং মন্তব্য/সুপারিশ (Conclusion & Recommendation) যোগ করুন।")
+                    } else {
+                        appendLine("১. সমালোচনামূলক ও তুলনামূলক আলোচনা: প্রতিটি তত্ত্বের পক্ষে ও বিপক্ষে অন্তত ২টি যুক্তি এবং বাংলাদেশের বা বিশ্বের সাম্প্রতিক উদাহরণ যুক্ত করুন।")
+                    }
+                    appendLine()
+                    appendLine("২. নির্ভুল তথ্যসূত্র: উত্তরে সংশ্লিষ্ট প্রখ্যাত গবেষক, চিন্তাবিদ, আইন বা সালের সঠিক উল্লেখ পরীক্ষকের চোখে উত্তরপত্রকে মানসম্মত করে তোলে।")
+                }.trim(),
+                keyTerms = listOf(
+                    "বাস্তব দৃষ্টান্ত ও প্রমাণ" to "তাত্ত্বিক বক্তব্যকে সমর্থন করার জন্য প্রদত্ত ঐতিহাসিক বা বর্তমান কেস স্টাডি।"
+                ),
+                briefQuestions = listOf(
+                    "$subjectBn পরীক্ষায় কেস বা উদাহরণ যুক্ত করার সুবিধা কী?" to "বক্তব্যের স্পষ্টতা বাড়ে এবং পরীক্ষকের নিকট বিশ্লেষণ দক্ষতা প্রমাণিত হয়।"
+                ),
+                shortQuestions = listOf(
+                    "$subjectBn ($codeLabel)-এর কোনো তত্ত্ব সমালোচনার সময় কোন কোন মানদণ্ড বিবেচনা করা উচিত?" to "তত্ত্বটির যৌক্তিক সঙ্গতি, বাস্তব প্রয়োগযোগ্যতা, সময় ও স্থানিক সীমাবদ্ধতা এবং আধুনিক বিকল্প দৃষ্টিভঙ্গি।"
+                ),
+                broadQuestions = listOf(
+                    "$subjectBn-এর মৌলিক ধারণাগুলো বাংলাদেশের বর্তমান প্রেক্ষাপটে কীভাবে প্রয়োগ করা যায় তা কেস স্টাডিসহ বিশ্লেষণ করো।" to "তাত্ত্বিক সারসংক্ষেপ -> বাস্তব দৃষ্টান্ত/গাণিতিক প্রয়োগ -> সীমাবদ্ধতা -> সুপারিশ।"
+                )
+            ),
+            FullBookChapter(
+                chapterNumber = 8,
+                titleBn = "সমন্বিত মডেল টেস্ট, পূর্ববর্তী বোর্ড প্রশ্ন ও Viva-Voce প্রস্তুতি",
+                titleEn = "Integrated Model Test & Previous NU Board Question Guide",
+                learningObjectives = listOf(
+                    "বিগত ৫ বছরের জাতীয় বিশ্ববিদ্যালয় প্রশ্নের পুনরাবৃত্তি ধারা (Trend Analysis) অনুধাবন করা",
+                    "পূর্ণাঙ্গ ১০০ মিনিটের মডেল টেস্ট ও মৌখিক পরীক্ষার (Viva) আত্মবিশ্বাস তৈরি করা"
+                ),
+                coreDiscussionBn = buildString {
+                    appendLine("জাতীয় বিশ্ববিদ্যালয়ের বিগত পরীক্ষার প্রশ্নপত্র বিশ্লেষণ করলে দেখা যায়, '$subjectBn' ($codeLabel) বিষয়ের মৌলিক অধ্যায়গুলো থেকে ৬০–৭৫% প্রশ্ন পুনরাবৃত্তি বা কাঠামোগতভাবে আসে।")
+                    appendLine()
+                    appendLine("১. চূড়ান্ত রিভিশন চেকলিস্ট:")
+                    appendLine("• প্রতিটি অধ্যায়ের ক-বিভাগের সংক্ষিপ্ত প্রশ্ন ও পূর্ণরূপ (Acronyms) একবার দেখে নিন।")
+                    appendLine("• খ-বিভাগে নির্দিষ্ট সময় (প্রতিটি প্রশ্ন ~১২ মিনিট) বজায় রেখে পয়েন্ট আকারে লিখুন।")
+                    appendLine("• গ-বিভাগে সময়ের ভারসাম্য রক্ষা করুন এবং সর্বশেষ প্রশ্নের জন্য পর্যাপ্ত সময় রাখুন।")
+                    appendLine()
+                    appendLine("২. ৪র্থ বর্ষ ও চূড়ান্ত মূল্যায়ন: কোর্সের মূল পরিভাষাগুলো স্পষ্টভাবে বলতে পারলে মৌখিক পরীক্ষা (Viva-Voce)-তেও পূর্ণ সফলতা নিশ্চিত হয়।")
+                }.trim(),
+                keyTerms = listOf(
+                    "Trend Analysis" to "বিগত কয়েক বছরের বোর্ড প্রশ্ন যাচাই করে গুরুত্বপূর্ণ অধ্যায় ও প্রশ্ন নির্বাচন করার পদ্ধতি।"
+                ),
+                briefQuestions = listOf(
+                    "অনার্স চূড়ান্ত পরীক্ষায় ভালো ফলাফলের জন্য ক-বিভাগ কেন গুরুত্বপূর্ণ?" to "ক-বিভাগে সঠিক উত্তর লিখলে পুরো ১০ নম্বরের মধ্যে পূর্ণ নম্বর পাওয়া সহজ হয়।"
+                ),
+                shortQuestions = listOf(
+                    "পরীক্ষার হলে সময় ব্যবস্থাপনার আদর্শ কৌশল সংক্ষেপে লিখ।" to "৪ ঘণ্টার লিখিত পরীক্ষায় ক-বিভাগ ২৫ মি., খ-বিভাগ ৬৫ মি. এবং গ-বিভাগের ৫টি বড় প্রশ্নের প্রতিটির জন্য প্রায় ২৮–৩০ মিনিট সময় বরাদ্দ রাখা।"
+                ),
+                broadQuestions = listOf(
+                    "চূড়ান্ত বোর্ড মডেল টেস্ট প্রশ্ন: '$subjectBn' ($codeLabel) পাঠের মূল শিক্ষণীয় বিষয় ও তত্ত্বসমূহের সমন্বিত মূল্যায়ন করো।" to "পুরো বইয়ের ১ থেকে ৭ অধ্যায়ের মূল ধারণা একত্রিত করে একটি পূর্ণাঙ্গ আদর্শ উত্তর কাঠামো তৈরি করুন।"
+                )
             )
-        )
+        ).let { chapters ->
+            val targetCount = when {
+                (pdf.courseCode.toIntOrNull() ?: 0) % 2 == 1 -> 8
+                else -> 7
+            }
+            chapters.take(targetCount)
+        }
     }
 
     private fun buildSupplementaryChapters(pdf: PdfResource, startNum: Int): List<FullBookChapter> {
@@ -281,12 +361,12 @@ object NuFullBookContentBuilder {
             appendLine()
             appendLine("সূচিপত্র (Table of Contents):")
             chapters.forEach { ch ->
-                appendLine("অধ্যায় ${ch.chapterNumber}: ${ch.titleBn} (${ch.titleEn})")
+                appendLine("অধ্যায়-${ch.displayCodeBn()}: ${ch.titleBn} (${ch.titleEn})")
             }
             appendLine()
             chapters.forEach { ch ->
                 appendLine("------------------------------------------------------------")
-                appendLine("অধ্যায় ${ch.chapterNumber}: ${ch.titleBn}")
+                appendLine("অধ্যায়-${ch.displayCodeBn()}: ${ch.titleBn}")
                 appendLine("Chapter Title: ${ch.titleEn}")
                 appendLine()
                 if (ch.learningObjectives.isNotEmpty()) {

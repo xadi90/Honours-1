@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.sp
 import com.example.core.PdfDownloadState
 import com.example.core.PdfUtils
 import com.example.data.catalog.AcademicSeedCatalog
+import com.example.data.catalog.NuFullBookContentBuilder
 import com.example.data.catalog.NuHonoursBookCatalog
 import com.example.data.model.Department
 import com.example.data.model.PdfResource
@@ -499,7 +500,7 @@ fun DepartmentPdfScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "কোড অনুযায়ী সাজানো সকল বিষয় ও বই (${deptPdfs.size})",
+                        text = "All subject list is given below. • ${deptPdfs.size}টি বই",
                         color = Color.White.copy(alpha = 0.92f),
                         style = MaterialTheme.typography.labelSmall
                     )
@@ -619,9 +620,35 @@ fun DepartmentPdfScreen(
                     )
                 }
             }
+            val unsavedBooks = remember(deptPdfs, offlineRefreshTick, downloadStates) {
+                deptPdfs.filter { !isDownloadedCheck(it) }
+            }
+            if (unsavedBooks.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        unsavedBooks.forEach { onDownloadPdf(it) }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("download_all_year_pdfs_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "সব ${toBanglaDigits(unsavedBooks.size.toString())}টি বইয়ের PDF অফলাইনে সেভ করুন",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
 
-        // 2-Column Geometric Book Cover Grid
+        // 2-Column Geometric Book Cover Grid (NU Library style)
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             contentPadding = PaddingValues(14.dp),
@@ -644,109 +671,157 @@ fun DepartmentPdfScreen(
                     val englishSubtitle = remember(pdf.description) {
                         pdf.description.substringBefore("•").trim()
                     }
+                    val chapterCount = remember(pdf.id, pdf.courseCode) {
+                        NuFullBookContentBuilder.getChapterCount(pdf)
+                    }
 
                     Card(
                         onClick = { onOpenFullBook(pdf.id) },
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("nu_book_card_${pdf.id}")
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            NuSubjectBookCover(
-                                titleBn = pdf.subjectName.ifBlank { pdf.title },
-                                accentColor = accentColor
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            if (pdf.courseCode.isNotBlank()) {
-                                Text(
-                                    text = "বিষয় কোডঃ ${toBanglaDigits(pdf.courseCode)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF475569),
-                                    fontWeight = FontWeight.SemiBold,
-                                    textAlign = TextAlign.Center
+                            Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
+                                NuSubjectBookCover(
+                                    titleBn = pdf.subjectName.ifBlank { pdf.title },
+                                    accentColor = accentColor
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
                             }
-                            Text(
-                                text = pdf.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A),
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (englishSubtitle.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
+
+                            // Soft gray footer matching Reference NU Library Card
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFF3F4F6))
+                                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                            ) {
+                                if (pdf.courseCode.isNotBlank()) {
+                                    Text(
+                                        text = "বিষয় কোডঃ ${toBanglaDigits(pdf.courseCode)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF475569),
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                }
                                 Text(
-                                    text = englishSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF64748B),
+                                    text = pdf.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A),
                                     textAlign = TextAlign.Center,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-
-                            if (dlState is PdfDownloadState.Downloading) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { dlState.progressPercent / 100f },
-                                    modifier = Modifier.fillMaxWidth()
+                                if (englishSubtitle.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = englishSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF64748B),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "মোট অধ্যায় সংখ্যা ${toBanglaDigits(chapterCount.toString())}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0369A1),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.testTag("nu_book_chapter_count_${pdf.id}")
                                 )
+
+                                if (dlState is PdfDownloadState.Downloading) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { dlState.progressPercent / 100f },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("${dlState.progressPercent}%", fontSize = 11.sp)
+                                        IconButton(onClick = { onCancelDownload(pdf.id) }) {
+                                            Icon(Icons.Default.Cancel, contentDescription = "Cancel", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("${dlState.progressPercent}%", fontSize = 11.sp)
-                                    IconButton(onClick = { onCancelDownload(pdf.id) }) {
-                                        Icon(Icons.Default.Cancel, contentDescription = "Cancel", modifier = Modifier.size(18.dp))
+                                    Surface(
+                                        onClick = { onOpenFullBook(pdf.id) },
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = Color(0xFF0284C7),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = "অধ্যায় ও বই",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                        )
                                     }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    onClick = { onOpenFullBook(pdf.id) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFF0284C7),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(
-                                        text = "পূর্ণ বই পড়ুন",
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(4.dp))
-                                IconButton(
-                                    onClick = {
-                                        if (isOffline) onOpenPdfReader(pdf.id) else onDownloadPdf(pdf)
+                                    Surface(
+                                        onClick = { onOpenPdfReader(pdf.id) },
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = if (isOffline) Color(0xFF059669) else Color(0xFFE0F2FE),
+                                        modifier = Modifier.testTag("nu_book_pdf_btn_${pdf.id}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 7.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isOffline) Icons.Default.CheckCircle else Icons.Default.PictureAsPdf,
+                                                contentDescription = if (isOffline) "Read Offline PDF" else "Open Full Book PDF",
+                                                tint = if (isOffline) Color.White else Color(0xFF0369A1),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "PDF",
+                                                color = if (isOffline) Color.White else Color(0xFF0369A1),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold
+                                            )
+                                        }
                                     }
-                                ) {
-                                    Icon(
-                                        imageVector = if (isOffline) Icons.Default.CheckCircle else Icons.Default.PictureAsPdf,
-                                        contentDescription = if (isOffline) "Read Offline PDF" else "Save PDF Offline",
-                                        tint = if (isOffline) Color(0xFF059669) else Color(0xFF0369A1),
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    if (!isOffline) {
+                                        IconButton(
+                                            onClick = { onDownloadPdf(pdf) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Download,
+                                                contentDescription = "Save Offline PDF",
+                                                tint = Color(0xFF0369A1),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

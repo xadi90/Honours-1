@@ -329,6 +329,15 @@ fun FootballMatchCard(
                         MatchState.LIVE -> {
                             val clockText = match.displayClock.ifBlank { match.statusDetail.ifBlank { "LIVE" } }
                             LivePulsingBadge(label = clockText)
+                            if (match.localDateLabel.isNotBlank()) {
+                                Text(
+                                    text = match.localDateLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         MatchState.UPCOMING -> {
                             Surface(
@@ -336,24 +345,35 @@ fun FootballMatchCard(
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
                             ) {
                                 Text(
-                                    text = match.localKickoffLabel.ifBlank { match.statusDetail.ifBlank { "আসন্ন" } },
+                                    text = match.localKickoffLabel.ifBlank {
+                                        match.localDateLabel.ifBlank { match.statusDetail.ifBlank { "আসন্ন" } }
+                                    },
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
                             }
                         }
                         MatchState.FINISHED -> {
+                            val finishedDateText = listOfNotNull(
+                                match.statusDetail.ifBlank { "FT" },
+                                match.localDateLabel.takeIf { it.isNotBlank() }
+                                    ?: match.localKickoffLabel.takeIf { it.isNotBlank() }
+                            ).joinToString(" • ")
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Text(
-                                    text = match.statusDetail.ifBlank { "FT" },
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = finishedDateText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
                             }
@@ -427,7 +447,7 @@ fun FootballMatchCard(
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Text(
                                     text = "VS",
@@ -435,6 +455,19 @@ fun FootballMatchCard(
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Emerald600
                                 )
+                                val shortTime = match.localKickoffLabel.substringAfter(", ", match.localKickoffLabel)
+                                if (shortTime.isNotBlank()) {
+                                    Text(
+                                        text = shortTime,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     } else {

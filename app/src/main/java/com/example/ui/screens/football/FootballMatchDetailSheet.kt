@@ -22,11 +22,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.StarOutline
@@ -38,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -245,6 +249,18 @@ fun FootballMatchDetailSheet(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White
                             )
+                            val heroSchedule = displayMatch.localKickoffLabel.ifBlank { displayMatch.localDateLabel }
+                            if (heroSchedule.isNotBlank() && displayMatch.matchState != MatchState.UPCOMING) {
+                                Text(
+                                    text = heroSchedule,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
 
                         Column(
@@ -335,6 +351,7 @@ fun FootballMatchDetailSheet(
                 when (selectedSubTab) {
                     0 -> MatchTimelineAndInfoTab(
                         summary = safeSummary,
+                        onRefresh = onRefresh,
                         onPlayerClick = { ev ->
                             if (ev.primaryPlayerId.isNotBlank() || ev.primaryPlayerName.isNotBlank()) {
                                 onPlayerFromTimelineClick(
@@ -365,6 +382,7 @@ fun FootballMatchDetailSheet(
 @Composable
 private fun MatchTimelineAndInfoTab(
     summary: FootballMatchSummary,
+    onRefresh: () -> Unit,
     onPlayerClick: (MatchTimelineEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -382,12 +400,33 @@ private fun MatchTimelineAndInfoTab(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("match_info_card")
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
                     modifier = Modifier.padding(12.dp)
                 ) {
+                    Text(
+                        text = "ম্যাচের তথ্য ও সময়সূচি",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Emerald600
+                    )
+                    if (m.leagueName.isNotBlank()) {
+                        InfoMetaRow(Icons.Default.EmojiEvents, "প্রতিযোগিতা", m.leagueName)
+                    }
+                    val scheduleText = m.localKickoffLabel.ifBlank { m.localDateLabel }
+                    if (scheduleText.isNotBlank()) {
+                        InfoMetaRow(Icons.Default.CalendarMonth, "কবে খেলা / সময়", scheduleText)
+                    }
+                    val stateDisplay = when (m.matchState) {
+                        MatchState.LIVE -> "লাইভ চলছে (${m.displayClock.ifBlank { m.statusDetail.ifBlank { "LIVE" } }})"
+                        MatchState.UPCOMING -> "আসন্ন ম্যাচ (${m.statusDetail.ifBlank { "নির্ধারিত" }})"
+                        MatchState.FINISHED -> "ম্যাচ সমাপ্ত (${m.statusDetail.ifBlank { "FT" }})"
+                    }
+                    InfoMetaRow(Icons.Default.Schedule, "অবস্থা", stateDisplay)
                     if (m.venueName.isNotBlank()) {
                         InfoMetaRow(
                             icon = Icons.Default.LocationOn,
@@ -404,12 +443,70 @@ private fun MatchTimelineAndInfoTab(
                     if (m.broadcastLabel.isNotBlank()) {
                         InfoMetaRow(Icons.Default.Tv, "সম্প্রচার", m.broadcastLabel)
                     }
-                    if (m.venueName.isBlank() && summary.attendance.isBlank() && summary.refereeName.isBlank() && m.broadcastLabel.isBlank()) {
+                    if (m.homeTeam.recentForm.isNotBlank() || m.awayTeam.recentForm.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                        ) {
+                            if (m.homeTeam.recentForm.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = m.homeTeam.shortName.ifBlank { "Home" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    RecentFormDots(m.homeTeam.recentForm)
+                                }
+                            }
+                            if (m.awayTeam.recentForm.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    RecentFormDots(m.awayTeam.recentForm)
+                                    Text(
+                                        text = m.awayTeam.shortName.ifBlank { "Away" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (summary.isPartialFallback) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Gold500.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Gold500.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
                         Text(
-                            text = "${m.leagueName} • ${m.statusDetail.ifBlank { m.localKickoffLabel }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "বিস্তারিত পরিসংখ্যান ও লাইনআপ সার্ভার থেকে পাওয়া যায়নি।",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f)
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(onClick = onRefresh) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("রিফ্রেশ")
+                        }
                     }
                 }
             }

@@ -1,9 +1,11 @@
 package com.example.ui.screens.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,9 +54,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,11 +110,16 @@ fun FullBookReaderScreen(
         NuFullBookContentBuilder.buildFullBookChapters(pdf)
     }
 
+    var showChapterIndex by remember(pdf.id) { mutableStateOf(true) }
     var currentChapterIndex by remember(pdf.id) { mutableIntStateOf(0) }
     var fontSizeSp by remember { mutableIntStateOf(16) }
     var readerTheme by remember { mutableStateOf(BookReaderTheme.DAY) }
     var selectedQaTab by remember { mutableIntStateOf(0) }
     var showTocSheet by remember { mutableStateOf(false) }
+
+    val englishSubtitle = remember(pdf.description) {
+        pdf.description.substringBefore("•").trim()
+    }
 
     LaunchedEffect(pdf.id) {
         onRecordRecentPdf(pdf.id)
@@ -120,8 +131,176 @@ fun FullBookReaderScreen(
         onSaveChapterProgress("fullbook_${pdf.id}", currentChapterIndex)
     }
 
+    BackHandler(enabled = !showChapterIndex) {
+        showChapterIndex = true
+    }
+
     val activeChapter = chapters.getOrNull(currentChapterIndex) ?: chapters.first()
 
+    if (showChapterIndex) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.White)
+        ) {
+            // Signature NU Library bright sky-blue rounded header matching Screenshot 1
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF0091FF), Color(0xFF0284C7))
+                        )
+                    )
+                    .padding(top = 8.dp, bottom = 14.dp, start = 4.dp, end = 4.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        IconButton(onClick = onBackClick) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Back",
+                                tint = Color.White
+                            )
+                        }
+                        Text(
+                            text = pdf.subjectName.ifBlank { pdf.title },
+                            color = Color.White,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row {
+                            IconButton(
+                                onClick = { showTocSheet = true },
+                                modifier = Modifier.testTag("full_book_toc_btn")
+                            ) {
+                                Icon(
+                                    Icons.Default.FormatListBulleted,
+                                    contentDescription = "সূচিপত্র",
+                                    tint = Color.White
+                                )
+                            }
+                            IconButton(
+                                onClick = { onToggleBookmark(pdf, currentChapterIndex + 1) },
+                                modifier = Modifier.testTag("full_book_bookmark_btn")
+                            ) {
+                                Icon(
+                                    if (isBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = "বুকমার্ক",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    if (englishSubtitle.isNotBlank()) {
+                        Text(
+                            text = englishSubtitle,
+                            color = Color.White.copy(alpha = 0.96f),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                    }
+                    if (pdf.courseCode.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "বিষয় কোডঃ ${toBanglaDigits(pdf.courseCode)} • মোট অধ্যায় সংখ্যা ${toBanglaDigits(chapters.size.toString())}",
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            // Full Book PDF & AI Study Bar
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFF8FAFC))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onOpenPdfReader(pdf.id) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("full_book_open_pdf_btn")
+                ) {
+                    Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("সম্পূর্ণ বইয়ের PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = {
+                        onAskAi("${pdf.subjectName} (${pdf.courseCode}) — সম্পূর্ণ বইয়ের অধ্যায়সমূহ ও পরীক্ষার সাজেশন সহজভাবে বুঝিয়ে দাও।")
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("full_book_ask_ai_btn")
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("AI দিয়ে বুঝুন", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            // Alternating White & Gray Chapter Table matching Screenshot 1
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("nu_chapter_index_list")
+            ) {
+                itemsIndexed(chapters, key = { idx, ch -> "idx_${idx}_${ch.chapterNumber}_${ch.chapterCode}" }) { idx, ch ->
+                    val rowBg = if (idx % 2 == 0) Color.White else Color(0xFFF2F2F2)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 54.dp)
+                            .background(rowBg)
+                            .clickable {
+                                currentChapterIndex = idx
+                                showChapterIndex = false
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .testTag("chapter_index_row_$idx")
+                    ) {
+                        Text(
+                            text = "অধ্যায়-${ch.displayCodeBn()}",
+                            color = Color(0xFF334155),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.width(106.dp)
+                        )
+                        Text(
+                            text = ch.titleBn,
+                            color = Color(0xFF1F2937),
+                            fontSize = 15.5.sp,
+                            fontWeight = if (idx == currentChapterIndex) FontWeight.SemiBold else FontWeight.Normal,
+                            lineHeight = 21.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    } else {
     Scaffold(
         containerColor = readerTheme.bg,
         topBar = {
@@ -132,9 +311,9 @@ fun FullBookReaderScreen(
                     if (pdf.courseCode.isNotBlank()) {
                         append(" • কোডঃ ${toBanglaDigits(pdf.courseCode)}")
                     }
-                    append(" • অধ্যায় ${toBanglaDigits((currentChapterIndex + 1).toString())}/${toBanglaDigits(chapters.size.toString())}")
+                    append(" • অধ্যায়-${activeChapter.displayCodeBn()} (${toBanglaDigits((currentChapterIndex + 1).toString())}/${toBanglaDigits(chapters.size.toString())})")
                 },
-                onBackClick = onBackClick,
+                onBackClick = { showChapterIndex = true },
                 actions = {
                     IconButton(
                         onClick = { showTocSheet = true },
@@ -177,7 +356,7 @@ fun FullBookReaderScreen(
                     }
 
                     Text(
-                        text = "অধ্যায় ${currentChapterIndex + 1} / ${chapters.size}",
+                        text = "অধ্যায়-${activeChapter.displayCodeBn()} (${currentChapterIndex + 1}/${chapters.size})",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = readerTheme.text
@@ -246,7 +425,7 @@ fun FullBookReaderScreen(
                             }
                             Button(
                                 onClick = {
-                                    onAskAi("${pdf.subjectName} (${pdf.courseCode}) — অধ্যায় ${activeChapter.chapterNumber}: ${activeChapter.titleBn} সম্পর্কে বিস্তারিত পরীক্ষার উত্তর ও সহজ ব্যাখ্যা দাও।")
+                                    onAskAi("${pdf.subjectName} (${pdf.courseCode}) — অধ্যায়-${activeChapter.displayCodeBn()}: ${activeChapter.titleBn} সম্পর্কে বিস্তারিত পরীক্ষার উত্তর ও সহজ ব্যাখ্যা দাও।")
                                 },
                                 modifier = Modifier.weight(1f).testTag("full_book_ask_ai_btn")
                             ) {
@@ -261,12 +440,19 @@ fun FullBookReaderScreen(
 
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = false,
+                            onClick = { showChapterIndex = true },
+                            label = { Text("← অধ্যায় তালিকা", maxLines = 1) }
+                        )
+                    }
                     itemsIndexed(chapters) { idx, ch ->
                         FilterChip(
                             selected = currentChapterIndex == idx,
                             onClick = { currentChapterIndex = idx },
                             label = {
-                                Text(text = "অধ্যায় ${ch.chapterNumber}", maxLines = 1)
+                                Text(text = "অধ্যায়-${ch.displayCodeBn()}", maxLines = 1)
                             }
                         )
                     }
@@ -281,7 +467,7 @@ fun FullBookReaderScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "অধ্যায় ${activeChapter.chapterNumber}",
+                            text = "অধ্যায়-${activeChapter.displayCodeBn()}",
                             color = Color.White.copy(alpha = 0.9f),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
@@ -459,6 +645,7 @@ fun FullBookReaderScreen(
             }
         }
     }
+    }
 
     if (showTocSheet) {
         ModalBottomSheet(onDismissRequest = { showTocSheet = false }) {
@@ -474,36 +661,44 @@ fun FullBookReaderScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "যেকোনো অধ্যায়ে সরাসরি যেতে ট্যাপ করুন",
+                    text = "মোট ${toBanglaDigits(chapters.size.toString())}টি অধ্যায় • যেকোনো অধ্যায়ে যেতে ট্যাপ করুন",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 HorizontalDivider()
-                chapters.forEachIndexed { idx, ch ->
-                    Surface(
-                        color = if (idx == currentChapterIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                currentChapterIndex = idx
-                                showTocSheet = false
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(chapters) { idx, ch ->
+                        Surface(
+                            color = if (idx == currentChapterIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    currentChapterIndex = idx
+                                    showChapterIndex = false
+                                    showTocSheet = false
+                                }
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "অধ্যায়-${ch.displayCodeBn()}: ${ch.titleBn}",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = ch.titleEn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "অধ্যায় ${ch.chapterNumber}: ${ch.titleBn}",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = ch.titleEn,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }

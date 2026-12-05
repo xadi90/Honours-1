@@ -257,7 +257,12 @@ class FootballViewModel(
                     _matchDetailState.value = UiState.Success(summary)
                 },
                 onFailure = {
-                    _matchDetailState.value = UiState.Success(FootballMatchSummary(match = match))
+                    _matchDetailState.value = UiState.Success(
+                        FootballMatchSummary(
+                            match = match,
+                            isPartialFallback = true
+                        )
+                    )
                 }
             )
         }
@@ -374,6 +379,11 @@ class FootballViewModel(
     }
 
     fun openPlayerFromSquad(player: SquadPlayerItem, team: FootballTeamRoster) {
+        val quickStats = if (player.statsSummary.isNotBlank()) {
+            listOf(PlayerStatBox("মৌসুম সারসংক্ষেপ", player.statsSummary))
+        } else {
+            emptyList()
+        }
         openPlayerById(
             athleteId = player.athleteId,
             leagueSlug = team.leagueSlug,
@@ -385,7 +395,7 @@ class FootballViewModel(
             seedTeamName = team.teamName,
             seedTeamLogo = team.logoUrl,
             seedRating = player.rating,
-            seedMatchStats = emptyList()
+            seedMatchStats = quickStats
         )
     }
 

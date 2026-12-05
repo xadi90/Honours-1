@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocationOn
@@ -58,6 +60,7 @@ import com.example.data.model.FootballTeamRoster
 import com.example.data.model.PlayerAchievementItem
 import com.example.data.model.PlayerStatBox
 import com.example.data.model.SquadPlayerItem
+import com.example.data.model.TeamScheduleItem
 import com.example.data.model.UiState
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold500
@@ -197,12 +200,24 @@ fun FootballPlayerDetailSheet(
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                     Text(
-                                                        text = "রেটিং ${player.rating}",
+                                                        text = "${player.ratingLabel.ifBlank { "রেটিং" }} ${player.rating}",
                                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = Color.White
                                                     )
                                                 }
+                                            }
+                                        } else {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = Color.White.copy(alpha = 0.16f)
+                                            ) {
+                                                Text(
+                                                    text = "রেটিং তথ্য পর্যাপ্ত নয়",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White.copy(alpha = 0.85f),
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                )
                                             }
                                         }
                                         if (player.position.isNotBlank()) {
@@ -315,6 +330,21 @@ fun FootballPlayerDetailSheet(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 StatBoxTwoColumnGrid(items = player.seasonStats, accentColor = Gold500)
+                            }
+                        } else if (player.matchStats.isEmpty()) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "এই খেলোয়াড়ের বিস্তারিত ম্যাচ ও মৌসুম পরিসংখ্যান সার্ভার থেকে হালনাগাদ হচ্ছে।",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -572,7 +602,7 @@ fun FootballTeamSquadSheet(
                         }
                     }
 
-                    if (roster.players.isEmpty()) {
+                    if (roster.players.isEmpty() && roster.scheduleMatches.isEmpty()) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.Public, contentDescription = null, tint = Emerald600, modifier = Modifier.size(44.dp))
@@ -595,6 +625,39 @@ fun FootballTeamSquadSheet(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            if (roster.scheduleMatches.isNotEmpty()) {
+                                item(key = "team_schedule_header") {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CalendarMonth,
+                                            contentDescription = null,
+                                            tint = Emerald600,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "আসন্ন ও সাম্প্রতিক ম্যাচ সূচি (কবে খেলা)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Emerald600
+                                        )
+                                    }
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("team_schedule_row")
+                                    ) {
+                                        items(roster.scheduleMatches, key = { it.matchId }) { sched ->
+                                            TeamScheduleMiniCard(sched)
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                            }
                             order.forEach { groupName ->
                                 val list = grouped[groupName].orEmpty()
                                 if (list.isNotEmpty()) {
@@ -739,3 +802,78 @@ private fun SquadPlayerCardRow(
         }
     }
 }
+
+@Composable
+private fun TeamScheduleMiniCard(item: TeamScheduleItem) {
+    val isUpcoming = !item.isCompleted
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isUpcoming) Emerald600.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        ),
+        modifier = Modifier.width(196.dp)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isUpcoming) Emerald600.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = if (isUpcoming) "আসন্ন" else "সমাপ্ত",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isUpcoming) Emerald600 else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                val badgeRight = item.scoreLabel.ifBlank { item.statusDetail }
+                if (badgeRight.isNotBlank() && item.isCompleted) {
+                    Text(
+                        text = badgeRight,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            Text(
+                text = item.shortName,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val dateDisplay = item.dateTimeLabel.ifBlank { item.statusDetail }
+            if (dateDisplay.isNotBlank()) {
+                Text(
+                    text = dateDisplay,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = Emerald600,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (item.leagueName.isNotBlank()) {
+                Text(
+                    text = item.leagueName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+

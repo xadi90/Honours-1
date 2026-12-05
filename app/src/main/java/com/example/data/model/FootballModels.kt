@@ -61,6 +61,7 @@ data class FootballMatch(
     val competitionGroup: CompetitionGroup = CompetitionGroup.CLUB_LEAGUES,
     val startTimeIso: String = "",
     val localKickoffLabel: String = "",
+    val localDateLabel: String = "",
     val matchState: MatchState = MatchState.UPCOMING,
     val statusDetail: String = "",
     val displayClock: String = "",
@@ -143,7 +144,8 @@ data class FootballMatchSummary(
     val lineups: List<MatchLineupTeam> = emptyList(),
     val headToHead: List<HeadToHeadGame> = emptyList(),
     val attendance: String = "",
-    val refereeName: String = ""
+    val refereeName: String = "",
+    val isPartialFallback: Boolean = false
 )
 
 data class FootballStandingRow(
@@ -216,6 +218,7 @@ data class FootballPlayerDetail(
     val headshotUrl: String = "",
     val fallbackHeadshotUrl: String = "",
     val rating: String = "",
+    val ratingLabel: String = "রেটিং",
     val teamId: String = "",
     val teamName: String = "",
     val teamLogoUrl: String = "",
@@ -264,6 +267,16 @@ data class FootballTeamDirectoryItem(
     val isNationalTeam: Boolean = false
 )
 
+data class TeamScheduleItem(
+    val matchId: String,
+    val leagueName: String = "",
+    val shortName: String = "",
+    val dateTimeLabel: String = "",
+    val statusDetail: String = "",
+    val scoreLabel: String = "",
+    val isCompleted: Boolean = false
+)
+
 data class FootballTeamRoster(
     val teamId: String,
     val teamName: String,
@@ -276,5 +289,6 @@ data class FootballTeamRoster(
     val standingSummary: String = "",
     val venueName: String = "",
     val nextMatchLabel: String = "",
+    val scheduleMatches: List<TeamScheduleItem> = emptyList(),
     val players: List<SquadPlayerItem> = emptyList()
 )

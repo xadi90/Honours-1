@@ -224,10 +224,10 @@ object NuHonoursBookCatalog {
             // ================= ৫. ব্যবস্থাপনা বিভাগ (Management BBA) =================
             val mgt = "ব্যবস্থাপনা"
             add(b("management", mgt, 1, "212601", "ব্যবসায় পরিচিতি", "Introduction to Business"))
-            add(b("management", mgt, 1, "212603", "ব্যবস্থাপনার নীতিমালা", "Principles of Management"))
-            add(b("management", mgt, 1, "212605", "হিসাববিজ্ঞানের নীতিমালা", "Principles of Accounting"))
-            add(b("management", mgt, 1, "212607", "বিপণনের নীতিমালা", "Principles of Marketing"))
-            add(b("management", mgt, 1, "212609", "ব্যষ্টিক অর্থনীতি", "Micro Economics"))
+            add(b("management", mgt, 1, "212603", "ব্যবস্থাপনা নীতিমালা", "Principles of Management"))
+            add(b("management", mgt, 1, "212605", "হিসাববিজ্ঞান নীতিমালা", "Principles of Accounting"))
+            add(b("management", mgt, 1, "212607", "বাজারজাতকরণ নীতিমালা", "Principles of Marketing"))
+            add(b("management", mgt, 1, "212609", "ব্যষ্টিক অর্থনীতি", "Micro-Economics"))
             add(b("management", mgt, 1, "211501", "স্বাধীন বাংলাদেশের অভ্যুদয়ের ইতিহাস", "History of the Emergence of Independent Bangladesh"))
             add(b("management", mgt, 2, "222601", "ব্যবসায়ে কম্পিউটার ও তথ্যপ্রযুক্তি", "Computer & IT in Business"))
             add(b("management", mgt, 2, "222603", "ব্যবসায়িক যোগাযোগ", "Business Communication & Report Writing"))

@@ -128,7 +128,9 @@ class AcademicViewModel(
     suspend fun ensureLocalPdfReady(pdf: PdfResource): Result<File> {
         val destFile = PdfUtils.getOfflinePdfFile(appContext, pdf.id, pdf.localFileName)
         if (destFile.exists() && destFile.length() > 0L) {
-            return Result.success(destFile)
+            if (pdf.pdfUrl.isNotBlank() || PdfUtils.getPdfPageCount(destFile) >= 3) {
+                return Result.success(destFile)
+            }
         }
         // If remote URL exists, download it
         if (pdf.pdfUrl.startsWith("https://")) {
@@ -170,6 +172,14 @@ class AcademicViewModel(
             }
         }
         downloadJobs[pdf.id] = job
+    }
+
+    fun downloadAllYearBooksOffline(books: List<PdfResource>) {
+        books.forEach { book ->
+            if (!isPdfDownloaded(book)) {
+                startPdfDownload(book)
+            }
+        }
     }
 
     fun cancelPdfDownload(pdfId: String) {

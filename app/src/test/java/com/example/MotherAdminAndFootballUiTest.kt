@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,12 +31,22 @@ import com.example.data.model.MatchScorerPreview
 import com.example.data.model.MatchState
 import com.example.data.model.PlayerAchievementItem
 import com.example.data.model.PlayerStatBox
+import com.example.data.catalog.NuHonoursBookCatalog
+import com.example.data.model.Department
+import com.example.data.model.FootballMatchSummary
+import com.example.data.model.FootballTeamRoster
+import com.example.data.model.SquadPlayerItem
+import com.example.data.model.TeamScheduleItem
 import com.example.data.model.UiState
 import com.example.ui.screens.admin.AdminDashboardScreen
 import com.example.ui.screens.football.FootballMatchCard
+import com.example.ui.screens.football.FootballMatchDetailSheet
 import com.example.ui.screens.football.FootballPitchFormationView
 import com.example.ui.screens.football.FootballPlayerDetailSheet
 import com.example.ui.screens.football.FootballStandingsTab
+import com.example.ui.screens.football.FootballTeamSquadSheet
+import com.example.ui.screens.library.DepartmentPdfScreen
+import com.example.ui.screens.library.FullBookReaderScreen
 import com.example.ui.theme.HonoursSolutionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -340,4 +352,168 @@ class MotherAdminAndFootballUiTest {
         composeRule.onNodeWithTag("player_achievements_header", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("FIFA World Cup • Argentina", useUnmergedTree = true).assertExists()
     }
+
+    @Test
+    fun footballMatchDetailAndTeamSquadSheetsShowMatchDateScheduleAndRatings() {
+        val upcomingMatch = FootballMatch(
+            id = "m_sched_1",
+            leagueSlug = "esp.1",
+            leagueName = "La Liga",
+            matchState = MatchState.UPCOMING,
+            localKickoffLabel = "14 Dec, 1:30 AM",
+            localDateLabel = "14 Dec",
+            venueName = "Camp Nou",
+            homeTeam = FootballTeamInfo(id = "83", name = "Barcelona", shortName = "BAR"),
+            awayTeam = FootballTeamInfo(id = "86", name = "Real Madrid", shortName = "RMA")
+        )
+        val summary = FootballMatchSummary(
+            match = upcomingMatch,
+            isPartialFallback = true
+        )
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                FootballMatchDetailSheet(
+                    match = upcomingMatch,
+                    detailState = UiState.Success(summary),
+                    isFavorite = false,
+                    onToggleFavorite = {},
+                    onRefresh = {},
+                    onTeamClick = { _, _, _, _ -> },
+                    onPlayerFromLineupClick = { _, _, _, _ -> },
+                    onPlayerFromTimelineClick = { _, _, _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("কবে খেলা / সময়", substring = true, useUnmergedTree = true).assertExists()
+        composeRule.onAllNodesWithText("14 Dec, 1:30 AM", substring = true, useUnmergedTree = true)
+            .onFirst()
+            .assertExists()
+        composeRule.onNodeWithText("Camp Nou", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun footballTeamSquadSheetRendersUpcomingScheduleRowAndSquadPlayers() {
+        val roster = FootballTeamRoster(
+            teamId = "83",
+            teamName = "Barcelona",
+            leagueSlug = "esp.1",
+            leagueName = "La Liga",
+            scheduleMatches = listOf(
+                TeamScheduleItem(
+                    matchId = "sc_next",
+                    leagueName = "LAL",
+                    shortName = "BAR vs RMA",
+                    dateTimeLabel = "14 Dec, 1:30 AM",
+                    statusDetail = "14 Dec",
+                    isCompleted = false
+                )
+            ),
+            players = listOf(
+                SquadPlayerItem(
+                    athleteId = "345001",
+                    fullName = "Lamine Yamal",
+                    displayName = "Lamine Yamal",
+                    jersey = "19",
+                    positionGroup = "ফরোয়ার্ড (FWD)",
+                    positionAbbr = "RW",
+                    rating = "8.7"
+                )
+            )
+        )
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                FootballTeamSquadSheet(
+                    state = UiState.Success(roster),
+                    onDismiss = {},
+                    onPlayerClick = { _, _ -> }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("team_schedule_row", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("BAR vs RMA", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("14 Dec, 1:30 AM", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Lamine Yamal", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("8.7", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun nuLibraryDepartmentGridShowsBookCodesAndChapterCountsCorrectly() {
+        val mgmtBooks = NuHonoursBookCatalog.allHonoursBooks.filter {
+            it.departmentId == "management" && it.yearNumber == 1L
+        }
+        val dept = Department(
+            id = "management",
+            nameBn = "ব্যবস্থাপনা",
+            nameEn = "Department of Management"
+        )
+        val firstBook = mgmtBooks.first { it.courseCode == "212601" }
+        val accBook = mgmtBooks.first { it.courseCode == "212605" }
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                DepartmentPdfScreen(
+                    department = dept,
+                    initialYear = 1,
+                    pdfs = mgmtBooks,
+                    downloadStates = emptyMap(),
+                    isDownloadedCheck = { false },
+                    offlineRefreshTick = 0,
+                    onBackClick = {},
+                    onOpenPdfReader = {},
+                    onDownloadPdf = {},
+                    onCancelDownload = {},
+                    onOpenFullBook = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("download_all_year_pdfs_btn", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("nu_book_card_${firstBook.id}", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("বিষয় কোডঃ ২১২৬০১", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("nu_book_chapter_count_${firstBook.id}", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("মোট অধ্যায় সংখ্যা ৬", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("বিষয় কোডঃ ২১২৬০৫", useUnmergedTree = true).assertExists()
+        composeRule.onAllNodesWithText("হিসাববিজ্ঞান নীতিমালা", useUnmergedTree = true)
+            .onFirst()
+            .assertExists()
+        composeRule.onNodeWithTag("nu_book_chapter_count_${accBook.id}", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun fullBookReaderScreenShowsChapterIndexWithSubChaptersAndOpensReadingView() {
+        val accBook = NuHonoursBookCatalog.allHonoursBooks.first {
+            it.departmentId == "management" && it.courseCode == "212605"
+        }
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                FullBookReaderScreen(
+                    pdf = accBook,
+                    isBookmarked = false,
+                    getInitialChapter = { 0 },
+                    onSaveChapterProgress = { _, _ -> },
+                    onRecordRecentPdf = {},
+                    onToggleBookmark = { _, _ -> },
+                    onOpenPdfReader = {},
+                    onAskAi = {},
+                    onBackClick = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nu_chapter_index_list", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("বিষয় কোডঃ ২১২৬০৫", substring = true, useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("nu_chapter_index_list")
+            .performScrollToNode(hasTestTag("chapter_index_row_6"))
+        composeRule.onNodeWithText("অধ্যায়-৭.১", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("chapter_index_row_6").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("মূল পাঠ ও বিস্তারিত আলোচনা", useUnmergedTree = true).assertExists()
+    }
 }
+

@@ -311,9 +311,19 @@ object PdfUtils {
             textSize = 11f
             isAntiAlias = true
         }
+        val chapterPaint = TextPaint().apply {
+            color = Color.rgb(2, 132, 199)
+            textSize = 12.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            isAntiAlias = true
+        }
+        val rulePaint = Paint().apply {
+            color = Color.rgb(203, 213, 225)
+            strokeWidth = 1f
+        }
         val bodyPaint = TextPaint().apply {
             color = Color.rgb(15, 23, 42)
-            textSize = 11.5f
+            textSize = 11.2f
             isAntiAlias = true
         }
         val footerPaint = TextPaint().apply {
@@ -354,15 +364,27 @@ object PdfUtils {
                 val start = layout.getLineStart(currentLine)
                 val end = layout.getLineEnd(currentLine)
                 val lineStr = bodyText.substring(start, end).trimEnd('\n', '\r')
-                canvas.drawText(lineStr, margin, yCursor - layout.getLineAscent(currentLine), bodyPaint)
+                val baseline = yCursor - layout.getLineAscent(currentLine)
+                when {
+                    lineStr.startsWith("--------") || lineStr.startsWith("========") -> {
+                        canvas.drawLine(margin, yCursor + lineHeight * 0.5f, pageWidth - margin, yCursor + lineHeight * 0.5f, rulePaint)
+                    }
+                    lineStr.startsWith("অধ্যায়-") && lineStr.contains(":") -> {
+                        canvas.drawText(lineStr, margin, baseline, chapterPaint)
+                    }
+                    else -> {
+                        canvas.drawText(lineStr, margin, baseline, bodyPaint)
+                    }
+                }
                 yCursor += lineHeight
                 currentLine++
             }
 
+            canvas.drawLine(margin, pageHeight - 36f, pageWidth - margin, pageHeight - 36f, rulePaint)
             canvas.drawText(
-                "Honours Solution • Page $pageNumber",
+                "Honours Solution Digital Library • Page $pageNumber",
                 margin,
-                pageHeight - 24f,
+                pageHeight - 22f,
                 footerPaint
             )
             document.finishPage(page)

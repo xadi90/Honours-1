@@ -93,4 +93,38 @@ class NuLibraryAndResultsUnitTest {
         assertTrue(books.any { it.departmentId == "economics" && it.courseCode == "221109" })
         assertTrue(AcademicSeedCatalog.starterSubjects.all { it.courseCode.all(Char::isDigit) && it.courseCode.length == 6 })
     }
+
+    @Test
+    fun commerceAndHistoryFlagshipBooks_haveAccurateNuChapterCountsAndSubChapters() {
+        val books = NuHonoursBookCatalog.allHonoursBooks
+        val mgmtBooks = books.filter { it.departmentId == "management" && it.yearNumber == 1L }
+        assertTrue("Expected Management 1st year books", mgmtBooks.size >= 6)
+
+        val expectedCounts = mapOf(
+            "212601" to 6,
+            "212603" to 8,
+            "212605" to 17,
+            "212607" to 7,
+            "212609" to 10,
+            "211501" to 11
+        )
+        expectedCounts.forEach { (code, count) ->
+            val book = mgmtBooks.first { it.courseCode == code }
+            val chapters = NuFullBookContentBuilder.buildFullBookChapters(book)
+            assertEquals("Unexpected chapter count for $code (${book.title})", count, chapters.size)
+            assertEquals(count, NuFullBookContentBuilder.getChapterCount(book))
+        }
+
+        val accBook = mgmtBooks.first { it.courseCode == "212605" }
+        val accChapters = NuFullBookContentBuilder.buildFullBookChapters(accBook)
+        assertTrue(accChapters.any { it.displayCodeBn() == "৭.১" })
+        assertTrue(accChapters.any { it.displayCodeBn() == "১০.২" })
+        val accPdfText = NuFullBookContentBuilder.toFullTextbookPdfString(accBook, accChapters)
+        assertTrue(accPdfText.contains("অধ্যায়-৭.১"))
+
+        // Check accounting department 212501 also gets the 17-chapter accounting syllabus
+        val accDeptBook = books.first { it.departmentId == "accounting" && it.courseCode == "212501" }
+        assertEquals(17, NuFullBookContentBuilder.buildFullBookChapters(accDeptBook).size)
+    }
 }
+

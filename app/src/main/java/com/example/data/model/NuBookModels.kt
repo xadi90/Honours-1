@@ -9,8 +9,17 @@ data class FullBookChapter(
     val keyTerms: List<Pair<String, String>>,
     val briefQuestions: List<Pair<String, String>>, // Part A (ক-বিভাগ)
     val shortQuestions: List<Pair<String, String>>, // Part B (খ-বিভাগ)
-    val broadQuestions: List<Pair<String, String>>  // Part C (গ-বিভাগ)
-)
+    val broadQuestions: List<Pair<String, String>>, // Part C (গ-বিভাগ)
+    val chapterCode: String = ""
+) {
+    fun displayCodeBn(): String {
+        if (chapterCode.isNotBlank()) return chapterCode
+        val digits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+        return chapterNumber.toString().map { ch ->
+            if (ch in '0'..'9') digits[ch - '0'] else ch
+        }.joinToString("")
+    }
+}
 
 data class NuDepartmentMeta(
     val departmentId: String,
