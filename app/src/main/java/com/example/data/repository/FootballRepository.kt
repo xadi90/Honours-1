@@ -47,6 +47,19 @@ class FootballRepository(
 
     companion object {
         const val ALL_LEAGUES_SLUG = "all"
+        const val BROWSER_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        const val WIKIMEDIA_USER_AGENT =
+            "HonoursSolution/1.0 (Android; contact@honourssolution.app)"
+
+        fun userAgentForUrl(rawUrl: String): String {
+            val host = runCatching { java.net.URI(rawUrl).host?.lowercase().orEmpty() }.getOrDefault("")
+            return if (host.endsWith("wikipedia.org") || host.endsWith("wikimedia.org")) {
+                WIKIMEDIA_USER_AGENT
+            } else {
+                BROWSER_USER_AGENT
+            }
+        }
 
         private fun defaultClient(): OkHttpClient {
             val dispatcher = okhttp3.Dispatcher().apply {
@@ -416,18 +429,25 @@ class FootballRepository(
                     listOf(leagueSlug)
                 }
 
-                val articles = supervisorScope {
+                val results = supervisorScope {
                     targetSlugs.map { slug ->
                         async {
                             runCatching {
                                 val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/news?limit=15"
                                 val body = fetchHttpsJson(url)
                                 if (body != null) parseNewsJson(body) else emptyList()
-                            }.getOrDefault(emptyList())
+                            }
                         }
-                    }.awaitAll().flatten()
+                    }.awaitAll()
                 }
-                articles.distinctBy { it.headline.lowercase() }.take(30)
+                if (results.all { it.isFailure }) {
+                    throw (results.firstNotNullOfOrNull { it.exceptionOrNull() }
+                        ?: IllegalStateException("ফুটবল খবর লোড করা যায়নি।"))
+                }
+                results.mapNotNull { it.getOrNull() }
+                    .flatten()
+                    .distinctBy { it.headline.lowercase() }
+                    .take(30)
             }
         }
 
@@ -435,18 +455,24 @@ class FootballRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 val slugs = if (nationalOnly) nationalDirectorySlugs else listOf(clubLeagueSlug)
-                val items = supervisorScope {
+                val results = supervisorScope {
                     slugs.map { slug ->
                         async {
                             runCatching {
                                 val url = "https://site.api.espn.com/apis/site/v2/sports/soccer/$slug/teams?limit=120"
                                 val body = fetchHttpsJson(url)
                                 if (body != null) parseTeamsDirectoryJson(body, slug, isNational = nationalOnly) else emptyList()
-                            }.getOrDefault(emptyList())
+                            }
                         }
-                    }.awaitAll().flatten()
+                    }.awaitAll()
                 }
-                items.distinctBy { it.id.ifBlank { it.name.lowercase() } }
+                if (results.all { it.isFailure }) {
+                    throw (results.firstNotNullOfOrNull { it.exceptionOrNull() }
+                        ?: IllegalStateException("টিম তালিকা লোড করা যায়নি।"))
+                }
+                results.mapNotNull { it.getOrNull() }
+                    .flatten()
+                    .distinctBy { it.id.ifBlank { it.name.lowercase() } }
                     .sortedBy { it.name }
             }
         }
@@ -454,9 +480,32 @@ class FootballRepository(
     suspend fun fetchTeamRoster(leagueSlug: String, teamId: String, fallbackName: String = "", fallbackLogo: String = ""): Result<FootballTeamRoster> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val safeLeague = leagueSlug.ifBlank { "eng.1" }
-                val (teamBody, rosterBody, scheduleBody) = supervisorScope {
-                    val tJob = async { runCatching { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$safeLeague/teams/$teamId") }.getOrNull() }
+                var safeLeague = leagueSlug.ifBlank { "eng.1" }
+                var prefetchedTeamBody: String? = null
+                if (safeLeague.startsWith("league.") || safeLeague == ALL_LEAGUES_SLUG || safeLeague == "world") {
+                    prefetchedTeamBody = runCatching {
+                        fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/$teamId")
+                    }.getOrNull()
+                    val resolvedDefaultSlug = prefetchedTeamBody?.let {
+                        runCatching {
+                            JSONObject(it).optJSONObject("team")
+                                ?.optJSONObject("defaultLeague")
+                                ?.optCleanString("slug")
+                        }.getOrNull()
+                    }.orEmpty()
+                    if (resolvedDefaultSlug.isNotBlank()) {
+                        safeLeague = resolvedDefaultSlug
+                    } else {
+                        safeLeague = "eng.1"
+                    }
+                }
+
+                val (fetchedTeamBody, rosterBody, scheduleBody) = supervisorScope {
+                    val tJob = async {
+                        prefetchedTeamBody
+                            ?: runCatching { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$safeLeague/teams/$teamId") }.getOrNull()
+                            ?: runCatching { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/all/teams/$teamId") }.getOrNull()
+                    }
                     val rJob = async {
                         runCatching { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$safeLeague/teams/$teamId/roster?enable=stats") }.getOrNull()
                             ?: runCatching { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$safeLeague/teams/$teamId/roster") }.getOrNull()
@@ -464,6 +513,7 @@ class FootballRepository(
                     val sJob = async { runCatching { fetchHttpsJson("https://site.api.espn.com/apis/site/v2/sports/soccer/$safeLeague/teams/$teamId/schedule") }.getOrNull() }
                     Triple(tJob.await(), rJob.await(), sJob.await())
                 }
+                val teamBody = fetchedTeamBody
                 val combinedSource = rosterBody ?: teamBody
                     ?: throw IllegalStateException("টিম ও স্কোয়াডের তথ্য পাওয়া যায়নি।")
                 parseTeamRosterJson(
@@ -783,9 +833,12 @@ class FootballRepository(
         val request = Request.Builder()
             .url(safeUrl)
             .header("Accept", "application/json")
-            .header("User-Agent", "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)")
+            .header("User-Agent", userAgentForUrl(safeUrl))
             .build()
         httpClient.newCall(request).execute().use { response ->
+            if (response.code == 403 || response.code == 429 || response.code >= 500) {
+                throw java.io.IOException("HTTP ${response.code}: সার্ভার থেকে তথ্য পাওয়া যায়নি।")
+            }
             if (!response.isSuccessful) return null
             return response.body?.string()
         }

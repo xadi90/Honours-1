@@ -104,13 +104,44 @@ fun FootballPlayerDetailSheet(
                 }
                 is UiState.Error -> {
                     Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(FootballPalette.heroBrush)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "খেলোয়াড়ের প্রোফাইল",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            IconButton(onClick = onDismiss) {
+                                Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন", tint = Color.White)
+                            }
+                        }
+                    }
+                    Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                             .padding(24.dp)
                     ) {
-                        Text(state.message, textAlign = TextAlign.Center)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.SportsSoccer,
+                                contentDescription = null,
+                                tint = Emerald600,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(state.message, textAlign = TextAlign.Center)
+                        }
                     }
                 }
                 is UiState.Success -> {
@@ -245,7 +276,7 @@ fun FootballPlayerDetailSheet(
                                                             .data(player.flagUrl)
                                                             .setHeader(
                                                                 "User-Agent",
-                                                                "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                                                com.example.data.repository.FootballRepository.userAgentForUrl(player.flagUrl)
                                                             )
                                                             .crossfade(true)
                                                             .build()
@@ -517,8 +548,42 @@ fun FootballTeamSquadSheet(
                     }
                 }
                 is UiState.Error -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(FootballPalette.heroBrush)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "টিম ও স্কোয়াড",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            IconButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.testTag("team_squad_error_close")
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "বন্ধ করুন", tint = Color.White)
+                            }
+                        }
+                    }
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp)) {
-                        Text(state.message, textAlign = TextAlign.Center)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = null,
+                                tint = Emerald600,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(state.message, textAlign = TextAlign.Center)
+                        }
                     }
                 }
                 is UiState.Success -> {
@@ -740,7 +805,7 @@ private fun SquadPlayerCardRow(
                                 .data(player.flagUrl)
                                 .setHeader(
                                     "User-Agent",
-                                    "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                    com.example.data.repository.FootballRepository.userAgentForUrl(player.flagUrl)
                                 )
                                 .crossfade(true)
                                 .build()

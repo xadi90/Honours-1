@@ -113,7 +113,7 @@ fun TeamCrestBadge(
                         .data(logoUrl)
                         .setHeader(
                             "User-Agent",
-                            "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                            com.example.data.repository.FootballRepository.userAgentForUrl(logoUrl)
                         )
                         .crossfade(true)
                         .build()
@@ -218,7 +218,7 @@ fun LeagueSectionHeader(
                                     .data(leagueLogoUrl)
                                     .setHeader(
                                         "User-Agent",
-                                        "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                        com.example.data.repository.FootballRepository.userAgentForUrl(leagueLogoUrl)
                                     )
                                     .crossfade(true)
                                     .build()

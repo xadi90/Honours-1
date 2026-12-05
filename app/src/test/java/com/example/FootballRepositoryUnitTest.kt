@@ -794,7 +794,28 @@ class FootballRepositoryUnitTest {
         assertTrue(friendly.leagueName.isNotBlank() && !friendly.leagueName.contains("null", ignoreCase = true))
         assertEquals(CompetitionGroup.NATIONAL, friendly.competitionGroup)
     }
+
+    @Test
+    fun userAgentForUrl_routesBrowserUaToEspnAndWikiUaToWikimedia() {
+        assertEquals(
+            FootballRepository.BROWSER_USER_AGENT,
+            FootballRepository.userAgentForUrl("https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard")
+        )
+        assertEquals(
+            FootballRepository.BROWSER_USER_AGENT,
+            FootballRepository.userAgentForUrl("https://a.espncdn.com/i/teamlogos/soccer/500/364.png")
+        )
+        assertEquals(
+            FootballRepository.WIKIMEDIA_USER_AGENT,
+            FootballRepository.userAgentForUrl("https://en.wikipedia.org/w/api.php?action=query")
+        )
+        assertEquals(
+            FootballRepository.WIKIMEDIA_USER_AGENT,
+            FootballRepository.userAgentForUrl("https://thumb.wikimedia.org/wikipedia/commons/thumb/a.jpg")
+        )
+    }
 }
+
 
 
 

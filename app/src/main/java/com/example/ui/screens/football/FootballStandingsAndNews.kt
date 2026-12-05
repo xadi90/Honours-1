@@ -574,7 +574,7 @@ fun FootballNewsTab(
                                             .data(item.imageUrl)
                                             .setHeader(
                                                 "User-Agent",
-                                                "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                                com.example.data.repository.FootballRepository.userAgentForUrl(item.imageUrl)
                                             )
                                             .crossfade(true)
                                             .build()

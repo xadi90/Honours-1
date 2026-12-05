@@ -106,7 +106,7 @@ fun PlayerPhotoAvatar(
                             .data(activeUrl)
                             .setHeader(
                                 "User-Agent",
-                                "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                com.example.data.repository.FootballRepository.userAgentForUrl(activeUrl)
                             )
                             .crossfade(true)
                             .build()
@@ -460,7 +460,7 @@ fun MatchPlayerLineupCard(
                                 .data(player.flagUrl)
                                 .setHeader(
                                     "User-Agent",
-                                    "HonoursSolutionAndroid/1.0 (https://honourssolution.app; sports-data-client)"
+                                    com.example.data.repository.FootballRepository.userAgentForUrl(player.flagUrl)
                                 )
                                 .crossfade(true)
                                 .build()
