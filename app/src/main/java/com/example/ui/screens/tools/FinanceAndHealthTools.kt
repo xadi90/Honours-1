@@ -350,7 +350,7 @@ private fun LoanEmiAndDpsCard() {
 }
 
 @Composable
-private fun LandAndUnitConverterCard() {
+fun LandAndUnitConverterCard() {
     var inputVal by remember { mutableStateOf("10") }
     var selectedUnit by remember { mutableStateOf("decimal") }
     val units = listOf(

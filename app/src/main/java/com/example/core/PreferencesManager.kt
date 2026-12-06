@@ -51,6 +51,8 @@ class PreferencesManager(private val context: Context) {
         val PREFERRED_DISTRICT_ID = stringPreferencesKey("preferred_district_id")
         val EXPENSE_ENTRIES_JSON = stringPreferencesKey("expense_entries_json")
         val QUICK_NOTES_JSON = stringPreferencesKey("quick_notes_json")
+        val FAVORITE_SUPER_TOOLS = stringSetPreferencesKey("favorite_super_tools")
+        val RECENT_SUPER_TOOLS = stringPreferencesKey("recent_super_tools")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -111,6 +113,14 @@ class PreferencesManager(private val context: Context) {
 
     val quickNotes: Flow<List<QuickNoteItem>> = context.dataStore.data.map { prefs ->
         parseQuickNotesJson(prefs[Keys.QUICK_NOTES_JSON])
+    }
+
+    val favoriteSuperToolIds: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.FAVORITE_SUPER_TOOLS] ?: emptySet()
+    }
+
+    val recentSuperToolIds: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.RECENT_SUPER_TOOLS]?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
     }
 
     val adminLockoutState: Flow<AdminLockoutState> = context.dataStore.data.map { prefs ->
@@ -372,6 +382,32 @@ class PreferencesManager(private val context: Context) {
                 current.add(cleanId)
             }
             prefs[Keys.FAVORITE_FOOTBALL_MATCHES] = current
+        }
+    }
+
+    suspend fun toggleFavoriteSuperTool(toolId: String) {
+        val cleanId = toolId.trim()
+        if (cleanId.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.FAVORITE_SUPER_TOOLS] ?: emptySet()).toMutableSet()
+            if (current.contains(cleanId)) {
+                current.remove(cleanId)
+            } else {
+                current.add(cleanId)
+            }
+            prefs[Keys.FAVORITE_SUPER_TOOLS] = current
+        }
+    }
+
+    suspend fun recordRecentSuperTool(toolId: String) {
+        val cleanId = toolId.trim()
+        if (cleanId.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_SUPER_TOOLS]?.split(",")?.filter { it.isNotBlank() }?.toMutableList()
+                ?: mutableListOf()
+            current.remove(cleanId)
+            current.add(0, cleanId)
+            prefs[Keys.RECENT_SUPER_TOOLS] = current.take(12).joinToString(",")
         }
     }
 

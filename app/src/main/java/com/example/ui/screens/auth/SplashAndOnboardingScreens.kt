@@ -84,6 +84,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
+    val context = LocalContext.current
+    val initialBranding = remember(context) { com.example.core.AppBrandingCache.load(context) }
     val scale = remember { Animatable(0.7f) }
     var showText by remember { mutableStateOf(false) }
 
@@ -112,32 +114,34 @@ fun SplashScreen(onFinished: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(32.dp)
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_honours_emblem),
-                contentDescription = "Honours Solution Logo",
+            com.example.core.AppBrandLogoImage(
+                branding = initialBranding,
+                contentDescription = "${initialBranding.appName} Logo",
+                cornerRadius = 28.dp,
                 modifier = Modifier
                     .size(116.dp)
                     .scale(scale.value)
-                    .clip(RoundedCornerShape(28.dp))
             )
             Spacer(modifier = Modifier.height(24.dp))
             AnimatedVisibility(visible = showText, enter = fadeIn()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Honours Solution",
+                        text = initialBranding.appName.ifBlank { "Honours Solution" },
                         style = MaterialTheme.typography.displaySmall,
                         color = Color.White,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "National University (NU), Bangladesh",
+                        text = initialBranding.appTagline.ifBlank { "National University (NU), Bangladesh" },
                         style = MaterialTheme.typography.titleSmall,
-                        color = Gold500
+                        color = Gold500,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "রাষ্ট্রবিজ্ঞান অনার্স ১ম–৪র্থ বর্ষ ও সকল বিভাগের PDF লাইব্রেরি",
+                        text = "রাষ্ট্রবিজ্ঞান অনার্স ১ম–৪র্থ বর্ষ, সকল বিভাগের PDF ও ১০০+ সুপার-টুলস",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.85f),
                         textAlign = TextAlign.Center
@@ -347,6 +351,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            val authBranding = remember(context) { com.example.core.AppBrandingCache.load(context) }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -356,29 +361,30 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     .padding(28.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_honours_emblem),
-                        contentDescription = "Honours Solution Icon",
-                        modifier = Modifier
-                            .size(84.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                    com.example.core.AppBrandLogoImage(
+                        branding = authBranding,
+                        contentDescription = "${authBranding.appName} Icon",
+                        cornerRadius = 20.dp,
+                        modifier = Modifier.size(84.dp)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = "Honours Solution",
+                        text = authBranding.appName.ifBlank { "Honours Solution" },
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "National University, Bangladesh",
+                        text = authBranding.appTagline.ifBlank { "National University, Bangladesh" },
                         style = MaterialTheme.typography.labelLarge,
-                        color = Gold500
+                        color = Gold500,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Sign in with Google to access Political Science Honours 1st–4th Year solutions, Gemini AI Question Solver, All-Departments PDF Library, and personal cloud sync.",
+                        text = "Sign in with Google to access NU Honours solutions, Gemini AI Question Solver, All-Departments PDF Library, and 100+ Daily Super-Tools.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.86f),
                         textAlign = TextAlign.Center
@@ -555,16 +561,17 @@ fun FirebaseConfigErrorScreen(onRetry: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_honours_emblem),
-                contentDescription = "Honours Solution Logo",
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(RoundedCornerShape(20.dp))
+            val errCtx = LocalContext.current
+            val errBranding = remember(errCtx) { com.example.core.AppBrandingCache.load(errCtx) }
+            com.example.core.AppBrandLogoImage(
+                branding = errBranding,
+                contentDescription = "${errBranding.appName} Logo",
+                cornerRadius = 20.dp,
+                modifier = Modifier.size(84.dp)
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Honours Solution",
+                text = errBranding.appName.ifBlank { "Honours Solution" },
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )

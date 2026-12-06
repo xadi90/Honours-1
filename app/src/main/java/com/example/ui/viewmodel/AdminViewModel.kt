@@ -650,8 +650,12 @@ class AdminViewModel(
 
     fun saveAppBranding(config: AppBrandingConfig) {
         viewModelScope.launch {
+            com.example.core.AppBrandingCache.save(appContext, config)
             firestoreRepo.saveAppBranding(config)
-                .onSuccess { _adminToast.value = "অ্যাপের নাম ও লোগো সফলভাবে আপডেট হয়েছে!" }
+                .onSuccess {
+                    com.example.core.AppBrandingCache.save(appContext, config)
+                    _adminToast.value = "অ্যাপের নাম ও লোগো সফলভাবে আপডেট হয়েছে!"
+                }
                 .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("অ্যাপের নাম/লোগো আপডেট করা যায়নি।") }
         }
     }

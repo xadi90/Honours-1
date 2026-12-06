@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -93,11 +94,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.core.AppBrandingCache
 import com.example.core.NetworkMonitor
 import com.example.core.PreferencesManager
 import com.example.core.UpdateChecker
 import com.example.core.ensureFirebaseReady
 import com.example.core.signOut
+import com.example.ui.screens.superhub.HundredFeaturesHubScreen
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.model.AnswerLength
 import com.example.data.model.AuthPolicyConfig
@@ -481,6 +484,10 @@ private fun MainAuthenticatedShell(
         chatViewModel.syncMyProfile(userProfile)
     }
 
+    LaunchedEffect(appBranding) {
+        AppBrandingCache.save(context, appBranding)
+    }
+
     DisposableEffect(lifecycleOwner, currentUserId) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -689,6 +696,13 @@ private fun MainAuthenticatedShell(
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
+                        label = { Text("১০০+ স্মার্ট সুপার-টুলস") },
+                        selected = currentRoute?.startsWith("super_hub") == true,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.superHub()) },
+                        icon = { Icon(Icons.Default.Apps, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp).testTag("drawer_super_hub_item")
+                    )
+                    NavigationDrawerItem(
                         label = { Text("রাষ্ট্রবিজ্ঞান বিভাগ (১ম–৪র্থ বর্ষ)") },
                         selected = currentRoute == AppRoutes.POLITICAL_SCIENCE,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.POLITICAL_SCIENCE) },
@@ -865,6 +879,7 @@ private fun MainAuthenticatedShell(
                             onJobCircularsClick = { navController.navigate(AppRoutes.JOB_CIRCULARS) },
                             onNewsAndGkClick = { navController.navigate(AppRoutes.NEWS_AND_GK) },
                             onDailyToolsClick = { tab -> navController.navigate(AppRoutes.dailySuperTools(tab)) },
+                            onSuperHubClick = { cat, id -> navController.navigate(AppRoutes.superHub(cat, id)) },
                             appBranding = appBranding
                         )
                     }
@@ -892,7 +907,8 @@ private fun MainAuthenticatedShell(
                                     navController.navigate(AppRoutes.pdfReader(pdfId))
                                 }
                             },
-                            onAskAiClick = { q -> navigateToAiSolverWithPrompt(q) }
+                            onAskAiClick = { q -> navigateToAiSolverWithPrompt(q) },
+                            appName = appBranding.appName.ifBlank { "Honours Solution" }
                         )
                     }
 
@@ -1318,7 +1334,8 @@ private fun MainAuthenticatedShell(
                             },
                             developerProfile = developerProfile,
                             aiQuotaState = aiQuotaState,
-                            onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() }
+                            onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() },
+                            appBranding = appBranding
                         )
                     }
 
@@ -1530,6 +1547,26 @@ private fun MainAuthenticatedShell(
                         DailySuperToolsScreen(
                             viewModel = superAppViewModel,
                             initialTab = tabArg,
+                            onOpenSuperHub = { navController.navigate(AppRoutes.superHub()) },
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = AppRoutes.SUPER_HUB,
+                        arguments = listOf(
+                            navArgument("category") { type = NavType.StringType; defaultValue = "all" },
+                            navArgument("toolId") { type = NavType.StringType; defaultValue = "" }
+                        )
+                    ) { backStackEntry ->
+                        val catArg = backStackEntry.arguments?.getString("category") ?: "all"
+                        val toolArg = backStackEntry.arguments?.getString("toolId") ?: ""
+                        HundredFeaturesHubScreen(
+                            viewModel = superAppViewModel,
+                            initialCategoryKey = catArg,
+                            initialToolId = toolArg,
+                            onOpenDailyToolsTab = { tab -> navController.navigate(AppRoutes.dailySuperTools(tab)) },
+                            onOpenJobCircularsHub = { navController.navigate(AppRoutes.JOB_CIRCULARS) },
                             onBackClick = { navController.popBackStack() }
                         )
                     }
@@ -1632,7 +1669,8 @@ private fun MainAuthenticatedShell(
                     composable(AppRoutes.ABOUT_DEVELOPER) {
                         AboutDeveloperScreen(
                             onBack = { navController.popBackStack() },
-                            developerProfile = developerProfile
+                            developerProfile = developerProfile,
+                            appBranding = appBranding
                         )
                     }
 

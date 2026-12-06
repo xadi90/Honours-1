@@ -52,6 +52,9 @@ object AppRoutes {
     const val NEWS_AND_GK = "news_and_gk"
     const val DAILY_SUPER_TOOLS = "daily_super_tools?tab={tab}"
     fun dailySuperTools(tab: Int = 0) = "daily_super_tools?tab=$tab"
+    const val SUPER_HUB = "super_hub?category={category}&toolId={toolId}"
+    fun superHub(category: String = "all", toolId: String = "") =
+        "super_hub?category=$category&toolId=$toolId"
     const val USER_CHAT_LIST = "user_chat_list"
     const val USER_CHAT_ROOM = "user_chat_room/{chatId}"
     fun userChatRoom(chatId: String) = "user_chat_room/$chatId"

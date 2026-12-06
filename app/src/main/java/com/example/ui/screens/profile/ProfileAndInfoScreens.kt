@@ -81,6 +81,7 @@ import com.example.R
 import com.example.core.AppUpdateInfo
 import com.example.core.PdfUtils
 import com.example.data.model.AiQuotaState
+import com.example.data.model.AppBrandingConfig
 import com.example.data.model.BookmarkItem
 import com.example.data.model.Department
 import com.example.data.model.DeveloperProfileConfig
@@ -296,8 +297,10 @@ fun ProfileScreen(
     onSignOut: () -> Unit,
     developerProfile: DeveloperProfileConfig = DeveloperProfileConfig(),
     aiQuotaState: AiQuotaState = AiQuotaState(),
-    onOpenBuyLimit: () -> Unit = {}
+    onOpenBuyLimit: () -> Unit = {},
+    appBranding: AppBrandingConfig = AppBrandingConfig()
 ) {
+    val resolvedAppName = appBranding.appName.ifBlank { "Honours Solution" }
     var nameInput by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
     var selectedYear by remember(profile?.selectedYear) { mutableLongStateOf(profile?.selectedYear ?: 1L) }
     var selectedDeptId by remember(profile?.selectedDepartmentId) { mutableStateOf(profile?.selectedDepartmentId ?: "political_science") }
@@ -317,7 +320,7 @@ fun ProfileScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            HonoursTopBar(title = "শিক্ষার্থী প্রোফাইল", subtitle = "National University • Honours Solution")
+            HonoursTopBar(title = "শিক্ষার্থী প্রোফাইল", subtitle = "National University • $resolvedAppName")
         }
 
         item {
@@ -784,16 +787,19 @@ fun SettingsScreen(
 @Composable
 fun AboutDeveloperScreen(
     onBack: () -> Unit,
-    developerProfile: DeveloperProfileConfig = DeveloperProfileConfig()
+    developerProfile: DeveloperProfileConfig = DeveloperProfileConfig(),
+    appBranding: AppBrandingConfig = AppBrandingConfig()
 ) {
     val context = LocalContext.current
+    val resolvedAppName = appBranding.appName.ifBlank { "Honours Solution" }
+    val resolvedTagline = appBranding.appTagline.ifBlank { "National University (NU), Bangladesh" }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        HonoursTopBar(title = "ডেভেলপার ও অ্যাপ পরিচিতি", subtitle = "Honours Solution", onBackClick = onBack)
+        HonoursTopBar(title = "ডেভেলপার ও অ্যাপ পরিচিতি", subtitle = resolvedAppName, onBackClick = onBack)
 
         LazyColumn(
             modifier = Modifier
@@ -815,18 +821,23 @@ fun AboutDeveloperScreen(
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_honours_emblem),
-                            contentDescription = "Honours Solution Emblem",
-                            contentScale = ContentScale.Crop,
+                        com.example.core.AppBrandLogoImage(
+                            branding = appBranding,
+                            contentDescription = "$resolvedAppName Emblem",
+                            cornerRadius = 22.dp,
                             modifier = Modifier
                                 .size(88.dp)
-                                .clip(RoundedCornerShape(22.dp))
+                                .testTag("about_app_logo")
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Honours Solution", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                         Text(
-                            text = "National University (NU), Bangladesh",
+                            text = resolvedAppName,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.testTag("about_app_name")
+                        )
+                        Text(
+                            text = resolvedTagline,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold

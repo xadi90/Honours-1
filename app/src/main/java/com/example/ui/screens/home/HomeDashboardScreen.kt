@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
@@ -160,6 +161,7 @@ fun HomeDashboardScreen(
     onJobCircularsClick: () -> Unit = {},
     onNewsAndGkClick: () -> Unit = {},
     onDailyToolsClick: (Int) -> Unit = {},
+    onSuperHubClick: (String, String) -> Unit = { _, _ -> },
     appBranding: AppBrandingConfig = AppBrandingConfig()
 ) {
     val studentName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "NU Student"
@@ -756,6 +758,114 @@ fun HomeDashboardScreen(
             }
         }
 
+        // 100+ Super-Tools & Utilities Hub Card
+        item {
+            Card(
+                onClick = { onSuperHubClick("all", "") },
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Navy900),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_100_super_hub_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(Navy900, Color(0xFF1E3A8A))))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Surface(
+                            color = Gold500.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.size(52.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Apps,
+                                    contentDescription = "১০০+ সুপার-টুলস",
+                                    tint = Gold500,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "১০০+ সুপার-টুলস ও ইউটিলিটি হাব",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Gold500
+                                ) {
+                                    Text(
+                                        text = "100+",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Navy900,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "পড়াশোনা, মেস হিসাব, বিকাশ/ব্যাংক, জমি মাপ, স্বাস্থ্য, ইসলামিক ও ICT টুলস",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "১০০+ সুপার-টুলস খুলুন",
+                            tint = Gold500
+                        )
+                    }
+                    val quickCats = listOf(
+                        "পড়াশোনা" to "academic",
+                        "মেস হিসাব" to "math_daily",
+                        "বিকাশ/ব্যাংক" to "finance_bd",
+                        "জমি মাপ" to "land_units",
+                        "স্বাস্থ্য" to "health_fit",
+                        "ইসলামিক" to "islamic_life",
+                        "বাংলা/ICT" to "tech_ict"
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickCats.forEach { (label, key) ->
+                            Surface(
+                                onClick = { onSuperHubClick(key, "") },
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                                modifier = Modifier.testTag("home_hub_chip_$key")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Sujat Ali Honours College, Pingna Portal Card
         item {
             Card(
@@ -1035,11 +1145,16 @@ fun HomeDashboardScreen(
                 Triple("Notes & Books", Icons.Default.MenuBook, onPdfLibraryClick),
                 Triple("Model Test", Icons.Default.Timer, onModelTestClick),
                 Triple("MCQ Practice", Icons.Default.Quiz, onMcqPracticeClick),
+                Triple("NU CGPA হিসাব", Icons.Default.School) { onSuperHubClick("academic", "nu_cgpa") },
+                Triple("৪-বাহু জমি মাপ", Icons.Default.Calculate) { onSuperHubClick("land_units", "land_irregular") },
+                Triple("বিকাশ/নগদ ফি", Icons.Default.AccountBalanceWallet) { onSuperHubClick("finance_bd", "mfs_cashout_fee") },
+                Triple("মেস মিল রেট", Icons.Default.AccountBalanceWallet) { onSuperHubClick("math_daily", "mess_meal_rate") },
                 Triple("পোমোডোরো ও রুটিন", Icons.Default.Timer) { onDailyToolsClick(1) },
                 Triple("৭৫% ক্লাস হাজিরা", Icons.Default.School) { onDailyToolsClick(2) },
                 Triple("জরুরি হেল্পলাইন", Icons.Default.SupportAgent) { onDailyToolsClick(3) },
                 Triple("আয়-ব্যয় ও মেস হিসাব", Icons.Default.AccountBalanceWallet) { onDailyToolsClick(4) },
-                Triple("EMI, জমি ও স্বাস্থ্য", Icons.Default.Calculate) { onDailyToolsClick(4) },
+                Triple("ডিজিটাল তসবীহ", Icons.Default.AutoAwesome) { onSuperHubClick("islamic_life", "digital_tasbih") },
+                Triple("সব ১০০+ টুলস", Icons.Default.Apps) { onSuperHubClick("all", "") },
                 Triple("নোটপ্যাড ও আবেদনপত্র", Icons.Default.EditNote) { onDailyToolsClick(5) },
                 Triple("BCS ভোকাবুলারি", Icons.Default.Translate) { onDailyToolsClick(5) },
                 Triple("Bookmarks ($bookmarksCount)", Icons.Default.Bookmark, onBookmarksClick),
@@ -1318,7 +1433,8 @@ fun GlobalSearchScreen(
     onSubjectClick: (String) -> Unit,
     onChapterClick: (String, String) -> Unit,
     onPdfClick: (String) -> Unit,
-    onAskAiClick: (String) -> Unit
+    onAskAiClick: (String) -> Unit,
+    appName: String = "Honours Solution"
 ) {
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
@@ -1426,7 +1542,7 @@ fun GlobalSearchScreen(
                 item {
                     EmptyStateView(
                         icon = Icons.Default.Search,
-                        title = "Search Across Honours Solution",
+                        title = "Search Across $appName",
                         message = "Try searching 'রাষ্ট্রবিজ্ঞান', 'সংবিধান', 'PS-101', 'প্লেটো', or any department name."
                     )
                 }

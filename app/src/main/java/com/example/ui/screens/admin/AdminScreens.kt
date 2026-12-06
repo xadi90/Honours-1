@@ -1160,6 +1160,33 @@ fun AdminDashboardScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("অ্যাপের নাম ও ছবি সংরক্ষণ করুন")
                         }
+                        OutlinedButton(
+                            onClick = {
+                                val currentBrand = AppBrandingConfig(
+                                    appName = brandAppName.trim().ifBlank { "Honours Solution" },
+                                    appTagline = brandTagline.trim(),
+                                    appLogoUrl = brandLogoUrl.trim()
+                                )
+                                scope.launch {
+                                    com.example.core.requestPinCustomBrandingShortcut(context, currentBrand)
+                                        .onSuccess { msg -> brandingImageError = msg }
+                                        .onFailure { err -> brandingImageError = err.localizedMessage ?: "শর্টকাট যোগ করা যায়নি।" }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("admin_pin_shortcut_button")
+                        ) {
+                            Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("হোম স্ক্রিনে কাস্টম নাম ও লোগো শর্টকাট যোগ করুন")
+                        }
+                        Text(
+                            text = "টিপস: সেভ করলে অ্যাপের ভেতরের সব স্ক্রিন (হোম, ড্রয়ার, স্প্ল্যাশ, প্রোফাইল ও পরিচিতি) সাথে সাথে আপডেট হবে। ফোনের হোম স্ক্রিনে নতুন নাম-লোগোর আইকন পেতে উপরের শর্টকাট বাটনে চাপুন।",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

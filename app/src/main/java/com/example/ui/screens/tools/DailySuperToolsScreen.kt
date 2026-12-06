@@ -78,6 +78,7 @@ import java.util.Locale
 fun DailySuperToolsScreen(
     viewModel: SuperAppViewModel,
     initialTab: Int = 0,
+    onOpenSuperHub: () -> Unit = {},
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -176,6 +177,48 @@ fun DailySuperToolsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Card(
+                    onClick = onOpenSuperHub,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Navy900),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("tools_open_100_hub_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Brush.linearGradient(listOf(Navy900, Color(0xFF1E3A8A))))
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "১০০+ সম্পূর্ণ সুপার-টুলস ও ক্যালকুলেটর হাব",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = "একাডেমিক, মেস, বিকাশ/ব্যাংক, জমি, স্বাস্থ্য, ইসলামিক ও ICT →",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
+                        Surface(color = Gold500, shape = RoundedCornerShape(10.dp)) {
+                            Text(
+                                text = "খুলুন",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Navy900,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
             when (selectedTab) {
                 0 -> {
                     item {

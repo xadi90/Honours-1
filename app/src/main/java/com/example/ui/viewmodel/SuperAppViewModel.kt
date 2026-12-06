@@ -70,6 +70,12 @@ class SuperAppViewModel(
     val quickNotes: StateFlow<List<QuickNoteItem>> = prefs.quickNotes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val favoriteSuperToolIds: StateFlow<Set<String>> = prefs.favoriteSuperToolIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
+    val recentSuperToolIds: StateFlow<List<String>> = prefs.recentSuperToolIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     fun refreshJobCirculars() {
         viewModelScope.launch {
             _liveJobs.value = UiState.Loading
@@ -173,6 +179,14 @@ class SuperAppViewModel(
 
     fun deleteQuickNote(noteId: String) {
         viewModelScope.launch { prefs.deleteQuickNote(noteId) }
+    }
+
+    fun toggleFavoriteSuperTool(toolId: String) {
+        viewModelScope.launch { prefs.toggleFavoriteSuperTool(toolId) }
+    }
+
+    fun recordRecentSuperTool(toolId: String) {
+        viewModelScope.launch { prefs.recordRecentSuperTool(toolId) }
     }
 }
 
