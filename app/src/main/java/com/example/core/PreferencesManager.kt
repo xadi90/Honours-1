@@ -10,9 +10,18 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AttendanceCourse
+import com.example.data.model.ExpenseEntry
+import com.example.data.model.ExpenseType
+import com.example.data.model.JobCategoryFilter
+import com.example.data.model.JobCircularItem
+import com.example.data.model.QuickNoteItem
+import com.example.data.model.StudyPlannerTask
 import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "honours_solution_prefs")
 
@@ -35,6 +44,13 @@ class PreferencesManager(private val context: Context) {
         val ADMIN_UNLOCKED_UNTIL_MS = longPreferencesKey("admin_unlocked_until_ms")
         val VERIFIED_OTP_UID = stringPreferencesKey("verified_otp_uid")
         val FAVORITE_FOOTBALL_MATCHES = stringSetPreferencesKey("favorite_football_matches")
+        val SAVED_JOB_CIRCULARS_JSON = stringPreferencesKey("saved_job_circulars_json")
+        val STUDY_TASKS_JSON = stringPreferencesKey("study_tasks_json")
+        val ATTENDANCE_COURSES_JSON = stringPreferencesKey("attendance_courses_json")
+        val TOTAL_FOCUS_MINUTES = intPreferencesKey("total_focus_minutes")
+        val PREFERRED_DISTRICT_ID = stringPreferencesKey("preferred_district_id")
+        val EXPENSE_ENTRIES_JSON = stringPreferencesKey("expense_entries_json")
+        val QUICK_NOTES_JSON = stringPreferencesKey("quick_notes_json")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -69,6 +85,34 @@ class PreferencesManager(private val context: Context) {
         prefs[Keys.FAVORITE_FOOTBALL_MATCHES] ?: emptySet()
     }
 
+    val preferredDistrictId: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.PREFERRED_DISTRICT_ID]?.takeIf { it.isNotBlank() } ?: "dhaka"
+    }
+
+    val totalFocusMinutes: Flow<Int> = context.dataStore.data.map { prefs ->
+        prefs[Keys.TOTAL_FOCUS_MINUTES] ?: 0
+    }
+
+    val savedJobCirculars: Flow<List<JobCircularItem>> = context.dataStore.data.map { prefs ->
+        parseSavedJobsJson(prefs[Keys.SAVED_JOB_CIRCULARS_JSON])
+    }
+
+    val studyTasks: Flow<List<StudyPlannerTask>> = context.dataStore.data.map { prefs ->
+        parseStudyTasksJson(prefs[Keys.STUDY_TASKS_JSON])
+    }
+
+    val attendanceCourses: Flow<List<AttendanceCourse>> = context.dataStore.data.map { prefs ->
+        parseAttendanceJson(prefs[Keys.ATTENDANCE_COURSES_JSON])
+    }
+
+    val expenseEntries: Flow<List<ExpenseEntry>> = context.dataStore.data.map { prefs ->
+        parseExpensesJson(prefs[Keys.EXPENSE_ENTRIES_JSON])
+    }
+
+    val quickNotes: Flow<List<QuickNoteItem>> = context.dataStore.data.map { prefs ->
+        parseQuickNotesJson(prefs[Keys.QUICK_NOTES_JSON])
+    }
+
     val adminLockoutState: Flow<AdminLockoutState> = context.dataStore.data.map { prefs ->
         AdminLockoutState(
             failedAttempts = prefs[Keys.ADMIN_FAILED_ATTEMPTS] ?: 0,
@@ -100,6 +144,160 @@ class PreferencesManager(private val context: Context) {
 
     suspend fun setLanguagePref(lang: String) {
         context.dataStore.edit { it[Keys.LANGUAGE_PREF] = lang }
+    }
+
+    suspend fun setPreferredDistrictId(districtId: String) {
+        context.dataStore.edit { it[Keys.PREFERRED_DISTRICT_ID] = districtId }
+    }
+
+    suspend fun addFocusMinutes(minutes: Int) {
+        if (minutes <= 0) return
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TOTAL_FOCUS_MINUTES] = (prefs[Keys.TOTAL_FOCUS_MINUTES] ?: 0) + minutes
+        }
+    }
+
+    suspend fun toggleSaveJobCircular(item: JobCircularItem) {
+        context.dataStore.edit { prefs ->
+            val current = parseSavedJobsJson(prefs[Keys.SAVED_JOB_CIRCULARS_JSON]).toMutableList()
+            val idx = current.indexOfFirst { it.id == item.id || it.url == item.url }
+            if (idx >= 0) {
+                current.removeAt(idx)
+            } else {
+                current.add(0, item)
+                if (current.size > 60) {
+                    current.removeAt(current.lastIndex)
+                }
+            }
+            prefs[Keys.SAVED_JOB_CIRCULARS_JSON] = serializeSavedJobsJson(current)
+        }
+    }
+
+    suspend fun addStudyTask(title: String, subject: String) {
+        val clean = title.trim()
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = parseStudyTasksJson(prefs[Keys.STUDY_TASKS_JSON]).toMutableList()
+            val newTask = StudyPlannerTask(
+                id = "task_${System.currentTimeMillis()}",
+                title = clean.take(120),
+                subject = subject.trim().take(60),
+                isCompleted = false
+            )
+            current.add(0, newTask)
+            prefs[Keys.STUDY_TASKS_JSON] = serializeStudyTasksJson(current.take(80))
+        }
+    }
+
+    suspend fun toggleStudyTask(taskId: String) {
+        context.dataStore.edit { prefs ->
+            val current = parseStudyTasksJson(prefs[Keys.STUDY_TASKS_JSON]).map {
+                if (it.id == taskId) it.copy(isCompleted = !it.isCompleted) else it
+            }
+            prefs[Keys.STUDY_TASKS_JSON] = serializeStudyTasksJson(current)
+        }
+    }
+
+    suspend fun deleteStudyTask(taskId: String) {
+        context.dataStore.edit { prefs ->
+            val current = parseStudyTasksJson(prefs[Keys.STUDY_TASKS_JSON]).filterNot { it.id == taskId }
+            prefs[Keys.STUDY_TASKS_JSON] = serializeStudyTasksJson(current)
+        }
+    }
+
+    suspend fun addAttendanceCourse(courseName: String) {
+        val clean = courseName.trim()
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = parseAttendanceJson(prefs[Keys.ATTENDANCE_COURSES_JSON]).toMutableList()
+            current.add(
+                0,
+                AttendanceCourse(
+                    id = "att_${System.currentTimeMillis()}",
+                    courseName = clean.take(80),
+                    attended = 0,
+                    totalClasses = 0
+                )
+            )
+            prefs[Keys.ATTENDANCE_COURSES_JSON] = serializeAttendanceJson(current.take(30))
+        }
+    }
+
+    suspend fun recordAttendance(courseId: String, present: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = parseAttendanceJson(prefs[Keys.ATTENDANCE_COURSES_JSON]).map { course ->
+                if (course.id == courseId) {
+                    course.copy(
+                        attended = course.attended + if (present) 1 else 0,
+                        totalClasses = course.totalClasses + 1
+                    )
+                } else {
+                    course
+                }
+            }
+            prefs[Keys.ATTENDANCE_COURSES_JSON] = serializeAttendanceJson(current)
+        }
+    }
+
+    suspend fun deleteAttendanceCourse(courseId: String) {
+        context.dataStore.edit { prefs ->
+            val current = parseAttendanceJson(prefs[Keys.ATTENDANCE_COURSES_JSON]).filterNot { it.id == courseId }
+            prefs[Keys.ATTENDANCE_COURSES_JSON] = serializeAttendanceJson(current)
+        }
+    }
+
+    suspend fun addExpenseEntry(title: String, category: String, amount: Double, type: ExpenseType) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank() || amount <= 0.0) return
+        context.dataStore.edit { prefs ->
+            val current = parseExpensesJson(prefs[Keys.EXPENSE_ENTRIES_JSON]).toMutableList()
+            current.add(
+                0,
+                ExpenseEntry(
+                    id = "exp_${System.currentTimeMillis()}",
+                    title = cleanTitle.take(100),
+                    category = category.trim().ifBlank { "সাধারণ" }.take(40),
+                    amount = amount,
+                    type = type,
+                    createdAtMs = System.currentTimeMillis()
+                )
+            )
+            prefs[Keys.EXPENSE_ENTRIES_JSON] = serializeExpensesJson(current.take(200))
+        }
+    }
+
+    suspend fun deleteExpenseEntry(entryId: String) {
+        context.dataStore.edit { prefs ->
+            val current = parseExpensesJson(prefs[Keys.EXPENSE_ENTRIES_JSON]).filterNot { it.id == entryId }
+            prefs[Keys.EXPENSE_ENTRIES_JSON] = serializeExpensesJson(current)
+        }
+    }
+
+    suspend fun addQuickNote(title: String, body: String, tag: String) {
+        val cleanTitle = title.trim()
+        val cleanBody = body.trim()
+        if (cleanTitle.isBlank() && cleanBody.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = parseQuickNotesJson(prefs[Keys.QUICK_NOTES_JSON]).toMutableList()
+            current.add(
+                0,
+                QuickNoteItem(
+                    id = "note_${System.currentTimeMillis()}",
+                    title = cleanTitle.ifBlank { "দ্রুত নোট" }.take(120),
+                    body = cleanBody.take(4000),
+                    tag = tag.trim().ifBlank { "সাধারণ" }.take(30),
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            )
+            prefs[Keys.QUICK_NOTES_JSON] = serializeQuickNotesJson(current.take(100))
+        }
+    }
+
+    suspend fun deleteQuickNote(noteId: String) {
+        context.dataStore.edit { prefs ->
+            val current = parseQuickNotesJson(prefs[Keys.QUICK_NOTES_JSON]).filterNot { it.id == noteId }
+            prefs[Keys.QUICK_NOTES_JSON] = serializeQuickNotesJson(current)
+        }
     }
 
     suspend fun addSearchHistory(query: String) {
@@ -185,4 +383,201 @@ class PreferencesManager(private val context: Context) {
             prefs.remove(Keys.VERIFIED_OTP_UID)
         }
     }
+
+    private fun parseSavedJobsJson(raw: String?): List<JobCircularItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val catName = obj.optString("category", JobCategoryFilter.ALL.name)
+                    val category = JobCategoryFilter.entries.firstOrNull { it.name == catName }
+                        ?: JobCategoryFilter.ALL
+                    add(
+                        JobCircularItem(
+                            id = obj.optString("id"),
+                            title = obj.optString("title"),
+                            sourceName = obj.optString("sourceName"),
+                            category = category,
+                            url = obj.optString("url"),
+                            summary = obj.optString("summary"),
+                            imageUrl = obj.optString("imageUrl"),
+                            publishedLabel = obj.optString("publishedLabel"),
+                            publishedEpochMs = obj.optLong("publishedEpochMs", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeSavedJobsJson(items: List<JobCircularItem>): String {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("sourceName", item.sourceName)
+                    put("category", item.category.name)
+                    put("url", item.url)
+                    put("summary", item.summary)
+                    put("imageUrl", item.imageUrl)
+                    put("publishedLabel", item.publishedLabel)
+                    put("publishedEpochMs", item.publishedEpochMs)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun parseStudyTasksJson(raw: String?): List<StudyPlannerTask> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        StudyPlannerTask(
+                            id = obj.optString("id"),
+                            title = obj.optString("title"),
+                            subject = obj.optString("subject"),
+                            isCompleted = obj.optBoolean("isCompleted", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeStudyTasksJson(tasks: List<StudyPlannerTask>): String {
+        val arr = JSONArray()
+        tasks.forEach { t ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("subject", t.subject)
+                    put("isCompleted", t.isCompleted)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun parseAttendanceJson(raw: String?): List<AttendanceCourse> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        AttendanceCourse(
+                            id = obj.optString("id"),
+                            courseName = obj.optString("courseName"),
+                            attended = obj.optInt("attended", 0),
+                            totalClasses = obj.optInt("totalClasses", 0)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeAttendanceJson(courses: List<AttendanceCourse>): String {
+        val arr = JSONArray()
+        courses.forEach { c ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", c.id)
+                    put("courseName", c.courseName)
+                    put("attended", c.attended)
+                    put("totalClasses", c.totalClasses)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun parseExpensesJson(raw: String?): List<ExpenseEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val typeName = obj.optString("type", ExpenseType.EXPENSE.name)
+                    val type = ExpenseType.entries.firstOrNull { it.name == typeName } ?: ExpenseType.EXPENSE
+                    add(
+                        ExpenseEntry(
+                            id = obj.optString("id"),
+                            title = obj.optString("title"),
+                            category = obj.optString("category", "সাধারণ"),
+                            amount = obj.optDouble("amount", 0.0),
+                            type = type,
+                            createdAtMs = obj.optLong("createdAtMs", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeExpensesJson(items: List<ExpenseEntry>): String {
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("category", item.category)
+                    put("amount", item.amount)
+                    put("type", item.type.name)
+                    put("createdAtMs", item.createdAtMs)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun parseQuickNotesJson(raw: String?): List<QuickNoteItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        QuickNoteItem(
+                            id = obj.optString("id"),
+                            title = obj.optString("title"),
+                            body = obj.optString("body"),
+                            tag = obj.optString("tag", "সাধারণ"),
+                            updatedAtMs = obj.optLong("updatedAtMs", 0L)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeQuickNotesJson(notes: List<QuickNoteItem>): String {
+        val arr = JSONArray()
+        notes.forEach { n ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", n.id)
+                    put("title", n.title)
+                    put("body", n.body)
+                    put("tag", n.tag)
+                    put("updatedAtMs", n.updatedAtMs)
+                }
+            )
+        }
+        return arr.toString()
+    }
 }
+

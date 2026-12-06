@@ -75,7 +75,10 @@ object AppSecurityGuard {
 
             lower.startsWith("tel:") -> {
                 val phone = target.substringAfter("tel:", "").replace(" ", "").trim()
-                if (phone.length in 5..24 && phone.all { it.isDigit() || it == '+' || it == '-' }) {
+                if (phone.length in 3..24 &&
+                    phone.any { it.isDigit() } &&
+                    phone.all { it.isDigit() || it == '+' || it == '-' }
+                ) {
                     "tel:$phone"
                 } else null
             }
@@ -86,7 +89,7 @@ object AppSecurityGuard {
 
             target.all { it.isDigit() || it == '+' || it == '-' || it == ' ' } -> {
                 val phone = target.replace(" ", "")
-                if (phone.length in 5..24) "tel:$phone" else null
+                if (phone.length in 3..24 && phone.any { it.isDigit() }) "tel:$phone" else null
             }
 
             else -> sanitizeHttpsUrl("https://$target")

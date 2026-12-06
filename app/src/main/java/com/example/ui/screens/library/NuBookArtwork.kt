@@ -31,12 +31,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.CollegeImage
 
 fun toBanglaDigits(input: String): String {
     val banglaDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
@@ -252,7 +254,8 @@ fun CircularYearButton(
 fun NuSubjectBookCover(
     titleBn: String,
     accentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    coverImageUrl: String = ""
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -263,6 +266,41 @@ fun NuSubjectBookCover(
             .height(172.dp)
             .shadow(4.dp, RoundedCornerShape(10.dp))
     ) {
+        if (coverImageUrl.isNotBlank()) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                CollegeImage(
+                    imageSource = coverImageUrl,
+                    contentDescription = titleBn,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f))
+                            )
+                        )
+                )
+                NuBookMiniEmblem(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp)
+                )
+                Text(
+                    text = titleBn,
+                    color = Color.White,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(8.dp)
+                )
+            }
+        } else {
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
@@ -369,6 +407,7 @@ fun NuSubjectBookCover(
                     .align(Alignment.BottomStart)
                     .padding(start = 10.dp, bottom = 7.dp)
             )
+        }
         }
     }
 }

@@ -109,7 +109,10 @@ data class PdfResource(
     val uploadedBy: String = "",
     val status: String = "published",
     @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    val titleEn: String = "",
+    val storagePath: String = "",
+    val chapterCount: Long = 0L
 )
 
 @Keep
@@ -246,6 +249,14 @@ data class DeveloperProfileConfig(
     val email: String = "xadiahmed23@gmail.com",
     val websiteUrl: String = "https://honours-solution.pages.dev",
     val websiteLabel: String = "Official Website (Cloudflare Pages)"
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppBrandingConfig(
+    val appName: String = "Honours Solution",
+    val appTagline: String = "National University, Bangladesh",
+    val appLogoUrl: String = ""
 )
 
 data class AiQuotaState(

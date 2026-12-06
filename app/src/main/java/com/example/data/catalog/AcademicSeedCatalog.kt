@@ -19,9 +19,10 @@ object AcademicSeedCatalog {
 
     val pdfCategories = listOf(
         "Book PDFs",
+        "Previous-Year Question Papers",
+        "Question & Answer PDF",
         "Class Notes",
         "Lecture Sheets",
-        "Previous-Year Question Papers",
         "Suggestions",
         "Reference Materials",
         "Exam Preparation PDFs"

@@ -23,6 +23,7 @@ object NuFullBookContentBuilder {
     }
 
     fun getChapterCount(pdf: PdfResource): Int {
+        if (pdf.chapterCount > 0L) return pdf.chapterCount.toInt()
         return NuFlagshipBookChapters.findFlagshipChapters(pdf.courseCode, pdf.departmentId)
             ?.takeIf { it.size >= 6 }
             ?.size

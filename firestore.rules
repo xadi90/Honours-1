@@ -237,7 +237,10 @@ service cloud.firestore {
         (!('description' in data) || isBoundedString(data.description, 0, 2000)) &&
         (!('pdfUrl' in data) || isBoundedString(data.pdfUrl, 0, 1000)) &&
         (!('localFileName' in data) || isBoundedString(data.localFileName, 0, 200)) &&
-        (!('coverImageUrl' in data) || isBoundedString(data.coverImageUrl, 0, 1000)) &&
+        (!('coverImageUrl' in data) || isValidCollegeImage(data.coverImageUrl)) &&
+        (!('titleEn' in data) || isBoundedString(data.titleEn, 0, 250)) &&
+        (!('storagePath' in data) || isBoundedString(data.storagePath, 0, 500)) &&
+        (!('chapterCount' in data) || (data.chapterCount is int && data.chapterCount >= 0 && data.chapterCount <= 200)) &&
         (!('pageCount' in data) || (data.pageCount is int && data.pageCount >= 0)) &&
         (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0)) &&
         (!('uploadedBy' in data) || isBoundedString(data.uploadedBy, 0, 128)) &&
@@ -957,9 +960,17 @@ service cloud.firestore {
           (!('versionCode' in incoming()) || (incoming().versionCode is int && incoming().versionCode >= 1))
         ) ||
         (
+          settingId == 'app_branding' &&
+          isAdmin() &&
+          (!('appName' in incoming()) || isBoundedString(incoming().appName, 1, 80)) &&
+          (!('appTagline' in incoming()) || isBoundedString(incoming().appTagline, 0, 140)) &&
+          (!('appLogoUrl' in incoming()) || isValidCollegeImage(incoming().appLogoUrl))
+        ) ||
+        (
           settingId != 'sujat_ali_college' &&
           settingId != 'auth_policy' &&
           settingId != 'version_info' &&
+          settingId != 'app_branding' &&
           isAdmin()
         )
       );

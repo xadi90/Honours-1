@@ -128,14 +128,29 @@ class AcademicViewModel(
     suspend fun ensureLocalPdfReady(pdf: PdfResource): Result<File> {
         val destFile = PdfUtils.getOfflinePdfFile(appContext, pdf.id, pdf.localFileName)
         if (destFile.exists() && destFile.length() > 0L) {
-            if (pdf.pdfUrl.isNotBlank() || PdfUtils.getPdfPageCount(destFile) >= 3) {
+            if (pdf.pdfUrl.isNotBlank() || pdf.storagePath.isNotBlank() || PdfUtils.getPdfPageCount(destFile) >= 3) {
                 return Result.success(destFile)
             }
         }
-        // If remote URL exists, download it
-        if (pdf.pdfUrl.startsWith("https://")) {
-            var finalResult: Result<File> = Result.failure(IllegalStateException("Download did not complete"))
-            PdfUtils.downloadPdfWithProgress(pdf.pdfUrl, destFile).collect { state ->
+
+        // Resolve direct https:// URL or Firebase Storage path
+        val resolvedUrl = when {
+            pdf.pdfUrl.startsWith("https://", ignoreCase = true) -> pdf.pdfUrl
+            pdf.storagePath.isNotBlank() -> {
+                firestoreRepo.resolveStorageDownloadUrl(pdf.storagePath).getOrElse { err ->
+                    return Result.failure(
+                        IllegalStateException(
+                            "Firebase Storage থেকে PDF ডাউনলোড লিংক পাওয়া যায়নি (${err.localizedMessage ?: "Network/Permission error"})।"
+                        )
+                    )
+                }
+            }
+            else -> ""
+        }
+
+        if (resolvedUrl.startsWith("https://", ignoreCase = true)) {
+            var finalResult: Result<File> = Result.failure(IllegalStateException("ডাউনলোড সম্পন্ন হয়নি।"))
+            PdfUtils.downloadPdfWithProgress(resolvedUrl, destFile).collect { state ->
                 _downloadStates.update { it + (pdf.id to state) }
                 if (state is PdfDownloadState.Completed) {
                     _offlineRefreshTick.update { it + 1 }
@@ -146,7 +161,13 @@ class AcademicViewModel(
             }
             return finalResult
         }
-        // Starter or full-book resource without remote pdfUrl -> materialize full multi-chapter textbook PDF
+
+        // Only built-in starter NU catalog entries generate structured study guide PDFs
+        val isBuiltInStarter = pdf.id.startsWith("book_") || pdf.id.startsWith("pdf_")
+        if (!isBuiltInStarter) {
+            return Result.failure(IllegalStateException("এই বইটির পূর্ণাঙ্গ PDF এখনও আপলোড করা হয়নি।"))
+        }
+
         val chapters = NuFullBookContentBuilder.buildFullBookChapters(pdf)
         val fullTextbookBody = NuFullBookContentBuilder.toFullTextbookPdfString(pdf, chapters)
         val generated = PdfUtils.createStudyGuidePdf(

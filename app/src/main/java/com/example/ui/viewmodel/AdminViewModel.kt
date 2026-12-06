@@ -19,6 +19,7 @@ import com.example.data.model.AiLimitConfig
 import com.example.data.model.AiLimitPurchaseRequest
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
+import com.example.data.model.AppBrandingConfig
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.CatalogMetaConfig
 import com.example.data.model.Chapter
@@ -108,6 +109,9 @@ class AdminViewModel(
 
     private val _adminToast = MutableStateFlow<String?>(null)
     val adminToast: StateFlow<String?> = _adminToast.asStateFlow()
+
+    private val _pdfUploadProgress = MutableStateFlow<Int?>(null)
+    val pdfUploadProgress: StateFlow<Int?> = _pdfUploadProgress.asStateFlow()
 
     val reports: StateFlow<UiState<List<UserReport>>> = firestoreRepo.observeAllReportsForAdmin()
         .map<List<UserReport>, UiState<List<UserReport>>> { UiState.Success(it) }
@@ -508,23 +512,74 @@ class AdminViewModel(
     fun uploadPdfResource(pdf: PdfResource, pickedPdfUri: Uri?) {
         viewModelScope.launch {
             try {
-                var finalPdf = pdf
-                if (pickedPdfUri != null) {
-                    val fileName = "admin_${System.currentTimeMillis()}.pdf"
-                    val (copiedFile, pageCount) = PdfUtils.copyUriToPdfFile(appContext, pickedPdfUri, fileName)
-                    finalPdf = pdf.copy(
-                        localFileName = copiedFile.name,
-                        pageCount = pageCount.toLong(),
-                        fileSizeBytes = copiedFile.length()
-                    )
+                val targetId = pdf.id.ifBlank { firestoreRepo.newPdfDocumentId() }
+                var finalPdf = pdf.copy(id = targetId)
+
+                // If coverImageUrl is a local content:// URI, upload cover bytes or compress to data URI
+                val rawCover = finalPdf.coverImageUrl.trim()
+                if (rawCover.startsWith("content://", ignoreCase = true) || rawCover.startsWith("file://", ignoreCase = true)) {
+                    val coverUri = Uri.parse(rawCover)
+                    val encodedDataUri = com.example.core.encodePickedImageToDataUri(appContext, coverUri).getOrNull()
+                    if (!encodedDataUri.isNullOrBlank()) {
+                        val comma = encodedDataUri.indexOf(',')
+                        val rawBytes = if (comma > 0) {
+                            runCatching { android.util.Base64.decode(encodedDataUri.substring(comma + 1), android.util.Base64.DEFAULT) }.getOrNull()
+                        } else null
+                        val storageCoverUrl = if (rawBytes != null && rawBytes.isNotEmpty()) {
+                            firestoreRepo.uploadCoverBytesToStorage(rawBytes, targetId).getOrNull()
+                        } else null
+                        finalPdf = finalPdf.copy(coverImageUrl = storageCoverUrl ?: encodedDataUri)
+                    } else {
+                        finalPdf = finalPdf.copy(coverImageUrl = "")
+                    }
                 }
+
+                if (pickedPdfUri != null) {
+                    val fileName = "book_${targetId}_${System.currentTimeMillis()}.pdf"
+                    val (copiedFile, pageCount) = PdfUtils.copyUriToPdfFile(appContext, pickedPdfUri, fileName)
+                    val sizeBytes = copiedFile.length()
+                    if (sizeBytes > 50L * 1024L * 1024L) {
+                        copiedFile.delete()
+                        _adminToast.value = "PDF ফাইলের সাইজ ৫০ MB-এর বেশি হতে পারবে না (বর্তমান: ${sizeBytes / (1024L * 1024L)} MB)।"
+                        return@launch
+                    }
+                    _pdfUploadProgress.value = 0
+                    val uploadResult = firestoreRepo.uploadPdfFileToStorage(copiedFile, targetId) { pct ->
+                        _pdfUploadProgress.value = pct
+                    }
+                    _pdfUploadProgress.value = null
+                    uploadResult.onSuccess { (storagePath, downloadUrl) ->
+                        finalPdf = finalPdf.copy(
+                            localFileName = copiedFile.name,
+                            pageCount = pageCount.toLong(),
+                            fileSizeBytes = sizeBytes,
+                            storagePath = storagePath,
+                            pdfUrl = downloadUrl
+                        )
+                    }.onFailure { err ->
+                        Log.w(TAG, "Firebase Storage upload failed", err)
+                        val hasManualUrl = com.example.core.AppSecurityGuard.sanitizeHttpsUrl(finalPdf.pdfUrl) != null
+                        if (!hasManualUrl) {
+                            _adminToast.value = "Firebase Storage-এ PDF আপলোড ব্যর্থ হয়েছে (${err.localizedMessage ?: "Storage error"})। Firebase Console-এ Storage চালু আছে কিনা নিশ্চিত করুন অথবা সরাসরি https:// PDF লিংক দিন।"
+                            return@launch
+                        }
+                        finalPdf = finalPdf.copy(
+                            localFileName = copiedFile.name,
+                            pageCount = pageCount.toLong(),
+                            fileSizeBytes = sizeBytes
+                        )
+                    }
+                }
+
                 firestoreRepo.upsertPdfResource(finalPdf)
-                    .onSuccess { _adminToast.value = "PDF '${finalPdf.title}' (${finalPdf.status}) saved!" }
-                    .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("Failed to save PDF metadata.") }
+                    .onSuccess { _adminToast.value = "বই '${finalPdf.title}' (${finalPdf.status}) সফলভাবে সংরক্ষিত ও প্রকাশিত হয়েছে!" }
+                    .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("PDF মেটাডাটা সংরক্ষণ করা যায়নি।") }
             } catch (e: CancellationException) {
+                _pdfUploadProgress.value = null
                 throw e
             } catch (e: Exception) {
-                _adminToast.value = e.localizedMessage ?: "Failed to process selected PDF file."
+                _pdfUploadProgress.value = null
+                _adminToast.value = e.localizedMessage ?: "নির্বাচিত PDF ফাইল প্রসেস করা যায়নি।"
             }
         }
     }
@@ -590,6 +645,14 @@ class AdminViewModel(
             firestoreRepo.saveDeveloperProfile(config)
                 .onSuccess { _adminToast.value = "ডেভেলপারের সকল তথ্য সফলভাবে আপডেট করা হয়েছে।" }
                 .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("Failed to update developer profile.") }
+        }
+    }
+
+    fun saveAppBranding(config: AppBrandingConfig) {
+        viewModelScope.launch {
+            firestoreRepo.saveAppBranding(config)
+                .onSuccess { _adminToast.value = "অ্যাপের নাম ও লোগো সফলভাবে আপডেট হয়েছে!" }
+                .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("অ্যাপের নাম/লোগো আপডেট করা যায়নি।") }
         }
     }
 

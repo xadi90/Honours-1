@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import android.content.Context
+import android.net.Uri
 import com.example.R
 import com.example.core.AppSecurityGuard
 import com.example.core.OperationType
@@ -16,6 +17,7 @@ import com.example.data.model.AiMessage
 import com.example.data.model.AiQuotaState
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
+import com.example.data.model.AppBrandingConfig
 import com.example.data.model.BookmarkItem
 import com.example.data.model.Chapter
 import com.example.data.model.CollegeProfileConfig
@@ -39,6 +41,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
+import com.google.firebase.storage.storage
+import com.google.firebase.storage.storageMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +50,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.io.File
 import java.security.MessageDigest
 
 class FirestoreRepository(
@@ -646,6 +651,19 @@ class FirestoreRepository(
                 )
             }
 
+    fun observeAppBranding(): Flow<AppBrandingConfig> =
+        db.collection("app_settings").document("app_branding")
+            .snapshots()
+            .map { snap ->
+                val defaults = AppBrandingConfig()
+                if (!snap.exists()) defaults
+                else AppBrandingConfig(
+                    appName = snap.getString("appName")?.takeIf { it.isNotBlank() } ?: defaults.appName,
+                    appTagline = snap.getString("appTagline")?.takeIf { it.isNotBlank() } ?: defaults.appTagline,
+                    appLogoUrl = snap.getString("appLogoUrl").orEmpty()
+                )
+            }
+
     fun observeVersionInfoMap(): Flow<Map<String, Any?>> =
         db.collection("app_settings").document("version_info")
             .snapshots()
@@ -1095,11 +1113,95 @@ class FirestoreRepository(
         }
     }
 
+    fun newPdfDocumentId(): String = db.collection("pdf_library").document().id
+
+    suspend fun uploadPdfFileToStorage(
+        file: File,
+        pdfId: String,
+        onProgress: (Int) -> Unit = {}
+    ): Result<Pair<String, String>> {
+        return try {
+            requireUserId()
+            val safeId = pdfId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.ifBlank { "book" }
+            val safeName = file.name.filter { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' }
+                .ifBlank { "book_${System.currentTimeMillis()}.pdf" }
+            val storagePath = "books/$safeId/$safeName"
+            val storageRef = Firebase.storage.reference.child(storagePath)
+            val metadata = storageMetadata { contentType = "application/pdf" }
+            val task = storageRef.putFile(Uri.fromFile(file), metadata)
+            task.addOnProgressListener { snap ->
+                val total = snap.totalByteCount
+                if (total > 0L) {
+                    val pct = ((snap.bytesTransferred * 100L) / total).toInt().coerceIn(0, 100)
+                    onProgress(pct)
+                }
+            }
+            task.await()
+            val downloadUrl = storageRef.downloadUrl.await().toString()
+            Result.success(storagePath to downloadUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun uploadCoverBytesToStorage(
+        bytes: ByteArray,
+        pdfId: String
+    ): Result<String> {
+        return try {
+            requireUserId()
+            val safeId = pdfId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.ifBlank { "book" }
+            val storagePath = "book_covers/$safeId/cover_${System.currentTimeMillis()}.jpg"
+            val storageRef = Firebase.storage.reference.child(storagePath)
+            val metadata = storageMetadata { contentType = "image/jpeg" }
+            storageRef.putBytes(bytes, metadata).await()
+            val downloadUrl = storageRef.downloadUrl.await().toString()
+            Result.success(downloadUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resolveStorageDownloadUrl(storagePath: String): Result<String> {
+        return try {
+            requireUserId()
+            val cleanPath = storagePath.trim()
+            require(cleanPath.isNotBlank()) { "PDF Storage Path খালি।" }
+            val url = Firebase.storage.reference.child(cleanPath).downloadUrl.await().toString()
+            Result.success(url)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun upsertPdfResource(pdf: PdfResource): Result<String> {
         val docId = pdf.id.ifBlank { db.collection("pdf_library").document().id }
         val docRef = db.collection("pdf_library").document(docId)
         return try {
             val uid = requireUserId()
+            val cleanCover = pdf.coverImageUrl.trim()
+            require(com.example.core.isValidCollegeImageInput(cleanCover)) {
+                "সঠিক কভার ছবি অথবা https:// লিংক দিন।"
+            }
+            val isRealContentCategory = pdf.category in setOf(
+                "Book PDFs",
+                "Previous-Year Question Papers",
+                "Question & Answer PDF"
+            )
+            val isBuiltInStarter = docId.startsWith("book_") || docId.startsWith("pdf_")
+            if (pdf.status == "published" && isRealContentCategory && !isBuiltInStarter) {
+                val hasSafeUrl = AppSecurityGuard.sanitizeHttpsUrl(pdf.pdfUrl) != null
+                val hasStoragePath = pdf.storagePath.isNotBlank()
+                require(hasSafeUrl || hasStoragePath) {
+                    "পূর্ণাঙ্গ বই বা প্রশ্নপত্র Publish করার আগে সম্পূর্ণ PDF ফাইল বা https:// লিংক যুক্ত করুন।"
+                }
+            }
             val existing = docRef.get().await()
             docRef.set(
                 mapOf(
@@ -1109,11 +1211,14 @@ class FirestoreRepository(
                     "subjectName" to pdf.subjectName.take(200),
                     "courseCode" to pdf.courseCode.take(30),
                     "title" to pdf.title.take(250),
+                    "titleEn" to pdf.titleEn.take(250),
                     "category" to pdf.category.take(80),
                     "description" to pdf.description.take(2000),
                     "pdfUrl" to pdf.pdfUrl.take(1000),
+                    "storagePath" to pdf.storagePath.take(500),
                     "localFileName" to pdf.localFileName.take(200),
-                    "coverImageUrl" to pdf.coverImageUrl.take(1000),
+                    "coverImageUrl" to cleanCover,
+                    "chapterCount" to pdf.chapterCount.coerceIn(0L, 200L),
                     "pageCount" to pdf.pageCount.coerceAtLeast(0L),
                     "fileSizeBytes" to pdf.fileSizeBytes.coerceAtLeast(0L),
                     "uploadedBy" to uid,
@@ -1137,7 +1242,12 @@ class FirestoreRepository(
         val path = "pdf_library/$pdfId"
         return try {
             requireUserId()
+            val existingSnap = runCatching { db.document(path).get().await() }.getOrNull()
+            val storagePath = existingSnap?.getString("storagePath").orEmpty().trim()
             db.document(path).delete().await()
+            if (storagePath.isNotBlank()) {
+                runCatching { Firebase.storage.reference.child(storagePath).delete().await() }
+            }
             syncCatalogMetaEntry(pdfId, isDeleted = true)
             logAdminAction("DELETE_PDF", "Deleted PDF $pdfId")
             Result.success(Unit)
@@ -1301,6 +1411,36 @@ class FirestoreRepository(
                 SetOptions.merge()
             ).await()
             logAdminAction("UPDATE_DEVELOPER_PROFILE", "Updated developer info ($cleanName)")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveAppBranding(config: AppBrandingConfig): Result<Unit> {
+        val path = "app_settings/app_branding"
+        val defaults = AppBrandingConfig()
+        return try {
+            requireUserId()
+            val cleanLogo = config.appLogoUrl.trim()
+            require(com.example.core.isValidCollegeImageInput(cleanLogo)) {
+                "সঠিক লোগো ছবি অথবা https:// লিংক দিন।"
+            }
+            val cleanName = config.appName.trim().ifBlank { defaults.appName }.take(80)
+            val cleanTagline = config.appTagline.trim().take(140)
+            db.document(path).set(
+                mapOf(
+                    "appName" to cleanName,
+                    "appTagline" to cleanTagline,
+                    "appLogoUrl" to cleanLogo,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+            logAdminAction("UPDATE_APP_BRANDING", "App branding updated ($cleanName)")
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -516,7 +516,7 @@ class MotherAdminAndFootballUiTest {
         composeRule.onNodeWithTag("nu_book_card_${firstBook.id}", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("বিষয় কোডঃ ২১২৬০১", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("nu_book_chapter_count_${firstBook.id}", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("মোট অধ্যায় সংখ্যা ৬", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("মোট অধ্যায় সংখ্যা ৬", substring = true, useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("বিষয় কোডঃ ২১২৬০৫", useUnmergedTree = true).assertExists()
         composeRule.onAllNodesWithText("হিসাববিজ্ঞান নীতিমালা", useUnmergedTree = true)
             .onFirst()

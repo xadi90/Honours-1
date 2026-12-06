@@ -44,10 +44,14 @@ object AppRoutes {
     const val MCQ_PRACTICE = "mcq_practice"
     const val MODEL_TEST = "model_test"
 
-    // Profile, Settings, Info, Student Chat, Sports & College Portal
+    // Profile, Settings, Info, Student Chat, Sports, Career, News & Daily Tools
     const val SUJAT_ALI_COLLEGE = "sujat_ali_college"
     const val CAMPUS_BOOK = "campus_book"
     const val FOOTBALL_CENTER = "football_center"
+    const val JOB_CIRCULARS = "job_circulars"
+    const val NEWS_AND_GK = "news_and_gk"
+    const val DAILY_SUPER_TOOLS = "daily_super_tools?tab={tab}"
+    fun dailySuperTools(tab: Int = 0) = "daily_super_tools?tab=$tab"
     const val USER_CHAT_LIST = "user_chat_list"
     const val USER_CHAT_ROOM = "user_chat_room/{chatId}"
     fun userChatRoom(chatId: String) = "user_chat_room/$chatId"

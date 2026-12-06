@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -844,6 +846,10 @@ private fun CreateGroupChatDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .widthIn(max = 520.dp),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -855,10 +861,13 @@ private fun CreateGroupChatDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -916,8 +925,7 @@ private fun CreateGroupChatDialog(
                         selected = isPublic,
                         onClick = { isPublic = true },
                         leadingIcon = { Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("পাবলিক (সবাই জয়েন করবে)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text("পাবলিক গ্রুপ", maxLines = 1) }
                     )
                     FilterChip(
                         selected = !isPublic,
@@ -945,12 +953,10 @@ private fun CreateGroupChatDialog(
                         color = MessengerBlue
                     )
 
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(matchingUsers, key = { it.userId }) { user ->
+                        matchingUsers.forEach { user ->
                             val isSelected = user.userId in selectedIds
                             Row(
                                 modifier = Modifier

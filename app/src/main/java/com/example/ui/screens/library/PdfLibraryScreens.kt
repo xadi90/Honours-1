@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Cancel
@@ -668,15 +669,21 @@ fun DepartmentPdfScreen(
                 gridItems(deptPdfs, key = { it.id }) { pdf ->
                     val dlState = downloadStates[pdf.id]
                     val isOffline = remember(pdf.id, offlineRefreshTick, dlState) { isDownloadedCheck(pdf) }
-                    val englishSubtitle = remember(pdf.description) {
-                        pdf.description.substringBefore("•").trim()
+                    val englishSubtitle = remember(pdf.titleEn, pdf.description) {
+                        pdf.titleEn.ifBlank { pdf.description.substringBefore("•").trim() }
                     }
-                    val chapterCount = remember(pdf.id, pdf.courseCode) {
+                    val chapterCount = remember(pdf.id, pdf.courseCode, pdf.chapterCount) {
                         NuFullBookContentBuilder.getChapterCount(pdf)
+                    }
+                    val isStarterBook = pdf.id.startsWith("book_") || pdf.id.startsWith("pdf_")
+                    val hasRealRemotePdf = pdf.pdfUrl.isNotBlank() || pdf.storagePath.isNotBlank()
+                    val openPrimaryAction = {
+                        if (!isStarterBook && hasRealRemotePdf) onOpenPdfReader(pdf.id)
+                        else onOpenFullBook(pdf.id)
                     }
 
                     Card(
-                        onClick = { onOpenFullBook(pdf.id) },
+                        onClick = openPrimaryAction,
                         colors = CardDefaults.cardColors(containerColor = Color.White),
                         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         shape = RoundedCornerShape(14.dp),
@@ -692,7 +699,8 @@ fun DepartmentPdfScreen(
                             Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                                 NuSubjectBookCover(
                                     titleBn = pdf.subjectName.ifBlank { pdf.title },
-                                    accentColor = accentColor
+                                    accentColor = accentColor,
+                                    coverImageUrl = pdf.coverImageUrl
                                 )
                             }
 
@@ -737,7 +745,13 @@ fun DepartmentPdfScreen(
                                 }
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
-                                    text = "মোট অধ্যায় সংখ্যা ${toBanglaDigits(chapterCount.toString())}",
+                                    text = buildString {
+                                        append("মোট অধ্যায় সংখ্যা ${toBanglaDigits(chapterCount.toString())}")
+                                        if (pdf.fileSizeBytes > 0L) {
+                                            val mb = String.format("%.1f MB", pdf.fileSizeBytes / (1024.0 * 1024.0))
+                                            append(" • $mb")
+                                        }
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF0369A1),
@@ -770,13 +784,13 @@ fun DepartmentPdfScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        onClick = { onOpenFullBook(pdf.id) },
+                                        onClick = openPrimaryAction,
                                         shape = RoundedCornerShape(9.dp),
                                         color = Color(0xFF0284C7),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
-                                            text = "অধ্যায় ও বই",
+                                            text = if (!isStarterBook && hasRealRemotePdf) "বই পড়ুন" else "অধ্যায় ও বই",
                                             color = Color.White,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
@@ -841,7 +855,10 @@ fun PdfReaderScreen(
     onSavePageProgress: (String, Int) -> Unit,
     onRecordRecentPdf: (String) -> Unit,
     onTogglePageBookmark: (PdfResource, Int) -> Unit,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    downloadState: PdfDownloadState? = null,
+    isOfflineCached: Boolean = false,
+    onAskAiAboutPage: (PdfResource, Int, Bitmap?) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     var localFile by remember { mutableStateOf<File?>(null) }
@@ -859,7 +876,7 @@ fun PdfReaderScreen(
 
     LaunchedEffect(pdf?.id, retryTick) {
         if (pdf == null) {
-            errorMsg = "PDF not found."
+            errorMsg = "PDF পাওয়া যায়নি।"
             isLoading = false
             return@LaunchedEffect
         }
@@ -874,7 +891,7 @@ fun PdfReaderScreen(
             val saved = getInitialPage(pdf.id).coerceIn(0, (total - 1).coerceAtLeast(0))
             currentPage = saved
         }.onFailure { err ->
-            errorMsg = err.localizedMessage ?: "Unable to load PDF file."
+            errorMsg = err.localizedMessage ?: "PDF ফাইল লোড করা যায়নি।"
             isLoading = false
         }
     }
@@ -894,7 +911,13 @@ fun PdfReaderScreen(
         if (!isFullScreen) {
             HonoursTopBar(
                 title = pdf?.title ?: "PDF Reader",
-                subtitle = if (pageCount > 0) "Page ${currentPage + 1} of $pageCount" else null,
+                subtitle = buildString {
+                    if (pageCount > 0) append("Page ${currentPage + 1} of $pageCount")
+                    if (isOfflineCached || localFile != null) {
+                        if (isNotEmpty()) append(" • ")
+                        append("অফলাইন সেভ ✓")
+                    }
+                }.ifBlank { null },
                 onBackClick = onBackClick,
                 actions = {
                     if (pdf != null) {
@@ -918,7 +941,7 @@ fun PdfReaderScreen(
                                     }
                                     context.startActivity(Intent.createChooser(intent, "Share PDF"))
                                 }.onFailure {
-                                    Toast.makeText(context, "No app found to share PDF.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "PDF শেয়ার করার অ্যাপ পাওয়া যায়নি।", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }) {
@@ -941,7 +964,7 @@ fun PdfReaderScreen(
                 OutlinedTextField(
                     value = searchInDoc,
                     onValueChange = { searchInDoc = it },
-                    placeholder = { Text("Jump to page # or search metadata...") },
+                    placeholder = { Text("পৃষ্ঠা নম্বর লিখুন বা শিরোনাম খুঁজুন...") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -950,11 +973,11 @@ fun PdfReaderScreen(
                     if (pageNum != null && pageNum in 1..pageCount) {
                         currentPage = pageNum - 1
                     } else {
-                        val match = listOf(pdf.title, pdf.subjectName, pdf.description, pdf.category)
+                        val match = listOf(pdf.title, pdf.titleEn, pdf.subjectName, pdf.courseCode, pdf.description, pdf.category)
                             .any { it.contains(searchInDoc, ignoreCase = true) }
                         Toast.makeText(
                             context,
-                            if (match) "Found in document metadata/index" else "No match (enter page 1..$pageCount)",
+                            if (match) "বইয়ের তথ্য/সূচিতে পাওয়া গেছে" else "কোনো মিল নেই (১ থেকে $pageCount পৃষ্ঠা নম্বর দিন)",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -985,7 +1008,30 @@ fun PdfReaderScreen(
                     )
                 }
                 isLoading && currentBitmap == null -> {
-                    CircularProgressIndicator(color = Color.White)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(24.dp)
+                    ) {
+                        CircularProgressIndicator(color = Color.White)
+                        if (downloadState is PdfDownloadState.Downloading) {
+                            LinearProgressIndicator(
+                                progress = { (downloadState.progressPercent / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.width(200.dp)
+                            )
+                            Text(
+                                text = "PDF ডাউনলোড হচ্ছে: ${downloadState.progressPercent}%",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        } else {
+                            Text(
+                                text = "PDF প্রস্তুত হচ্ছে...",
+                                color = Color.White.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                 }
                 currentBitmap != null -> {
                     Image(
@@ -1023,7 +1069,7 @@ fun PdfReaderScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1035,14 +1081,27 @@ fun PdfReaderScreen(
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous page")
                         }
                         Text(
-                            text = if (pageCount > 0) "${currentPage + 1} / $pageCount" else "0 / 0",
-                            style = MaterialTheme.typography.labelLarge
+                            text = if (pageCount > 0) "${currentPage + 1}/$pageCount" else "0/0",
+                            style = MaterialTheme.typography.labelMedium
                         )
                         IconButton(
                             onClick = { if (currentPage < pageCount - 1) currentPage++ },
                             enabled = currentPage < pageCount - 1
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next page")
+                        }
+                    }
+
+                    if (pdf != null) {
+                        OutlinedButton(
+                            onClick = { onAskAiAboutPage(pdf, currentPage + 1, renderedBitmap) },
+                            enabled = renderedBitmap != null,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("pdf_ask_ai_button")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("AI দিয়ে বুঝুন", style = MaterialTheme.typography.labelMedium)
                         }
                     }
 

@@ -318,23 +318,29 @@ fun UserChatRoomScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                expandedHeight = 76.dp,
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.clickable(enabled = isGroup) {
-                            if (isGroup) showGroupInfoDialog = true
-                        }
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (isGroup) {
-                            GroupChatAvatar(photoUrl = thread?.groupPhoto.orEmpty(), sizeDp = 38)
-                        } else {
-                            ChatAvatar(
-                                name = partnerName,
-                                photoUrl = partnerPhoto,
-                                isOnline = isPartnerOnline,
-                                sizeDp = 38
-                            )
+                        Box(
+                            modifier = if (isGroup) {
+                                Modifier.clickable { showGroupInfoDialog = true }
+                            } else {
+                                Modifier
+                            }
+                        ) {
+                            if (isGroup) {
+                                GroupChatAvatar(photoUrl = thread?.groupPhoto.orEmpty(), sizeDp = 38)
+                            } else {
+                                ChatAvatar(
+                                    name = partnerName,
+                                    photoUrl = partnerPhoto,
+                                    isOnline = isPartnerOnline,
+                                    sizeDp = 38
+                                )
+                            }
                         }
                         Column {
                             Text(
@@ -361,7 +367,12 @@ fun UserChatRoomScreen(
                                 fontWeight = if (isPartnerTyping) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("chat_room_status_text")
+                                modifier = Modifier
+                                    .then(
+                                        if (isGroup) Modifier.clickable { showGroupInfoDialog = true }
+                                        else Modifier
+                                    )
+                                    .testTag("chat_room_status_text")
                             )
                         }
                     }

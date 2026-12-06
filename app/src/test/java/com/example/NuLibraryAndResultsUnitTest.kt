@@ -126,5 +126,34 @@ class NuLibraryAndResultsUnitTest {
         val accDeptBook = books.first { it.departmentId == "accounting" && it.courseCode == "212501" }
         assertEquals(17, NuFullBookContentBuilder.buildFullBookChapters(accDeptBook).size)
     }
+
+    @Test
+    fun adminPdfMetadataAndBrandingDefaults_workAsExpected() {
+        assertTrue(AcademicSeedCatalog.pdfCategories.contains("Question & Answer PDF"))
+
+        val customPdf = com.example.data.model.PdfResource(
+            id = "admin_pdf_001",
+            departmentId = "political_science",
+            departmentName = "রাষ্ট্রবিজ্ঞান",
+            yearNumber = 2L,
+            subjectName = "Constitutional Law",
+            courseCode = "221901",
+            title = "সাংবিধানিক আইন",
+            titleEn = "Constitutional Law of Bangladesh",
+            category = "Question & Answer PDF",
+            pdfUrl = "https://firebasestorage.googleapis.com/v0/b/demo/o/books%2Fadmin_pdf_001%2Fbook.pdf",
+            storagePath = "books/admin_pdf_001/book.pdf",
+            coverImageUrl = "https://firebasestorage.googleapis.com/v0/b/demo/o/book_covers%2Fadmin_pdf_001%2Fcover.jpg",
+            chapterCount = 14L
+        )
+        assertEquals(14, NuFullBookContentBuilder.getChapterCount(customPdf))
+        assertEquals("Constitutional Law of Bangladesh", customPdf.titleEn)
+        assertEquals("books/admin_pdf_001/book.pdf", customPdf.storagePath)
+
+        val defaultBranding = com.example.data.model.AppBrandingConfig()
+        assertEquals("Honours Solution", defaultBranding.appName)
+        assertTrue(defaultBranding.appTagline.isNotBlank())
+    }
 }
+
 

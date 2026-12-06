@@ -15,6 +15,7 @@ import com.example.data.model.AiLimitConfig
 import com.example.data.model.AiLimitPurchaseRequest
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
+import com.example.data.model.AppBrandingConfig
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.BookmarkItem
 import com.example.data.model.CatalogMetaConfig
@@ -132,6 +133,13 @@ class MainViewModel(
             emit(DeveloperProfileConfig())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), DeveloperProfileConfig())
+
+    val appBranding: StateFlow<AppBrandingConfig> = firestoreRepo.observeAppBranding()
+        .catch { error ->
+            unwrapFirestoreErrorOrThrow(error, "app_branding")
+            emit(AppBrandingConfig())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), AppBrandingConfig())
 
     val aiLimitConfig: StateFlow<AiLimitConfig> = firestoreRepo.observeAiLimitConfig()
         .catch { error ->

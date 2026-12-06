@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Public
@@ -37,6 +41,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
@@ -63,12 +69,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.core.CollegeImage
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -97,6 +107,7 @@ import com.example.data.repository.FirestoreCampusBookRepository
 import com.example.data.repository.FirestoreChatRepository
 import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.FootballRepository
+import com.example.data.repository.SuperAppRepository
 import com.example.data.repository.observeAuthPolicy
 import com.example.ui.components.LoadingStateBox
 import com.example.ui.components.OfflineStatusBanner
@@ -143,6 +154,9 @@ import com.example.ui.screens.profile.BookmarkScreen
 import com.example.ui.screens.profile.ProfileScreen
 import com.example.ui.screens.profile.SettingsScreen
 import com.example.ui.screens.social.CampusBookScreen
+import com.example.ui.screens.career.JobCircularsScreen
+import com.example.ui.screens.tools.DailySuperToolsScreen
+import com.example.ui.screens.tools.NewsAndCurrentAffairsScreen
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.HonoursSolutionTheme
 import com.example.ui.viewmodel.AcademicViewModel
@@ -152,6 +166,7 @@ import com.example.ui.viewmodel.CampusBookViewModel
 import com.example.ui.viewmodel.ChatViewModel
 import com.example.ui.viewmodel.FootballViewModel
 import com.example.ui.viewmodel.MainViewModel
+import com.example.ui.viewmodel.SuperAppViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -351,6 +366,17 @@ private fun MainAuthenticatedShell(
         }
     )
 
+    val superAppRepo = remember { SuperAppRepository() }
+    val superAppViewModel: SuperAppViewModel = viewModel(
+        key = "super_app_tools",
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return SuperAppViewModel(superAppRepo, prefs) as T
+            }
+        }
+    )
+
     // Collect Live StateFlows
     val isOnline by mainViewModel.isOnline.collectAsStateWithLifecycle()
     val themeMode by mainViewModel.themeMode.collectAsStateWithLifecycle()
@@ -364,6 +390,7 @@ private fun MainAuthenticatedShell(
     val announcements by mainViewModel.announcements.collectAsStateWithLifecycle()
     val aiRemoteConfig by mainViewModel.aiRemoteConfig.collectAsStateWithLifecycle()
     val developerProfile by mainViewModel.developerProfile.collectAsStateWithLifecycle()
+    val appBranding by mainViewModel.appBranding.collectAsStateWithLifecycle()
     val aiLimitConfig by mainViewModel.aiLimitConfig.collectAsStateWithLifecycle()
     val myPurchaseRequests by mainViewModel.myPurchaseRequests.collectAsStateWithLifecycle()
     val collegeProfile by mainViewModel.collegeProfile.collectAsStateWithLifecycle()
@@ -526,9 +553,10 @@ private fun MainAuthenticatedShell(
     }
 
     if (showExitDialog) {
+        val exitTitleName = appBranding.appName.ifBlank { "Honours Solution" }
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
-            title = { Text("Honours Solution বন্ধ করবেন?") },
+            title = { Text("$exitTitleName বন্ধ করবেন?") },
             text = { Text("আপনি কি অ্যাপ থেকে বের হয়ে যেতে চান?") },
             confirmButton = {
                 TextButton(onClick = { (context as? Activity)?.finish() }) {
@@ -574,18 +602,32 @@ private fun MainAuthenticatedShell(
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 12.dp)
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        Text(
-                            text = "Honours Solution",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "National University, Bangladesh",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (appBranding.appLogoUrl.isNotBlank()) {
+                            CollegeImage(
+                                imageSource = appBranding.appLogoUrl,
+                                contentDescription = appBranding.appName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = appBranding.appName.ifBlank { "Honours Solution" },
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = appBranding.appTagline.ifBlank { "National University, Bangladesh" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     HorizontalDivider()
                     Spacer(modifier = Modifier.height(6.dp))
@@ -623,6 +665,27 @@ private fun MainAuthenticatedShell(
                         selected = currentRoute == AppRoutes.FOOTBALL_CENTER,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.FOOTBALL_CENTER) },
                         icon = { Icon(Icons.Default.SportsSoccer, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("চাকুরীর সার্কুলার ও ক্যারিয়ার") },
+                        selected = currentRoute == AppRoutes.JOB_CIRCULARS,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.JOB_CIRCULARS) },
+                        icon = { Icon(Icons.Default.Work, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("দৈনিক সংবাদ ও GK কুইজ") },
+                        selected = currentRoute == AppRoutes.NEWS_AND_GK,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.NEWS_AND_GK) },
+                        icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("দৈনন্দিন ও স্টুডেন্ট সুপার-টুলস") },
+                        selected = currentRoute?.startsWith("daily_super_tools") == true,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.dailySuperTools(0)) },
+                        icon = { Icon(Icons.Default.WbSunny, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
@@ -779,7 +842,8 @@ private fun MainAuthenticatedShell(
                             onSubjectClick = { subjId -> navController.navigate(AppRoutes.subjectDetails(subjId)) },
                             onPdfClick = { pdfId ->
                                 val clicked = pdfs.firstOrNull { it.id == pdfId }
-                                if (clicked?.id?.startsWith("book_") == true || clicked?.category == "Book PDFs") {
+                                val isStarterBook = clicked?.id?.startsWith("book_") == true || clicked?.id?.startsWith("pdf_") == true
+                                if (isStarterBook && clicked?.category == "Book PDFs") {
                                     navController.navigate(AppRoutes.fullBookReader(pdfId))
                                 } else {
                                     navController.navigate(AppRoutes.pdfReader(pdfId))
@@ -797,7 +861,11 @@ private fun MainAuthenticatedShell(
                             campusUnreadCount = unreadCampusNotifCount,
                             onCampusBookClick = { navController.navigate(AppRoutes.CAMPUS_BOOK) },
                             onFootballCenterClick = { navController.navigate(AppRoutes.FOOTBALL_CENTER) },
-                            onExamResultsClick = { navController.navigate(AppRoutes.EXAM_RESULTS) }
+                            onExamResultsClick = { navController.navigate(AppRoutes.EXAM_RESULTS) },
+                            onJobCircularsClick = { navController.navigate(AppRoutes.JOB_CIRCULARS) },
+                            onNewsAndGkClick = { navController.navigate(AppRoutes.NEWS_AND_GK) },
+                            onDailyToolsClick = { tab -> navController.navigate(AppRoutes.dailySuperTools(tab)) },
+                            appBranding = appBranding
                         )
                     }
 
@@ -817,7 +885,8 @@ private fun MainAuthenticatedShell(
                             onChapterClick = { sId, cId -> navController.navigate(AppRoutes.chapterDetails(sId, cId)) },
                             onPdfClick = { pdfId ->
                                 val clicked = pdfs.firstOrNull { it.id == pdfId }
-                                if (clicked?.id?.startsWith("book_") == true || clicked?.category == "Book PDFs") {
+                                val isStarterBook = clicked?.id?.startsWith("book_") == true || clicked?.id?.startsWith("pdf_") == true
+                                if (isStarterBook && clicked?.category == "Book PDFs") {
                                     navController.navigate(AppRoutes.fullBookReader(pdfId))
                                 } else {
                                     navController.navigate(AppRoutes.pdfReader(pdfId))
@@ -1031,7 +1100,15 @@ private fun MainAuthenticatedShell(
                             },
                             onOpenDownloads = { navController.navigate(AppRoutes.DOWNLOAD_MANAGER) },
                             onOpenPdfReader = { pdfId -> navController.navigate(AppRoutes.pdfReader(pdfId)) },
-                            onOpenFullBook = { pdfId -> navController.navigate(AppRoutes.fullBookReader(pdfId)) },
+                            onOpenFullBook = { pdfId ->
+                                val clicked = pdfs.firstOrNull { it.id == pdfId }
+                                val isStarterBook = clicked?.id?.startsWith("book_") == true || clicked?.id?.startsWith("pdf_") == true
+                                if (isStarterBook) {
+                                    navController.navigate(AppRoutes.fullBookReader(pdfId))
+                                } else {
+                                    navController.navigate(AppRoutes.pdfReader(pdfId))
+                                }
+                            },
                             onOpenExamResults = { navController.navigate(AppRoutes.EXAM_RESULTS) }
                         )
                     }
@@ -1102,6 +1179,9 @@ private fun MainAuthenticatedShell(
                         val pdfId = backStackEntry.arguments?.getString("pdfId") ?: ""
                         val pdf = pdfs.firstOrNull { it.id == pdfId }
                         val isBookmarked = bookmarks.any { it.targetId == pdfId && (it.itemType == "pdf" || it.itemType == "pdf_page") }
+                        val isCachedOffline = remember(pdf?.id, offlineRefreshTick, downloadStates) {
+                            pdf?.let { academicViewModel.isPdfDownloaded(it) } == true
+                        }
                         PdfReaderScreen(
                             pdf = pdf,
                             isBookmarked = isBookmarked,
@@ -1118,7 +1198,22 @@ private fun MainAuthenticatedShell(
                                     pageNumber = pageNum.toLong()
                                 )
                             },
-                            onBackClick = { navController.popBackStack() }
+                            onBackClick = { navController.popBackStack() },
+                            downloadState = downloadStates[pdfId],
+                            isOfflineCached = isCachedOffline,
+                            onAskAiAboutPage = { book, pageNum, pageBitmap ->
+                                if (pageBitmap != null) {
+                                    aiViewModel.setAttachedBitmaps(listOf(pageBitmap))
+                                }
+                                val prompt = buildString {
+                                    append("বই: ${book.title}")
+                                    if (book.titleEn.isNotBlank()) append(" (${book.titleEn})")
+                                    if (book.courseCode.isNotBlank()) append(" • বিষয় কোড: ${book.courseCode}")
+                                    append(" • পৃষ্ঠা নং: $pageNum\n")
+                                    append("সংযুক্ত পৃষ্ঠাটির বিষয়বস্তু, মূল পয়েন্ট এবং জাতীয় বিশ্ববিদ্যালয়ের পরীক্ষায় আসার মতো প্রশ্নোত্তর সহজ বাংলায় বুঝিয়ে দাও।")
+                                }
+                                navigateToAiSolverWithPrompt(prompt)
+                            }
                         )
                     }
 
@@ -1409,6 +1504,36 @@ private fun MainAuthenticatedShell(
                         )
                     }
 
+                    composable(AppRoutes.JOB_CIRCULARS) {
+                        JobCircularsScreen(
+                            viewModel = superAppViewModel,
+                            studentName = userProfile?.displayName.orEmpty(),
+                            studentDepartment = userProfile?.selectedDepartmentName.orEmpty(),
+                            onBackClick = { navController.popBackStack() },
+                            onAskAiPrep = { prompt -> navigateToAiSolverWithPrompt(prompt) }
+                        )
+                    }
+
+                    composable(AppRoutes.NEWS_AND_GK) {
+                        NewsAndCurrentAffairsScreen(
+                            viewModel = superAppViewModel,
+                            onBackClick = { navController.popBackStack() },
+                            onAskAi = { prompt -> navigateToAiSolverWithPrompt(prompt) }
+                        )
+                    }
+
+                    composable(
+                        route = AppRoutes.DAILY_SUPER_TOOLS,
+                        arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })
+                    ) { backStackEntry ->
+                        val tabArg = backStackEntry.arguments?.getInt("tab") ?: 0
+                        DailySuperToolsScreen(
+                            viewModel = superAppViewModel,
+                            initialTab = tabArg,
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    }
+
                     composable(AppRoutes.USER_CHAT_LIST) {
                         UserChatListScreen(
                             currentUserId = currentUserId,
@@ -1601,19 +1726,23 @@ private fun MainAuthenticatedShell(
                             },
                             onDeleteAdminMember = { email ->
                                 adminViewModel.deleteAdminMember(email)
-                            }
+                            },
+                            appBranding = appBranding,
+                            onSaveAppBranding = { adminViewModel.saveAppBranding(it) }
                         )
                     }
 
                     composable(AppRoutes.ADMIN_PDF_UPLOAD) {
                         val adminDepartments by adminViewModel.adminDepartments.collectAsStateWithLifecycle()
                         val adminPdfs by adminViewModel.adminPdfs.collectAsStateWithLifecycle()
+                        val adminUploadProgress by adminViewModel.pdfUploadProgress.collectAsStateWithLifecycle()
                         AdminPdfUploadScreen(
                             departments = adminDepartments,
                             pdfs = adminPdfs,
                             onBack = { navController.popBackStack() },
                             onUploadPdf = { pdf, uri -> adminViewModel.uploadPdfResource(pdf, uri) },
-                            onDeletePdf = { adminViewModel.deletePdf(it) }
+                            onDeletePdf = { adminViewModel.deletePdf(it) },
+                            uploadProgress = adminUploadProgress
                         )
                     }
 

@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
@@ -55,6 +58,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -72,19 +76,28 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.core.AdminLockoutState
 import com.example.core.ApkLinkVerification
+import com.example.core.AppSecurityGuard
+import com.example.core.CollegeImage
 import com.example.core.UpdateChecker
+import com.example.core.encodePickedImageToDataUri
 import com.example.core.formatBlockRemainingTime
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.model.AdminLog
@@ -92,6 +105,7 @@ import com.example.data.model.AdminMember
 import com.example.data.model.AdminUserUsageSummary
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
+import com.example.data.model.AppBrandingConfig
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.Chapter
 import com.example.data.model.ChatBlockStatus
@@ -108,6 +122,7 @@ import com.example.ui.components.HonoursTopBar
 import com.example.ui.components.LoadingStateBox
 import com.example.ui.components.SectionHeader
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun AdminPasswordScreen(
@@ -354,8 +369,12 @@ fun AdminDashboardScreen(
     currentAdminEmail: String = "",
     adminMembers: List<AdminMember> = emptyList(),
     onSaveAdminMember: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
-    onDeleteAdminMember: (String) -> Unit = {}
+    onDeleteAdminMember: (String) -> Unit = {},
+    appBranding: AppBrandingConfig = AppBrandingConfig(),
+    onSaveAppBranding: (AppBrandingConfig) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val currentAppCode = com.example.BuildConfig.VERSION_CODE
     val savedCode = (appVersionInfo["versionCode"] as? Number)?.toInt() ?: (currentAppCode + 1)
     val savedName = (appVersionInfo["versionName"] as? String).orEmpty().ifBlank { "1.0.${savedCode}" }
@@ -391,6 +410,24 @@ fun AdminDashboardScreen(
     var devEmail by remember(developerProfile.email) { mutableStateOf(developerProfile.email) }
     var devWebsiteUrl by remember(developerProfile.websiteUrl) { mutableStateOf(developerProfile.websiteUrl) }
     var devWebsiteLabel by remember(developerProfile.websiteLabel) { mutableStateOf(developerProfile.websiteLabel) }
+
+    var brandAppName by remember(appBranding.appName) { mutableStateOf(appBranding.appName) }
+    var brandTagline by remember(appBranding.appTagline) { mutableStateOf(appBranding.appTagline) }
+    var brandLogoUrl by remember(appBranding.appLogoUrl) { mutableStateOf(appBranding.appLogoUrl) }
+    var brandingImageError by remember { mutableStateOf<String?>(null) }
+
+    val logoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                brandingImageError = null
+                encodePickedImageToDataUri(context, uri)
+                    .onSuccess { dataUri -> brandLogoUrl = dataUri }
+                    .onFailure { err -> brandingImageError = err.localizedMessage ?: "ছবি লোড করা যায়নি।" }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -1014,6 +1051,123 @@ fun AdminDashboardScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .testTag("admin_app_branding_card"),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = "অ্যাপের নাম ও ছবি (লোগো) পরিবর্তন",
+                            subtitle = "এখান থেকে অ্যাপের নাম, ট্যাগলাইন ও হেডার লোগো যেকোনো সময় পরিবর্তন করলে সব ইউজারের অ্যাপে লাইভ আপডেট হবে।"
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.size(64.dp)
+                            ) {
+                                if (brandLogoUrl.isNotBlank()) {
+                                    CollegeImage(
+                                        imageSource = brandLogoUrl,
+                                        contentDescription = "App Logo Preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                                    )
+                                } else {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_honours_emblem),
+                                        contentDescription = "Default App Logo",
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        logoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("admin_pick_app_logo_button")
+                                ) {
+                                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("ফোন থেকে লোগো ছবি বাছুন")
+                                }
+                                if (brandLogoUrl.isNotBlank()) {
+                                    TextButton(
+                                        onClick = { brandLogoUrl = "" },
+                                        modifier = Modifier.align(Alignment.End)
+                                    ) {
+                                        Text("ডিফল্ট লোগোতে ফিরুন")
+                                    }
+                                }
+                            }
+                        }
+                        if (!brandingImageError.isNullOrBlank()) {
+                            ErrorStateCard(message = brandingImageError.orEmpty())
+                        }
+                        OutlinedTextField(
+                            value = brandAppName,
+                            onValueChange = { brandAppName = it },
+                            label = { Text("অ্যাপের নাম (App Name) *") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_app_name_input")
+                        )
+                        OutlinedTextField(
+                            value = brandTagline,
+                            onValueChange = { brandTagline = it },
+                            label = { Text("ট্যাগলাইন / সাবটাইটেল") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_app_tagline_input")
+                        )
+                        OutlinedTextField(
+                            value = if (brandLogoUrl.startsWith("data:image/")) "" else brandLogoUrl,
+                            onValueChange = { brandLogoUrl = it },
+                            label = { Text("অথবা লোগো ছবি HTTPS URL (ঐচ্ছিক)") },
+                            placeholder = { Text("https://example.com/logo.png") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            onClick = {
+                                onSaveAppBranding(
+                                    AppBrandingConfig(
+                                        appName = brandAppName.trim().ifBlank { "Honours Solution" },
+                                        appTagline = brandTagline.trim(),
+                                        appLogoUrl = brandLogoUrl.trim()
+                                    )
+                                )
+                            },
+                            enabled = brandAppName.trim().isNotBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("admin_save_branding_button")
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("অ্যাপের নাম ও ছবি সংরক্ষণ করুন")
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .testTag("admin_app_update_publisher_card"),
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -1506,36 +1660,80 @@ fun AdminPdfUploadScreen(
     pdfs: List<PdfResource>,
     onBack: () -> Unit,
     onUploadPdf: (PdfResource, Uri?) -> Unit,
-    onDeletePdf: (String) -> Unit
+    onDeletePdf: (String) -> Unit,
+    uploadProgress: Int? = null
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var editingId by remember { mutableStateOf("") }
     var selectedDeptId by remember { mutableStateOf(departments.firstOrNull()?.id ?: "political_science") }
     var yearNumber by remember { mutableLongStateOf(1L) }
     var subjectName by remember { mutableStateOf("") }
     var courseCode by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
+    var titleEn by remember { mutableStateOf("") }
+    var chapterCountInput by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(AcademicSeedCatalog.pdfCategories.first()) }
     var description by remember { mutableStateOf("") }
     var pdfUrl by remember { mutableStateOf("") }
+    var storagePath by remember { mutableStateOf("") }
+    var localFileName by remember { mutableStateOf("") }
+    var existingPageCount by remember { mutableLongStateOf(0L) }
+    var existingFileSizeBytes by remember { mutableLongStateOf(0L) }
     var coverUrl by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("published") }
     var pickedPdfUri by remember { mutableStateOf<Uri?>(null) }
+    var pickedPdfName by remember { mutableStateOf("") }
+    var pickedPdfSizeBytes by remember { mutableLongStateOf(0L) }
+    var coverError by remember { mutableStateOf<String?>(null) }
 
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) pickedPdfUri = uri
+        if (uri != null) {
+            pickedPdfUri = uri
+            val resolver = context.contentResolver
+            runCatching {
+                resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                            pickedPdfName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else "document.pdf"
+                            pickedPdfSizeBytes = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                        }
+                    }
+            }
+        }
     }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) coverUrl = uri.toString()
+        if (uri != null) {
+            scope.launch {
+                coverError = null
+                encodePickedImageToDataUri(context, uri)
+                    .onSuccess { dataUri -> coverUrl = dataUri }
+                    .onFailure { err -> coverError = err.localizedMessage ?: "কভার ছবি পড়া যায়নি।" }
+            }
+        }
     }
 
     val selectedDept = departments.firstOrNull { it.id == selectedDeptId }
+    val requiresRealPdfForLive = category in setOf(
+        "Book PDFs",
+        "Previous-Year Question Papers",
+        "Question & Answer PDF"
+    ) && !editingId.startsWith("book_") && !editingId.startsWith("pdf_")
+    val hasValidPdfSource = pickedPdfUri != null ||
+        AppSecurityGuard.sanitizeHttpsUrl(pdfUrl) != null ||
+        storagePath.isNotBlank()
+    val sizeTooLarge = pickedPdfSizeBytes > 50L * 1024L * 1024L
+    val sizeLargeWarning = pickedPdfSizeBytes > 25L * 1024L * 1024L && !sizeTooLarge
+    val publishValidationBlocked = status == "published" && requiresRealPdfForLive && !hasValidPdfSource
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        HonoursTopBar(title = "PDF আপলোড ও ব্যবস্থাপনা", subtitle = "সকল বিভাগের PDF লাইব্রেরি", onBackClick = onBack)
+        HonoursTopBar(title = "বই ও PDF আপলোড প্যানেল", subtitle = "Firebase Storage + Firestore Library", onBackClick = onBack)
 
         LazyColumn(
             modifier = Modifier
@@ -1552,7 +1750,7 @@ fun AdminPdfUploadScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(title = if (editingId.isBlank()) "নতুন PDF যোগ করুন" else "PDF সম্পাদনা করুন")
+                        SectionHeader(title = if (editingId.isBlank()) "নতুন বই / প্রশ্নপত্র PDF যোগ করুন" else "বই / PDF সম্পাদনা করুন")
                         Text("বিভাগ নির্বাচন করুন", style = MaterialTheme.typography.labelMedium)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(departments, key = { it.id }) { dept ->
@@ -1575,29 +1773,165 @@ fun AdminPdfUploadScreen(
                                 FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
                             }
                         }
-                        OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("PDF শিরোনাম *") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = subjectName, onValueChange = { subjectName = it }, label = { Text("বিষয়ের নাম") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = courseCode, onValueChange = { courseCode = it }, label = { Text("কোর্স কোড (ঐচ্ছিক)") }, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("বিবরণ") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = pdfUrl, onValueChange = { pdfUrl = it }, label = { Text("PDF HTTPS URL (Firebase Storage / Direct Link)") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text("বইয়ের বাংলা শিরোনাম *") },
+                            modifier = Modifier.fillMaxWidth().testTag("admin_pdf_title_bn_input")
+                        )
+                        OutlinedTextField(
+                            value = titleEn,
+                            onValueChange = { titleEn = it },
+                            label = { Text("ইংরেজি নাম (English Book Title)") },
+                            modifier = Modifier.fillMaxWidth().testTag("admin_pdf_title_en_input")
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = subjectName,
+                                onValueChange = { subjectName = it },
+                                label = { Text("বিষয়ের নাম") },
+                                modifier = Modifier.weight(1.4f)
+                            )
+                            OutlinedTextField(
+                                value = courseCode,
+                                onValueChange = { courseCode = it },
+                                label = { Text("বিষয় কোড") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("admin_pdf_code_input")
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = chapterCountInput,
+                                onValueChange = { chapterCountInput = it.filter(Char::isDigit) },
+                                label = { Text("অধ্যায় সংখ্যা (Chapter Count)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f).testTag("admin_pdf_chapter_count_input")
+                            )
+                            OutlinedTextField(
+                                value = description,
+                                onValueChange = { description = it },
+                                label = { Text("বিবরণ / নোট") },
+                                maxLines = 2,
+                                modifier = Modifier.weight(1.4f)
+                            )
+                        }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = { pdfPicker.launch(arrayOf("application/pdf")) },
-                                modifier = Modifier.weight(1f)
+                        // Cover preview & picker
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.size(width = 70.dp, height = 96.dp)
                             ) {
-                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (pickedPdfUri != null) "PDF নির্বাচিত ✓" else "ফাইল বাছুন")
+                                if (coverUrl.isNotBlank()) {
+                                    CollegeImage(
+                                        imageSource = coverUrl,
+                                        contentDescription = "Book Cover Preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                    )
+                                } else {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                        Icon(Icons.Default.Image, contentDescription = "No cover selected", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                },
-                                modifier = Modifier.weight(1f)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = if (coverUrl.startsWith("data:image/")) "গ্যালারি ছবি নির্বাচিত ✓" else coverUrl,
+                                    onValueChange = { coverUrl = it },
+                                    label = { Text("কভার ছবির HTTPS URL (ঐচ্ছিক)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("admin_pick_pdf_cover_button")
+                                    ) {
+                                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("কভার ছবি বাছুন")
+                                    }
+                                    if (coverUrl.isNotBlank()) {
+                                        TextButton(onClick = { coverUrl = "" }) { Text("মুছুন") }
+                                    }
+                                }
+                            }
+                        }
+                        if (!coverError.isNullOrBlank()) {
+                            ErrorStateCard(message = coverError.orEmpty())
+                        }
+
+                        OutlinedTextField(
+                            value = pdfUrl,
+                            onValueChange = { pdfUrl = it },
+                            label = { Text("PDF HTTPS URL (অথবা নিচ থেকে ফাইল আপলোড করুন)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedButton(
+                            onClick = { pdfPicker.launch(arrayOf("application/pdf")) },
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("admin_pick_pdf_file_button")
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                when {
+                                    pickedPdfUri != null -> {
+                                        val mb = String.format("%.2f MB", pickedPdfSizeBytes / (1024.0 * 1024.0))
+                                        "নির্বাচিত: ${pickedPdfName.ifBlank { "book.pdf" }} ($mb) ✓"
+                                    }
+                                    storagePath.isNotBlank() -> "Storage PDF সংযুক্ত ✓ (নতুন ফাইল দিয়ে প্রতিস্থাপন করতে চাপুন)"
+                                    else -> "ডিভাইস থেকে সম্পূর্ণ PDF ফাইল বাছুন (Firebase Storage)"
+                                }
+                            )
+                        }
+
+                        if (sizeTooLarge) {
+                            ErrorStateCard(message = "ফাইলের সাইজ ৫০ MB-এর বেশি! দয়া করে ৫০ MB-এর কম সাইজের PDF দিন।")
+                        } else if (sizeLargeWarning) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("কভার ছবি")
+                                Text(
+                                    text = "সতর্কতা: ফাইলটি ২৫ MB-এর বড়। দ্রুত লোডিং ও Firebase Storage কোটা সাশ্রয়ের জন্য কমপ্রেসড PDF ব্যবহার করা ভালো।",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(10.dp)
+                                )
                             }
+                        }
+
+                        if (uploadProgress != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                LinearProgressIndicator(
+                                    progress = { (uploadProgress / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().testTag("admin_pdf_upload_progress")
+                                )
+                                Text(
+                                    text = "Firebase Storage-এ PDF আপলোড হচ্ছে: $uploadProgress%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        if (publishValidationBlocked) {
+                            ErrorStateCard(
+                                message = "বই বা প্রশ্নপত্র 'Published' করতে হলে অবশ্যই ডিভাইস থেকে সম্পূর্ণ PDF আপলোড করুন অথবা https:// PDF লিংক দিন।"
+                            )
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1605,47 +1939,78 @@ fun AdminPdfUploadScreen(
                             FilterChip(selected = status == "draft", onClick = { status = "draft" }, label = { Text("Draft") })
                         }
 
-                        Button(
-                            onClick = {
-                                onUploadPdf(
-                                    PdfResource(
-                                        id = editingId,
-                                        departmentId = selectedDeptId,
-                                        departmentName = selectedDept?.nameBn ?: selectedDeptId,
-                                        yearNumber = yearNumber,
-                                        subjectName = subjectName.trim(),
-                                        courseCode = courseCode.trim(),
-                                        title = title.trim(),
-                                        category = category,
-                                        description = description.trim(),
-                                        pdfUrl = pdfUrl.trim(),
-                                        coverImageUrl = coverUrl.trim(),
-                                        status = status
-                                    ),
-                                    pickedPdfUri
-                                )
-                                editingId = ""
-                                title = ""
-                                description = ""
-                                pdfUrl = ""
-                                pickedPdfUri = null
-                            },
-                            enabled = title.isNotBlank(),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .testTag("admin_save_pdf_button")
-                        ) {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("PDF সংরক্ষণ ও প্রকাশ করুন")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            if (editingId.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        editingId = ""; title = ""; titleEn = ""; subjectName = ""; courseCode = ""
+                                        chapterCountInput = ""; description = ""; pdfUrl = ""; storagePath = ""
+                                        localFileName = ""; existingPageCount = 0L; existingFileSizeBytes = 0L
+                                        coverUrl = ""; pickedPdfUri = null; pickedPdfName = ""; pickedPdfSizeBytes = 0L
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("বাতিল") }
+                            }
+                            Button(
+                                onClick = {
+                                    val finalSubject = subjectName.trim().ifBlank { title.trim() }
+                                    onUploadPdf(
+                                        PdfResource(
+                                            id = editingId,
+                                            departmentId = selectedDeptId,
+                                            departmentName = selectedDept?.nameBn ?: selectedDeptId,
+                                            yearNumber = yearNumber,
+                                            subjectName = finalSubject,
+                                            courseCode = courseCode.trim(),
+                                            title = title.trim(),
+                                            category = category,
+                                            description = description.trim(),
+                                            pdfUrl = pdfUrl.trim(),
+                                            localFileName = localFileName,
+                                            coverImageUrl = coverUrl.trim(),
+                                            pageCount = existingPageCount,
+                                            fileSizeBytes = existingFileSizeBytes,
+                                            status = status,
+                                            titleEn = titleEn.trim(),
+                                            storagePath = storagePath.trim(),
+                                            chapterCount = chapterCountInput.toLongOrNull() ?: 0L
+                                        ),
+                                        pickedPdfUri
+                                    )
+                                    editingId = ""
+                                    title = ""
+                                    titleEn = ""
+                                    subjectName = ""
+                                    courseCode = ""
+                                    chapterCountInput = ""
+                                    description = ""
+                                    pdfUrl = ""
+                                    storagePath = ""
+                                    localFileName = ""
+                                    existingPageCount = 0L
+                                    existingFileSizeBytes = 0L
+                                    coverUrl = ""
+                                    pickedPdfUri = null
+                                    pickedPdfName = ""
+                                    pickedPdfSizeBytes = 0L
+                                },
+                                enabled = title.isNotBlank() && uploadProgress == null && !sizeTooLarge && !publishValidationBlocked,
+                                modifier = Modifier
+                                    .weight(1.8f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("admin_save_pdf_button")
+                            ) {
+                                Icon(Icons.Default.CloudUpload, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(if (status == "published") "সংরক্ষণ ও প্রকাশ করুন" else "ড্রাফট হিসেবে সংরক্ষণ করুন")
+                            }
                         }
                     }
                 }
             }
 
             item {
-                SectionHeader(title = "বিদ্যমান PDF তালিকা (${pdfs.size})")
+                SectionHeader(title = "বিদ্যমান বই ও PDF তালিকা (${pdfs.size})")
             }
 
             items(pdfs, key = { it.id }) { item ->
@@ -1658,8 +2023,17 @@ fun AdminPdfUploadScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        if (item.coverImageUrl.isNotBlank()) {
+                            CollegeImage(
+                                imageSource = item.coverImageUrl,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(width = 44.dp, height = 60.dp).clip(RoundedCornerShape(8.dp))
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
@@ -1674,8 +2048,19 @@ fun AdminPdfUploadScreen(
                                     )
                                 }
                             }
+                            if (item.titleEn.isNotBlank()) {
+                                Text(
+                                    text = item.titleEn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
-                                text = "${item.departmentName} • Year ${item.yearNumber} • ${item.category}",
+                                text = "${item.departmentName} • Year ${item.yearNumber} • ${item.category}" +
+                                    (if (item.courseCode.isNotBlank()) " • কোড: ${item.courseCode}" else "") +
+                                    (if (item.chapterCount > 0) " • ${item.chapterCount} অধ্যায়" else ""),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1687,10 +2072,20 @@ fun AdminPdfUploadScreen(
                             subjectName = item.subjectName
                             courseCode = item.courseCode
                             title = item.title
+                            titleEn = item.titleEn
+                            chapterCountInput = if (item.chapterCount > 0L) item.chapterCount.toString() else ""
                             category = item.category
                             description = item.description
                             pdfUrl = item.pdfUrl
+                            storagePath = item.storagePath
+                            localFileName = item.localFileName
+                            existingPageCount = item.pageCount
+                            existingFileSizeBytes = item.fileSizeBytes
+                            coverUrl = item.coverImageUrl
                             status = item.status
+                            pickedPdfUri = null
+                            pickedPdfName = ""
+                            pickedPdfSizeBytes = 0L
                         }) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit PDF")
                         }

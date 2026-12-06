@@ -33,25 +33,33 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -87,10 +95,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.core.CollegeImage
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.catalog.NuHonoursBookCatalog
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
+import com.example.data.model.AppBrandingConfig
 import com.example.data.model.Chapter
 import com.example.data.model.Department
 import com.example.data.model.DeveloperProfileConfig
@@ -146,9 +156,14 @@ fun HomeDashboardScreen(
     campusUnreadCount: Int = 0,
     onCampusBookClick: () -> Unit = {},
     onFootballCenterClick: () -> Unit = {},
-    onExamResultsClick: () -> Unit = {}
+    onExamResultsClick: () -> Unit = {},
+    onJobCircularsClick: () -> Unit = {},
+    onNewsAndGkClick: () -> Unit = {},
+    onDailyToolsClick: (Int) -> Unit = {},
+    appBranding: AppBrandingConfig = AppBrandingConfig()
 ) {
     val studentName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "NU Student"
+    val resolvedAppName = appBranding.appName.ifBlank { "Honours Solution" }
     val recentPdfs = remember(pdfs, recentPdfIds) {
         recentPdfIds.mapNotNull { id -> pdfs.firstOrNull { it.id == id } }
     }
@@ -175,18 +190,34 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_honours_emblem),
-                        contentDescription = "Honours Solution Logo",
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
+                    if (appBranding.appLogoUrl.isNotBlank()) {
+                        CollegeImage(
+                            imageSource = appBranding.appLogoUrl,
+                            contentDescription = "$resolvedAppName Logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .testTag("home_app_logo")
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_honours_emblem),
+                            contentDescription = "$resolvedAppName Logo",
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .testTag("home_app_logo")
+                        )
+                    }
                     Column {
                         Text(
-                            text = "Honours Solution",
+                            text = resolvedAppName,
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("home_app_name")
                         )
                         Text(
                             text = "স্বাগতম, $studentName • Year ${profile?.selectedYear ?: 1L}",
@@ -569,6 +600,162 @@ fun HomeDashboardScreen(
             }
         }
 
+        // Job Circulars & Career Hub Card
+        item {
+            Card(
+                onClick = onJobCircularsClick,
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF064E3B)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_job_circulars_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(Color(0xFF064E3B), Emerald600)))
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        color = Gold500.copy(alpha = 0.24f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Work,
+                                contentDescription = "চাকুরীর সার্কুলার",
+                                tint = Gold500,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "চাকুরীর সার্কুলার ও ক্যারিয়ার হাব",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Gold500
+                            ) {
+                                Text(
+                                    text = "LIVE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Navy900,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "সরকারি/বিসিএস/ব্যাংক লাইভ সার্কুলার, টেলিটক পোর্টাল, বয়স হিসাব ও CV নির্মাতা",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.92f)
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "চাকুরীর সার্কুলার খুলুন",
+                        tint = Gold500
+                    )
+                }
+            }
+        }
+
+        // Daily Engagement Row: Live News & GK + Everyday Super-Tools
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Card(
+                    onClick = onNewsAndGkClick,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, Navy700.copy(alpha = 0.25f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_news_gk_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Newspaper, contentDescription = "সংবাদ ও GK", tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Text(
+                            text = "তাজা সংবাদ ও GK",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "BBC বাংলা, ইতিহাস ও বিসিএস কুইজ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Card(
+                    onClick = { onDailyToolsClick(0) },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, Gold500.copy(alpha = 0.45f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_daily_tools_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = Gold500.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.WbSunny, contentDescription = "দৈনন্দিন সুপার-টুলস", tint = Gold500)
+                            }
+                        }
+                        Text(
+                            text = "দৈনন্দিন সুপার-টুলস",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "নামাজ, আবহাওয়া, মুদ্রা ও ৭৫% হাজিরা",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
         // Sujat Ali Honours College, Pingna Portal Card
         item {
             Card(
@@ -848,9 +1035,15 @@ fun HomeDashboardScreen(
                 Triple("Notes & Books", Icons.Default.MenuBook, onPdfLibraryClick),
                 Triple("Model Test", Icons.Default.Timer, onModelTestClick),
                 Triple("MCQ Practice", Icons.Default.Quiz, onMcqPracticeClick),
+                Triple("পোমোডোরো ও রুটিন", Icons.Default.Timer) { onDailyToolsClick(1) },
+                Triple("৭৫% ক্লাস হাজিরা", Icons.Default.School) { onDailyToolsClick(2) },
+                Triple("জরুরি হেল্পলাইন", Icons.Default.SupportAgent) { onDailyToolsClick(3) },
+                Triple("আয়-ব্যয় ও মেস হিসাব", Icons.Default.AccountBalanceWallet) { onDailyToolsClick(4) },
+                Triple("EMI, জমি ও স্বাস্থ্য", Icons.Default.Calculate) { onDailyToolsClick(4) },
+                Triple("নোটপ্যাড ও আবেদনপত্র", Icons.Default.EditNote) { onDailyToolsClick(5) },
+                Triple("BCS ভোকাবুলারি", Icons.Default.Translate) { onDailyToolsClick(5) },
                 Triple("Bookmarks ($bookmarksCount)", Icons.Default.Bookmark, onBookmarksClick),
-                Triple("Downloads", Icons.Default.Download, onDownloadsClick),
-                Triple("Pol. Science", Icons.Default.School, onPoliticalScienceClick)
+                Triple("Downloads", Icons.Default.Download, onDownloadsClick)
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 tools.chunked(2).forEach { rowTools ->

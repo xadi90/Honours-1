@@ -1,0 +1,178 @@
+package com.example.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.core.PreferencesManager
+import com.example.data.catalog.SuperAppCatalog
+import com.example.data.model.AttendanceCourse
+import com.example.data.model.CurrencyRatesData
+import com.example.data.model.DistrictLocation
+import com.example.data.model.ExpenseEntry
+import com.example.data.model.ExpenseType
+import com.example.data.model.JobCircularItem
+import com.example.data.model.NewsArticleItem
+import com.example.data.model.OnThisDayEventItem
+import com.example.data.model.PrayerTimingsData
+import com.example.data.model.QuickNoteItem
+import com.example.data.model.StudyPlannerTask
+import com.example.data.model.UiState
+import com.example.data.model.WeatherForecastData
+import com.example.data.repository.SuperAppRepository
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SuperAppViewModel(
+    private val repo: SuperAppRepository,
+    private val prefs: PreferencesManager
+) : ViewModel() {
+
+    private val _liveJobs = MutableStateFlow<UiState<List<JobCircularItem>>>(UiState.Loading)
+    val liveJobs: StateFlow<UiState<List<JobCircularItem>>> = _liveJobs.asStateFlow()
+
+    private val _liveNews = MutableStateFlow<UiState<List<NewsArticleItem>>>(UiState.Loading)
+    val liveNews: StateFlow<UiState<List<NewsArticleItem>>> = _liveNews.asStateFlow()
+
+    private val _onThisDay = MutableStateFlow<UiState<List<OnThisDayEventItem>>>(UiState.Loading)
+    val onThisDay: StateFlow<UiState<List<OnThisDayEventItem>>> = _onThisDay.asStateFlow()
+
+    private val _weather = MutableStateFlow<UiState<WeatherForecastData>>(UiState.Loading)
+    val weather: StateFlow<UiState<WeatherForecastData>> = _weather.asStateFlow()
+
+    private val _prayerTimings = MutableStateFlow<UiState<PrayerTimingsData>>(UiState.Loading)
+    val prayerTimings: StateFlow<UiState<PrayerTimingsData>> = _prayerTimings.asStateFlow()
+
+    private val _currencyRates = MutableStateFlow<UiState<CurrencyRatesData>>(UiState.Loading)
+    val currencyRates: StateFlow<UiState<CurrencyRatesData>> = _currencyRates.asStateFlow()
+
+    val savedJobs: StateFlow<List<JobCircularItem>> = prefs.savedJobCirculars
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val studyTasks: StateFlow<List<StudyPlannerTask>> = prefs.studyTasks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val attendanceCourses: StateFlow<List<AttendanceCourse>> = prefs.attendanceCourses
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val totalFocusMinutes: StateFlow<Int> = prefs.totalFocusMinutes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
+    val preferredDistrictId: StateFlow<String> = prefs.preferredDistrictId
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), "dhaka")
+
+    val expenseEntries: StateFlow<List<ExpenseEntry>> = prefs.expenseEntries
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val quickNotes: StateFlow<List<QuickNoteItem>> = prefs.quickNotes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    fun refreshJobCirculars() {
+        viewModelScope.launch {
+            _liveJobs.value = UiState.Loading
+            repo.fetchLiveJobCirculars()
+                .onSuccess { _liveJobs.value = UiState.Success(it) }
+                .onFailure { _liveJobs.value = UiState.Error(it.message ?: "সার্কুলার লোড ব্যর্থ হয়েছে") }
+        }
+    }
+
+    fun refreshNewsAndGk() {
+        viewModelScope.launch {
+            _liveNews.value = UiState.Loading
+            _onThisDay.value = UiState.Loading
+            val newsDef = async { repo.fetchLiveNews() }
+            val wikiDef = async { repo.fetchOnThisDay() }
+            newsDef.await()
+                .onSuccess { _liveNews.value = UiState.Success(it) }
+                .onFailure { _liveNews.value = UiState.Error(it.message ?: "সংবাদ লোড ব্যর্থ হয়েছে") }
+            wikiDef.await()
+                .onSuccess { _onThisDay.value = UiState.Success(it) }
+                .onFailure { _onThisDay.value = UiState.Error(it.message ?: "ইতিহাস তথ্য পাওয়া যায়নি") }
+        }
+    }
+
+    fun refreshDailyUtilities(districtId: String) {
+        val district: DistrictLocation = SuperAppCatalog.bangladeshDistricts
+            .firstOrNull { it.id == districtId }
+            ?: SuperAppCatalog.bangladeshDistricts.first()
+
+        viewModelScope.launch {
+            _weather.value = UiState.Loading
+            _prayerTimings.value = UiState.Loading
+            _currencyRates.value = UiState.Loading
+
+            val wDef = async { repo.fetchWeather(district) }
+            val pDef = async { repo.fetchPrayerTimings(district) }
+            val cDef = async { repo.fetchCurrencyRates() }
+
+            wDef.await()
+                .onSuccess { _weather.value = UiState.Success(it) }
+                .onFailure { _weather.value = UiState.Error(it.message ?: "আবহাওয়া লোড হয়নি") }
+            pDef.await()
+                .onSuccess { _prayerTimings.value = UiState.Success(it) }
+                .onFailure { _prayerTimings.value = UiState.Error(it.message ?: "নামাজের সময় লোড হয়নি") }
+            cDef.await()
+                .onSuccess { _currencyRates.value = UiState.Success(it) }
+                .onFailure { _currencyRates.value = UiState.Error(it.message ?: "মুদ্রা হার পাওয়া যায়নি") }
+        }
+    }
+
+    fun selectDistrict(districtId: String) {
+        viewModelScope.launch {
+            prefs.setPreferredDistrictId(districtId)
+            refreshDailyUtilities(districtId)
+        }
+    }
+
+    fun toggleSaveJob(item: JobCircularItem) {
+        viewModelScope.launch { prefs.toggleSaveJobCircular(item) }
+    }
+
+    fun addStudyTask(title: String, subject: String) {
+        viewModelScope.launch { prefs.addStudyTask(title, subject) }
+    }
+
+    fun toggleStudyTask(taskId: String) {
+        viewModelScope.launch { prefs.toggleStudyTask(taskId) }
+    }
+
+    fun deleteStudyTask(taskId: String) {
+        viewModelScope.launch { prefs.deleteStudyTask(taskId) }
+    }
+
+    fun recordFocusMinutes(minutes: Int) {
+        viewModelScope.launch { prefs.addFocusMinutes(minutes) }
+    }
+
+    fun addAttendanceCourse(courseName: String) {
+        viewModelScope.launch { prefs.addAttendanceCourse(courseName) }
+    }
+
+    fun recordAttendance(courseId: String, present: Boolean) {
+        viewModelScope.launch { prefs.recordAttendance(courseId, present) }
+    }
+
+    fun deleteAttendanceCourse(courseId: String) {
+        viewModelScope.launch { prefs.deleteAttendanceCourse(courseId) }
+    }
+
+    fun addExpenseEntry(title: String, category: String, amount: Double, type: ExpenseType) {
+        viewModelScope.launch { prefs.addExpenseEntry(title, category, amount, type) }
+    }
+
+    fun deleteExpenseEntry(entryId: String) {
+        viewModelScope.launch { prefs.deleteExpenseEntry(entryId) }
+    }
+
+    fun addQuickNote(title: String, body: String, tag: String) {
+        viewModelScope.launch { prefs.addQuickNote(title, body, tag) }
+    }
+
+    fun deleteQuickNote(noteId: String) {
+        viewModelScope.launch { prefs.deleteQuickNote(noteId) }
+    }
+}
+

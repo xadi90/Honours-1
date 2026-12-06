@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.example.core.formatAudioDuration
 import com.example.core.formatBlockRemainingTime
@@ -110,7 +111,7 @@ class ChatRepositoryUnitTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w411dp-h915dp")
 class UserChatUiRobolectricTest {
 
     @get:Rule
@@ -232,6 +233,7 @@ class UserChatUiRobolectricTest {
             }
         }
 
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_room_partner_name").assertIsDisplayed()
         composeRule.onNodeWithText("টাইপ করছে...").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_reply_preview").assertIsDisplayed()
@@ -315,8 +317,8 @@ class UserChatUiRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_group_name_input").performTextInput("অনার্স ১ম বর্ষ গ্রুপ")
         composeRule.onNodeWithTag("chat_group_desc_input").performTextInput("নোটস ও আলোচনা")
-        composeRule.onNodeWithTag("chat_group_member_u2").performClick()
-        composeRule.onNodeWithTag("chat_group_member_u3").performClick()
+        composeRule.onNodeWithTag("chat_group_member_u2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("chat_group_member_u3").performScrollTo().performClick()
         composeRule.onNodeWithTag("chat_group_create_confirm_button").performClick()
 
         assertEquals("অনার্স ১ম বর্ষ গ্রুপ", createdGroupName)
@@ -365,7 +367,7 @@ class UserChatUiRobolectricTest {
 
         composeRule.onNodeWithTag("chat_tab_groups").performClick()
         composeRule.onNodeWithTag("chat_public_group_grp_public_1").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_join_group_grp_public_1").performClick()
+        composeRule.onNodeWithTag("chat_join_group_grp_public_1").performScrollTo().performClick()
         assertEquals("grp_public_1", joinedGroupId)
     }
 

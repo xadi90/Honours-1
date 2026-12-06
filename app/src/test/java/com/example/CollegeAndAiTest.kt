@@ -69,7 +69,7 @@ class AiFallbackUnitTest {
 }
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w411dp-h915dp")
 class SujatAliCollegeRobolectricTest {
 
     @get:Rule
@@ -194,6 +194,8 @@ class SujatAliCollegeRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("college_hero_image", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("college_content_list")
+            .performScrollToNode(hasTestTag("college_tab_info_sections"))
         composeRule.onNodeWithTag("college_tab_info_sections").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("college_content_list")
@@ -232,6 +234,8 @@ class SujatAliCollegeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("college_content_list")
+            .performScrollToNode(hasTestTag("college_tab_student_feed"))
         composeRule.onNodeWithTag("college_tab_student_feed").assertIsDisplayed()
         composeRule.onNodeWithTag("college_content_list")
             .performScrollToNode(hasTestTag("college_post_card_post_1"))
