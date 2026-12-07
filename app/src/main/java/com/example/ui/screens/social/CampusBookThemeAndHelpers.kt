@@ -592,7 +592,7 @@ internal fun CampusFullscreenImageDialog(
 
 internal fun shareCampusPostExternally(context: Context, post: CollegePost) {
     val body = buildString {
-        append("CampusBook • Honours Solution\n")
+        append("CampusBook • Solución\n")
         append("${post.authorName.ifBlank { "শিক্ষার্থী" }} (${post.authorDept})\n\n")
         if (post.text.isNotBlank()) {
             append(post.text.trim())

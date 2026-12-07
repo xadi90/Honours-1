@@ -155,5 +155,11 @@ class SuperHubAndBrandingUnitTest {
         assertEquals("Solución", loaded.appName)
         assertEquals("Digital NU Super App", loaded.appTagline)
         assertEquals("https://example.com/logo.png", loaded.appLogoUrl)
+
+        AppBrandingCache.save(context, AppBrandingConfig(appName = "", appTagline = "", appLogoUrl = ""))
+        val fallback = AppBrandingCache.load(context)
+        assertEquals("Solución", fallback.appName)
+        assertEquals("Learn • Solve • Excel", fallback.appTagline)
+        assertNotNull(context.resources.getDrawable(R.drawable.ic_solucion_logo, null))
     }
 }

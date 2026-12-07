@@ -245,7 +245,7 @@ object EmailOtpService {
                 .put("otp_code", otpCode)
                 .put("passcode", otpCode)
                 .put("code", otpCode)
-                .put("app_name", "Honours Solution")
+                .put("app_name", "Solución")
                 .put("expires_minutes", "5")
 
             val payload = JSONObject()

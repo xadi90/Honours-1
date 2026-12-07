@@ -165,7 +165,7 @@ fun HomeDashboardScreen(
     appBranding: AppBrandingConfig = AppBrandingConfig()
 ) {
     val studentName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "NU Student"
-    val resolvedAppName = appBranding.appName.ifBlank { "Honours Solution" }
+    val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
     val recentPdfs = remember(pdfs, recentPdfIds) {
         recentPdfIds.mapNotNull { id -> pdfs.firstOrNull { it.id == id } }
     }
@@ -204,7 +204,7 @@ fun HomeDashboardScreen(
                         )
                     } else {
                         Image(
-                            painter = painterResource(id = R.drawable.ic_honours_emblem),
+                            painter = painterResource(id = R.drawable.ic_solucion_logo),
                             contentDescription = "$resolvedAppName Logo",
                             modifier = Modifier
                                 .size(46.dp)
@@ -1434,7 +1434,7 @@ fun GlobalSearchScreen(
     onChapterClick: (String, String) -> Unit,
     onPdfClick: (String) -> Unit,
     onAskAiClick: (String) -> Unit,
-    appName: String = "Honours Solution"
+    appName: String = "Solución"
 ) {
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }

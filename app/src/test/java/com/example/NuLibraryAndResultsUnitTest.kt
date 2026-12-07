@@ -151,8 +151,8 @@ class NuLibraryAndResultsUnitTest {
         assertEquals("books/admin_pdf_001/book.pdf", customPdf.storagePath)
 
         val defaultBranding = com.example.data.model.AppBrandingConfig()
-        assertEquals("Honours Solution", defaultBranding.appName)
-        assertTrue(defaultBranding.appTagline.isNotBlank())
+        assertEquals("Solución", defaultBranding.appName)
+        assertEquals("Learn • Solve • Excel", defaultBranding.appTagline)
     }
 }
 

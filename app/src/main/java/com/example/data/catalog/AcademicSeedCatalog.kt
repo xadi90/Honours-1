@@ -402,8 +402,8 @@ object AcademicSeedCatalog {
     val starterAnnouncements: List<Announcement> = listOf(
         Announcement(
             id = "ann_welcome",
-            title = "Honours Solution-এ স্বাগতম!",
-            body = "জাতীয় বিশ্ববিদ্যালয়ের রাষ্ট্রবিজ্ঞান অনার্স ১ম–৪র্থ বর্ষের সমাধান, AI প্রশ্ন সমাধান এবং সকল বিভাগের PDF লাইব্রেরি এখন হাতের মুঠোয়। এডমিন প্যানেল থেকে যাচাইকৃত সিলেবাস ও PDF আপলোড করুন।",
+            title = "Solución-এ স্বাগতম! (Learn • Solve • Excel)",
+            body = "Solución অল-ইন-ওয়ান AI সুপার-অ্যাপে স্বাগতম! জাতীয় বিশ্ববিদ্যালয়ের সকল অনার্স বিভাগের PDF বই, Solución AI ব্রেইন টিউটর, ক্যারিয়ার, ফাইন্যান্স, হেলথ ও দৈনন্দিন স্মার্ট টুলস এখন এক অ্যাপে।",
             tag = "Welcome",
             pinned = true
         )

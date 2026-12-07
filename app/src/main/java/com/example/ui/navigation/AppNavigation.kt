@@ -560,7 +560,7 @@ private fun MainAuthenticatedShell(
     }
 
     if (showExitDialog) {
-        val exitTitleName = appBranding.appName.ifBlank { "Honours Solution" }
+        val exitTitleName = appBranding.appName.ifBlank { "Solución" }
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
             title = { Text("$exitTitleName বন্ধ করবেন?") },
@@ -614,23 +614,21 @@ private fun MainAuthenticatedShell(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (appBranding.appLogoUrl.isNotBlank()) {
-                            CollegeImage(
-                                imageSource = appBranding.appLogoUrl,
-                                contentDescription = appBranding.appName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
-                            )
-                        }
+                        com.example.core.AppBrandLogoImage(
+                            branding = appBranding,
+                            contentDescription = appBranding.appName.ifBlank { "Solución" },
+                            cornerRadius = 10.dp,
+                            modifier = Modifier.size(44.dp)
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = appBranding.appName.ifBlank { "Honours Solution" },
+                                text = appBranding.appName.ifBlank { "Solución" },
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = appBranding.appTagline.ifBlank { "National University, Bangladesh" },
+                                text = appBranding.appTagline.ifBlank { "Learn • Solve • Excel" },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -908,7 +906,7 @@ private fun MainAuthenticatedShell(
                                 }
                             },
                             onAskAiClick = { q -> navigateToAiSolverWithPrompt(q) },
-                            appName = appBranding.appName.ifBlank { "Honours Solution" }
+                            appName = appBranding.appName.ifBlank { "Solución" }
                         )
                     }
 

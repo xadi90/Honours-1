@@ -90,7 +90,7 @@ object UpdateChecker {
                 releaseNotes = remoteNotes.orEmpty(),
                 downloadUrl = url,
                 updateAvailable = isNewer,
-                sourceLabel = "Official Honours Solution Server",
+                sourceLabel = "Official Solución Server",
                 forceUpdate = remoteForceUpdate && isNewer
             )
         }
@@ -228,7 +228,7 @@ object UpdateChecker {
             .replace(Regex("[^a-zA-Z0-9._\\-]"), "_")
             .trim('.', '_', '-')
             .ifBlank { "latest" }
-        return "HonoursSolution-v$cleanVersion.apk"
+        return "Solucion-v$cleanVersion.apk"
     }
 
     /**
@@ -252,7 +252,7 @@ object UpdateChecker {
                 ?: return openApkDownloadExternally(context, cleanUrl)
 
             val request = DownloadManager.Request(Uri.parse(cleanUrl)).apply {
-                setTitle("Honours Solution ($fileName)")
+                setTitle("Solución ($fileName)")
                 setDescription("নতুন অ্যাপ আপডেট ডাউনলোড হচ্ছে...")
                 setMimeType("application/vnd.android.package-archive")
                 addRequestHeader("Accept", "application/vnd.android.package-archive, application/octet-stream, */*")

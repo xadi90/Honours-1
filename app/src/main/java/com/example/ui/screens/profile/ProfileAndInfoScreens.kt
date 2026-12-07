@@ -300,7 +300,7 @@ fun ProfileScreen(
     onOpenBuyLimit: () -> Unit = {},
     appBranding: AppBrandingConfig = AppBrandingConfig()
 ) {
-    val resolvedAppName = appBranding.appName.ifBlank { "Honours Solution" }
+    val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
     var nameInput by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
     var selectedYear by remember(profile?.selectedYear) { mutableLongStateOf(profile?.selectedYear ?: 1L) }
     var selectedDeptId by remember(profile?.selectedDepartmentId) { mutableStateOf(profile?.selectedDepartmentId ?: "political_science") }
@@ -791,8 +791,8 @@ fun AboutDeveloperScreen(
     appBranding: AppBrandingConfig = AppBrandingConfig()
 ) {
     val context = LocalContext.current
-    val resolvedAppName = appBranding.appName.ifBlank { "Honours Solution" }
-    val resolvedTagline = appBranding.appTagline.ifBlank { "National University (NU), Bangladesh" }
+    val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
+    val resolvedTagline = appBranding.appTagline.ifBlank { "Learn • Solve • Excel" }
 
     Column(
         modifier = Modifier
@@ -884,7 +884,7 @@ fun AboutDeveloperScreen(
                                 onClick = {
                                     runCatching {
                                         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${developerProfile.email.trim()}")).apply {
-                                            putExtra(Intent.EXTRA_SUBJECT, "Honours Solution — Feedback / Support")
+                                            putExtra(Intent.EXTRA_SUBJECT, "Solución — Feedback / Support")
                                         }
                                         context.startActivity(intent)
                                     }

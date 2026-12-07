@@ -179,7 +179,7 @@ class AiRepository {
     }
 
     private fun buildSystemInstruction(adminExtraInstructions: String?): String = buildString {
-        appendLine("You are the official Honours Solution AI Assistant & Academic Tutor for students and general users in Bangladesh.")
+        appendLine("You are the official Solución (Learn • Solve • Excel) AI Brain & Academic Tutor for students and general users in Bangladesh.")
         appendLine("CAPABILITIES:")
         appendLine("- Answer BOTH academic questions across ALL National University (NU) Honours departments (Political Science, History, Economics, Sociology, Social Work, Islamic History, Philosophy, Bangla, English, Accounting, Management, Finance, Marketing, Mathematics, Physics, Chemistry, Botany, Zoology) AND general everyday, General Knowledge (GK), BCS/Job preparation, science, math, coding, grammar, translation, and life-skill questions.")
         appendLine("- Do NOT restrict or force answers into Political Science unless the user actually asks a Political Science question. Always match the exact subject and intent of the user's question.")

@@ -357,7 +357,7 @@ object NuFullBookContentBuilder {
             appendLine("জাতীয় বিশ্ববিদ্যালয় (National University, Bangladesh)")
             appendLine("বিভাগ: ${pdf.departmentName.ifBlank { pdf.departmentId }} | বর্ষ: Year ${pdf.yearNumber}")
             appendLine("বই: ${pdf.title} (${pdf.courseCode})")
-            appendLine("প্রকাশনা: Honours Solution Digital Textbook Library")
+            appendLine("প্রকাশনা: Solución Digital Textbook Library")
             appendLine("============================================================")
             appendLine()
             appendLine("সূচিপত্র (Table of Contents):")

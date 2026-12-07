@@ -221,7 +221,7 @@ object PdfUtils {
     suspend fun exportAnswerToPdf(context: Context, answer: StructuredAiAnswer): File =
         withContext(Dispatchers.IO) {
             val content = buildString {
-                appendLine("Honours Solution — AI Academic Answer")
+                appendLine("Solución — AI Academic Answer")
                 appendLine("Subject: ${answer.subjectName} | ${answer.yearLabel} | ${answer.answerLength}")
                 appendLine()
                 appendLine("প্রশ্ন / Question:")
@@ -260,7 +260,7 @@ object PdfUtils {
             )
             writeFormattedPdf(
                 outFile = outFile,
-                headerTitle = "Honours Solution • National University",
+                headerTitle = "Solución • Learn • Solve • Excel",
                 subHeader = "${answer.subjectName} (${answer.yearLabel})",
                 bodyText = content
             )
@@ -382,7 +382,7 @@ object PdfUtils {
 
             canvas.drawLine(margin, pageHeight - 36f, pageWidth - margin, pageHeight - 36f, rulePaint)
             canvas.drawText(
-                "Honours Solution Digital Library • Page $pageNumber",
+                "Solución Digital Library • Page $pageNumber",
                 margin,
                 pageHeight - 22f,
                 footerPaint

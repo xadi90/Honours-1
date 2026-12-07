@@ -105,7 +105,11 @@ fun SplashScreen(onFinished: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Navy900, Navy800, Navy700)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Navy900, Navy800, com.example.ui.theme.RoyalBlue600)
+                )
+            )
             .statusBarsPadding()
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
@@ -114,36 +118,46 @@ fun SplashScreen(onFinished: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(32.dp)
         ) {
-            com.example.core.AppBrandLogoImage(
-                branding = initialBranding,
-                contentDescription = "${initialBranding.appName} Logo",
-                cornerRadius = 28.dp,
+            Surface(
+                shape = RoundedCornerShape(30.dp),
+                color = Color.White,
+                shadowElevation = 14.dp,
                 modifier = Modifier
-                    .size(116.dp)
+                    .size(124.dp)
                     .scale(scale.value)
-            )
+            ) {
+                com.example.core.AppBrandLogoImage(
+                    branding = initialBranding,
+                    contentDescription = "${initialBranding.appName} Logo",
+                    cornerRadius = 30.dp,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(24.dp))
             AnimatedVisibility(visible = showText, enter = fadeIn()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = initialBranding.appName.ifBlank { "Honours Solution" },
+                        text = initialBranding.appName.ifBlank { "Solución" },
                         style = MaterialTheme.typography.displaySmall,
                         color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = initialBranding.appTagline.ifBlank { "Learn • Solve • Excel" },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Gold500,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = initialBranding.appTagline.ifBlank { "National University (NU), Bangladesh" },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Gold500,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "রাষ্ট্রবিজ্ঞান অনার্স ১ম–৪র্থ বর্ষ, সকল বিভাগের PDF ও ১০০+ সুপার-টুলস",
+                        text = "AI সুপার-অ্যাপ • অনার্স সকল বিভাগের PDF লাইব্রেরি, ক্যারিয়ার ও ডেইলি স্মার্ট টুলস",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = Color.White.copy(alpha = 0.88f),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -369,7 +383,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = authBranding.appName.ifBlank { "Honours Solution" },
+                        text = authBranding.appName.ifBlank { "Solución" },
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -377,14 +391,14 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = authBranding.appTagline.ifBlank { "National University, Bangladesh" },
+                        text = authBranding.appTagline.ifBlank { "Learn • Solve • Excel" },
                         style = MaterialTheme.typography.labelLarge,
                         color = Gold500,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Sign in with Google to access NU Honours solutions, Gemini AI Question Solver, All-Departments PDF Library, and 100+ Daily Super-Tools.",
+                        text = "Sign in with Google to unlock Solución AI Brain, NU Honours All-Department PDF Library, Career Hub, Football Live & Daily Super-Tools.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.86f),
                         textAlign = TextAlign.Center
@@ -571,7 +585,7 @@ fun FirebaseConfigErrorScreen(onRetry: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = errBranding.appName.ifBlank { "Honours Solution" },
+                text = errBranding.appName.ifBlank { "Solución" },
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )

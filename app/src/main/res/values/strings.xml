@@ -1,7 +1,8 @@
 <resources>
-    <string name="app_name">Honours Solution</string>
+    <string name="app_name">Solución</string>
+    <string name="app_tagline">Learn • Solve • Excel</string>
     <string name="university_name">National University, Bangladesh</string>
-    <string name="tagline_bn">জাতীয় বিশ্ববিদ্যালয়ের অনার্স শিক্ষার্থীদের স্মার্ট একাডেমিক সমাধান</string>
+    <string name="tagline_bn">Solución — Learn • Solve • Excel | AI লার্নিং, সকল অনার্স PDF ও স্মার্ট ডেইলি সুপার-অ্যাপ</string>
     <string name="nav_home">Home</string>
     <string name="nav_ai_tutor">AI Tutor</string>
     <string name="nav_pdf_library">PDF Library</string>

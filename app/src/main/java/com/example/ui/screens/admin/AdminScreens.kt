@@ -1079,7 +1079,7 @@ fun AdminDashboardScreen(
                                     )
                                 } else {
                                     Image(
-                                        painter = painterResource(id = R.drawable.ic_honours_emblem),
+                                        painter = painterResource(id = R.drawable.ic_solucion_logo),
                                         contentDescription = "Default App Logo",
                                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
                                     )
@@ -1144,7 +1144,7 @@ fun AdminDashboardScreen(
                             onClick = {
                                 onSaveAppBranding(
                                     AppBrandingConfig(
-                                        appName = brandAppName.trim().ifBlank { "Honours Solution" },
+                                        appName = brandAppName.trim().ifBlank { "Solución" },
                                         appTagline = brandTagline.trim(),
                                         appLogoUrl = brandLogoUrl.trim()
                                     )
@@ -1163,7 +1163,7 @@ fun AdminDashboardScreen(
                         OutlinedButton(
                             onClick = {
                                 val currentBrand = AppBrandingConfig(
-                                    appName = brandAppName.trim().ifBlank { "Honours Solution" },
+                                    appName = brandAppName.trim().ifBlank { "Solución" },
                                     appTagline = brandTagline.trim(),
                                     appLogoUrl = brandLogoUrl.trim()
                                 )

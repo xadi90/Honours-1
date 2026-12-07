@@ -30,7 +30,7 @@ enum class AppThemeMode(val key: String, val label: String) {
 }
 
 private val HonoursLightColorScheme = lightColorScheme(
-    primary = Navy800,
+    primary = RoyalBlue600,
     onPrimary = Color.White,
     primaryContainer = Navy100,
     onPrimaryContainer = Navy900,
@@ -88,6 +88,13 @@ val HonoursShapes = Shapes(
     large = RoundedCornerShape(22.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
+
+@Composable
+fun SolucionTheme(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    dynamicColor: Boolean = false,
+    content: @Composable () -> Unit
+) = HonoursSolutionTheme(themeMode = themeMode, dynamicColor = dynamicColor, content = content)
 
 @Composable
 fun HonoursSolutionTheme(

@@ -46,9 +46,9 @@ object AppBrandingCache {
         if (!initialized) {
             val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             val loaded = AppBrandingConfig(
-                appName = prefs.getString(KEY_APP_NAME, null)?.takeIf { it.isNotBlank() } ?: "Honours Solution",
-                appTagline = prefs.getString(KEY_APP_TAGLINE, null)?.takeIf { it.isNotBlank() }
-                    ?: "National University, Bangladesh",
+                appName = prefs.getString(KEY_APP_NAME, null)?.takeIf { it.isNotBlank() && it != "Honours Solution" } ?: "Solución",
+                appTagline = prefs.getString(KEY_APP_TAGLINE, null)?.takeIf { it.isNotBlank() && it != "National University, Bangladesh" }
+                    ?: "Learn • Solve • Excel",
                 appLogoUrl = prefs.getString(KEY_APP_LOGO_URL, "") ?: ""
             )
             _cachedBranding.value = loaded
@@ -59,8 +59,8 @@ object AppBrandingCache {
 
     fun save(context: Context, config: AppBrandingConfig) {
         val sanitized = AppBrandingConfig(
-            appName = config.appName.trim().ifBlank { "Honours Solution" },
-            appTagline = config.appTagline.trim().ifBlank { "National University, Bangladesh" },
+            appName = config.appName.trim().ifBlank { "Solución" },
+            appTagline = config.appTagline.trim().ifBlank { "Learn • Solve • Excel" },
             appLogoUrl = config.appLogoUrl.trim()
         )
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -91,7 +91,7 @@ fun AppBrandLogoImage(
         )
     } else {
         Image(
-            painter = painterResource(id = R.drawable.ic_honours_emblem),
+            painter = painterResource(id = R.drawable.ic_solucion_logo),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = clippedModifier
@@ -107,7 +107,7 @@ suspend fun requestPinCustomBrandingShortcut(
         if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) {
             error("আপনার ফোনের লঞ্চারটি কাস্টম হোম স্ক্রিন শর্টকাট সমর্থন করছে না।")
         }
-        val safeName = branding.appName.trim().ifBlank { "Honours Solution" }.take(28)
+        val safeName = branding.appName.trim().ifBlank { "Solución" }.take(28)
         val bitmap = decodeBrandingBitmapForShortcut(context, branding.appLogoUrl)
         val icon = if (bitmap != null) {
             IconCompat.createWithBitmap(bitmap)
@@ -159,7 +159,7 @@ private fun decodeBrandingBitmapForShortcut(context: Context, logoUrl: String): 
         }.getOrNull()
 
         else -> runCatching {
-            BitmapFactory.decodeResource(context.resources, R.drawable.ic_honours_emblem)
+            BitmapFactory.decodeResource(context.resources, R.drawable.ic_solucion_logo)
         }.getOrNull()
     } ?: return null
 

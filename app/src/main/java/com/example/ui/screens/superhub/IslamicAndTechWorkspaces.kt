@@ -262,7 +262,7 @@ fun TechIctToolWorkspace(toolId: String) {
         }
 
         "base64_url_tool" -> {
-            var raw by remember { mutableStateOf("Honours Solution BD") }
+            var raw by remember { mutableStateOf("Solución Super App") }
             val b64 = Base64.encodeToString(raw.toByteArray(), Base64.NO_WRAP)
             val urlEnc = SuperToolsEngine.encodeUrlSafe(raw)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -273,7 +273,7 @@ fun TechIctToolWorkspace(toolId: String) {
         }
 
         "json_formatter" -> {
-            var jsonIn by remember { mutableStateOf("""{"app":"Honours Solution","features":100,"active":true}""") }
+            var jsonIn by remember { mutableStateOf("""{"app":"Solución","tagline":"Learn • Solve • Excel","active":true}""") }
             val formatted = SuperToolsEngine.formatAndValidateJson(jsonIn)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = jsonIn, onValueChange = { jsonIn = it }, label = { Text("JSON লিখুন বা পেস্ট করুন") }, minLines = 3, modifier = Modifier.fillMaxWidth())

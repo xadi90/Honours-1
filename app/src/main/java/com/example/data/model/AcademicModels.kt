@@ -242,9 +242,9 @@ data class BookmarkItem(
 @IgnoreExtraProperties
 data class DeveloperProfileConfig(
     val name: String = "Xadi Ahmed",
-    val tagline: String = "জাতীয় বিশ্ববিদ্যালয়",
-    val departmentFocus: String = "Political Science (অনার্স ১ম–৪র্থ বর্ষ)",
-    val bio: String = "জাতীয় বিশ্ববিদ্যালয়ের রাষ্ট্রবিজ্ঞান অনার্স ১ম থেকে ৪র্থ বর্ষের শিক্ষার্থীদের জন্য আধুনিক একাডেমিক সহায়িকা, AI প্রশ্ন সমাধান এবং সকল বিভাগের PDF লাইব্রেরি।",
+    val tagline: String = "Learn • Solve • Excel",
+    val departmentFocus: String = "Solución AI Super App • NU Honours & Daily Intelligence",
+    val bio: String = "Solución (Learn • Solve • Excel) — জাতীয় বিশ্ববিদ্যালয়ের সকল অনার্স বিভাগের ডিজিটাল বই, Solución AI ব্রেইন টিউটর, ক্যারিয়ার, ফাইন্যান্স, হেলথ এবং দৈনন্দিন স্মার্ট টুলসের অল-ইন-ওয়ান প্ল্যাটফর্ম।",
     val phone: String = "01878864913",
     val email: String = "xadiahmed23@gmail.com",
     val websiteUrl: String = "https://honours-solution.pages.dev",
@@ -254,8 +254,8 @@ data class DeveloperProfileConfig(
 @Keep
 @IgnoreExtraProperties
 data class AppBrandingConfig(
-    val appName: String = "Honours Solution",
-    val appTagline: String = "National University, Bangladesh",
+    val appName: String = "Solución",
+    val appTagline: String = "Learn • Solve • Excel",
     val appLogoUrl: String = ""
 )
 

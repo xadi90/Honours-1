@@ -2,21 +2,25 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary Academic Navy Palette
-val Navy900 = Color(0xFF0A192F)
-val Navy800 = Color(0xFF0F2744)
-val Navy700 = Color(0xFF173A63)
-val Navy600 = Color(0xFF1E4D82)
-val Navy100 = Color(0xFFD9E6F7)
-val Navy50 = Color(0xFFEEF4FC)
+// Primary Brand Navy & Solución Royal Blue Palette
+val Navy900 = Color(0xFF06152B)
+val Navy800 = Color(0xFF0C2447)
+val Navy700 = Color(0xFF14386B)
+val Navy600 = Color(0xFF1D4ED8)
+val RoyalBlue600 = Color(0xFF0052CC)
+val RoyalBlue500 = Color(0xFF007BFF)
+val SkyBlue400 = Color(0xFF1C99FB)
+val Navy100 = Color(0xFFDCEAFF)
+val Navy50 = Color(0xFFF0F6FF)
 
-// Academic Gold / Amber Accent
+// Solución Golden Bulb / Ribbon Accent
 val Gold600 = Color(0xFFD97706)
 val Gold500 = Color(0xFFF59E0B)
+val Gold400 = Color(0xFFFBBF24)
 val Gold200 = Color(0xFFFDE68A)
 val Gold50 = Color(0xFFFFFBEB)
 
-// Emerald Academic Success & Teal
+// Emerald Success & Teal
 val Emerald600 = Color(0xFF059669)
 val Emerald100 = Color(0xFFD1FAE5)
 val Teal600 = Color(0xFF0D9488)
