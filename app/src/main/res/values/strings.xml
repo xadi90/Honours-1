@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">Solución</string>
-    <string name="app_tagline">Learn • Solve • Excel</string>
-    <string name="university_name">National University, Bangladesh</string>
-    <string name="tagline_bn">Solución — Learn • Solve • Excel | AI লার্নিং, সকল অনার্স PDF ও স্মার্ট ডেইলি সুপার-অ্যাপ</string>
+    <string name="app_tagline">One App. Unlimited Intelligence.</string>
+    <string name="university_name">Solución AI Ecosystem</string>
+    <string name="tagline_bn">Solución — One App. Unlimited Intelligence.</string>
     <string name="nav_home">Home</string>
     <string name="nav_ai_tutor">AI Tutor</string>
     <string name="nav_pdf_library">PDF Library</string>

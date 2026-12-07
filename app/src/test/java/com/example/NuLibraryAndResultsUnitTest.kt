@@ -152,7 +152,7 @@ class NuLibraryAndResultsUnitTest {
 
         val defaultBranding = com.example.data.model.AppBrandingConfig()
         assertEquals("Solución", defaultBranding.appName)
-        assertEquals("Learn • Solve • Excel", defaultBranding.appTagline)
+        assertEquals("One App. Unlimited Intelligence.", defaultBranding.appTagline)
     }
 }
 

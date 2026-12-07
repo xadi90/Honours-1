@@ -4,6 +4,7 @@ object AppRoutes {
     // Bottom Navigation Tabs
     const val HOME = "home"
     const val AI_SOLVER = "ai_solver"
+    const val EXPLORE = "explore"
     const val PDF_LIBRARY = "pdf_library"
     const val BOOKMARKS = "bookmarks"
     const val PROFILE = "profile"
@@ -23,6 +24,11 @@ object AppRoutes {
     const val AI_CHAT = "ai_chat"
     const val QUESTION_IMAGE_UPLOAD = "question_image_upload"
     const val ANSWER_DETAILS = "answer_details"
+    const val AI_BRAIN_STUDIO = "ai_brain_studio?featureId={featureId}"
+    fun aiBrainStudio(featureId: String = "universal_ai") = "ai_brain_studio?featureId=$featureId"
+    const val UNIVERSAL_TOOL_WORKSPACE = "universal_tool_workspace/{featureId}"
+    fun universalToolWorkspace(featureId: String) = "universal_tool_workspace/$featureId"
+    const val PRIVACY_CENTER = "privacy_center"
 
     // PDF Library, Full Book Reader & Exam Results
     const val DEPARTMENT_PDFS = "department_pdfs/{departmentId}?year={year}"

@@ -1,11 +1,6 @@
 package com.example.ui.screens.auth
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,11 +25,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.BusinessCenter
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,116 +58,90 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
-import com.example.R
+import com.example.core.AppBrandLogoImage
+import com.example.core.AppBrandingCache
 import com.example.core.attemptAutoSignIn
 import com.example.core.onGoogleSignInClicked
-import com.example.data.catalog.AcademicSeedCatalog
-import com.example.ui.theme.Gold500
-import com.example.ui.theme.Navy700
-import com.example.ui.theme.Navy800
-import com.example.ui.theme.Navy900
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
 fun SplashScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
-    val initialBranding = remember(context) { com.example.core.AppBrandingCache.load(context) }
-    val scale = remember { Animatable(0.7f) }
-    var showText by remember { mutableStateOf(false) }
+    val initialBranding = remember(context) { AppBrandingCache.load(context) }
 
     LaunchedEffect(Unit) {
-        scale.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
-            )
-        )
-        showText = true
-        delay(1200)
+        delay(950)
         onFinished()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Navy900, Navy800, com.example.ui.theme.RoyalBlue600)
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center
+            .navigationBarsPadding()
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(32.dp)
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                shape = RoundedCornerShape(30.dp),
-                color = Color.White,
-                shadowElevation = 14.dp,
-                modifier = Modifier
-                    .size(124.dp)
-                    .scale(scale.value)
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.size(96.dp)
             ) {
-                com.example.core.AppBrandLogoImage(
+                AppBrandLogoImage(
                     branding = initialBranding,
                     contentDescription = "${initialBranding.appName} Logo",
-                    cornerRadius = 30.dp,
+                    cornerRadius = 20.dp,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(6.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(24.dp))
-            AnimatedVisibility(visible = showText, enter = fadeIn()) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = initialBranding.appName.ifBlank { "Solución" },
-                        style = MaterialTheme.typography.displaySmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = initialBranding.appTagline.ifBlank { "Learn • Solve • Excel" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Gold500,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "AI সুপার-অ্যাপ • অনার্স সকল বিভাগের PDF লাইব্রেরি, ক্যারিয়ার ও ডেইলি স্মার্ট টুলস",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.88f),
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                text = initialBranding.appName.ifBlank { "Solución" },
+                style = MaterialTheme.typography.displaySmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = initialBranding.appTagline.ifBlank { "One App. Unlimited Intelligence." },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
         }
+
+        CircularProgressIndicator(
+            strokeWidth = 2.2.dp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 44.dp)
+                .size(24.dp)
+        )
     }
 }
 
 private data class OnboardingPageData(
+    val categoryBadge: String,
     val title: String,
-    val titleBn: String,
     val description: String,
     val icon: ImageVector
 )
@@ -178,22 +151,34 @@ fun OnboardingScreen(onComplete: () -> Unit) {
     val pages = remember {
         listOf(
             OnboardingPageData(
-                title = "Political Science 1st–4th Year",
-                titleBn = "রাষ্ট্রবিজ্ঞান অনার্স সম্পূর্ণ একাডেমিক সমাধান",
-                description = "Structured course-wise chapters, summaries, previous-year questions, suggestions, and timed model tests aligned with NU Honours.",
-                icon = Icons.Default.School
+                categoryBadge = "AI Assistance",
+                title = "Universal AI Super Brain",
+                description = "Conversational reasoning, deep thinking, image & document analysis, voice assistance, and custom AI experts in one clean workspace.",
+                icon = Icons.Outlined.AutoAwesome
             ),
             OnboardingPageData(
-                title = "AI প্রশ্ন সমাধান & Study Tutor",
-                titleBn = "Gemini AI দিয়ে তাৎক্ষণিক প্রশ্ন সমাধান",
-                description = "Type a question, capture a photo, or attach a question PDF to get exam-ready structured answers in Bengali or English.",
-                icon = Icons.Default.AutoAwesome
+                categoryBadge = "Smart Tools",
+                title = "20+ Everyday Smart Tools",
+                description = "Scientific calculators, unit and currency converters, QR generator & scanner, OCR, PDF tools, and smart clipboard.",
+                icon = Icons.Outlined.Build
             ),
             OnboardingPageData(
-                title = "All Departments PDF Library",
-                titleBn = "সকল বিভাগের PDF লাইব্রেরি ও অফলাইন রিডার",
-                description = "Download book PDFs, class notes, and lecture sheets across 22+ NU Honours departments and read them offline anytime.",
-                icon = Icons.Default.PictureAsPdf
+                categoryBadge = "Productivity",
+                title = "Focused Work & Time Management",
+                description = "AI daily planner, smart to-do lists, habit tracker, Pomodoro timer, meeting summarizer, and personal notes.",
+                icon = Icons.Outlined.Timer
+            ),
+            OnboardingPageData(
+                categoryBadge = "Business & Creativity",
+                title = "Work, Strategy & Creative Studio",
+                description = "Proposals, invoices, business plans, brand writing, image creation, video scripts, and presentation outlines.",
+                icon = Icons.Outlined.Palette
+            ),
+            OnboardingPageData(
+                categoryBadge = "Knowledge & Growth",
+                title = "Research, Career & Learning",
+                description = "Research synthesis, citation management, interview simulation, personal finance, and universal subject tutoring.",
+                icon = Icons.Outlined.Psychology
             )
         )
     }
@@ -209,13 +194,20 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = "Solución",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 TextButton(
                     onClick = onComplete,
                     modifier = Modifier.testTag("onboarding_skip_button")
@@ -223,19 +215,6 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     Text("Skip")
                 }
             }
-
-            Image(
-                painter = painterResource(id = R.drawable.img_onboarding_welcome),
-                contentDescription = "NU Honours students studying",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 500.dp)
-                    .height(220.dp)
-                    .clip(RoundedCornerShape(24.dp))
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
 
             HorizontalPager(
                 state = pagerState,
@@ -245,6 +224,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .widthIn(max = 480.dp)
                         .padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -252,32 +232,40 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.size(56.dp)
+                        modifier = Modifier.size(64.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = item.title,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(30.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = item.categoryBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = item.title,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = item.titleBn,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = item.description,
                         style = MaterialTheme.typography.bodyMedium,
@@ -295,8 +283,8 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     val selected = pagerState.currentPage == index
                     Box(
                         modifier = Modifier
-                            .height(8.dp)
-                            .width(if (selected) 24.dp else 8.dp)
+                            .height(7.dp)
+                            .width(if (selected) 22.dp else 7.dp)
                             .clip(CircleShape)
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primary
@@ -319,18 +307,27 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp)
-                    .height(52.dp)
+                    .height(50.dp)
                     .testTag("onboarding_next_button"),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    text = if (pagerState.currentPage < pages.lastIndex) "Next" else "Get Started",
+                    text = if (pagerState.currentPage < pages.lastIndex) "Continue" else "Get Started",
                     style = MaterialTheme.typography.labelLarge
                 )
             }
         }
     }
 }
+
+private val platformPreviewItems = listOf(
+    Triple("AI Super Brain", "20 intelligent reasoning, vision, document & voice modes", Icons.Outlined.AutoAwesome),
+    Triple("Everyday Smart Tools", "Calculators, converters, QR, OCR, PDF suite & clipboard", Icons.Outlined.Build),
+    Triple("Productivity & Time", "Daily planner, smart to-do, habits, Pomodoro & notes", Icons.Outlined.Timer),
+    Triple("Business & Creative Studio", "Proposals, invoices, brand writing, visuals & scripts", Icons.Outlined.BusinessCenter),
+    Triple("Research, Career & Life", "Fact-checking, CV builder, budgeting, travel & learning", Icons.Outlined.Explore),
+    Triple("Learning & Education", "Universal tutor, flashcards, quizzes & PDF library", Icons.Outlined.School)
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -344,6 +341,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showPreviewSheet by remember { mutableStateOf(false) }
+    val authBranding = remember(context) { AppBrandingCache.load(context) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -355,7 +353,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
         )
     }
 
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -365,55 +366,70 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            val authBranding = remember(context) { com.example.core.AppBrandingCache.load(context) }
-            Box(
+            Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Brush.linearGradient(listOf(Navy900, Navy700)))
-                    .padding(28.dp)
+                    .widthIn(max = 480.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    com.example.core.AppBrandLogoImage(
-                        branding = authBranding,
-                        contentDescription = "${authBranding.appName} Icon",
-                        cornerRadius = 20.dp,
-                        modifier = Modifier.size(84.dp)
-                    )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.size(76.dp)
+                    ) {
+                        AppBrandLogoImage(
+                            branding = authBranding,
+                            contentDescription = "${authBranding.appName} Icon",
+                            cornerRadius = 16.dp,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(4.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = authBranding.appName.ifBlank { "Solución" },
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = authBranding.appTagline.ifBlank { "Learn • Solve • Excel" },
+                        text = authBranding.appTagline.ifBlank { "One App. Unlimited Intelligence." },
                         style = MaterialTheme.typography.labelLarge,
-                        color = Gold500,
+                        color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Sign in with Google to unlock Solución AI Brain, NU Honours All-Department PDF Library, Career Hub, Football Live & Daily Super-Tools.",
+                        text = "Sign in with Google to synchronize your AI workspace, cloud notes, productivity habits, expense ledger, and 200+ smart utilities.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.86f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             errorMessage?.let { msg ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 520.dp)
+                        .widthIn(max = 480.dp)
                 ) {
                     Text(
                         text = msg,
@@ -422,7 +438,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         modifier = Modifier.padding(14.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
             Button(
@@ -449,27 +465,26 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .height(54.dp)
+                    .widthIn(max = 480.dp)
+                    .height(50.dp)
                     .testTag("google_sign_in_button"),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Navy800)
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = Color.White,
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text("Signing in...", color = Color.White)
-                } else {
-                    Icon(Icons.Default.School, contentDescription = null, tint = Gold500)
                     Spacer(modifier = Modifier.width(10.dp))
+                    Text("Signing in...", color = MaterialTheme.colorScheme.onPrimary)
+                } else {
+                    Icon(Icons.Outlined.CheckCircle, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Sign in with Google",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = Color.White
+                        style = MaterialTheme.typography.titleSmall
                     )
                 }
             }
@@ -480,19 +495,20 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                 onClick = { showPreviewSheet = true },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp)
+                    .widthIn(max = 480.dp)
                     .height(48.dp)
                     .testTag("offline_syllabus_preview_button"),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
-                Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Preview NU Honours Structure (Offline)")
+                Text("Explore Solución Capabilities")
             }
 
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "Developer: Xadi Ahmed • National University Academic Aid",
+                text = "Solución • Crafted by Xadi Ahmed",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -509,13 +525,13 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     .padding(bottom = 28.dp)
             ) {
                 Text(
-                    text = "NU Honours Academic Structure",
+                    text = "Solución Universal Ecosystem",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Sign in with Google to unlock live PDF downloads, AI Question Solver, and Model Tests.",
+                    text = "Sign in with Google to activate cloud sync, AI Super Brain, and all 200+ features.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -524,34 +540,32 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.height(320.dp)
                 ) {
-                    items(AcademicSeedCatalog.honoursYears) { (yr, label) ->
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    items(platformPreviewItems) { (title, desc, icon) ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(Icons.Default.Book, contentDescription = null)
-                                Text(text = "$label (Year $yr)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    items(AcademicSeedCatalog.defaultDepartments) { dept ->
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column {
-                                    Text(dept.nameBn, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(dept.nameEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(icon, contentDescription = title, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    }
                                 }
-                                Text(dept.code, style = MaterialTheme.typography.labelMedium)
+                                Column {
+                                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -565,7 +579,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
 @Composable
 fun FirebaseConfigErrorScreen(onRetry: () -> Unit) {
     var showPreviewSheet by remember { mutableStateOf(false) }
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -576,12 +593,12 @@ fun FirebaseConfigErrorScreen(onRetry: () -> Unit) {
             verticalArrangement = Arrangement.Center
         ) {
             val errCtx = LocalContext.current
-            val errBranding = remember(errCtx) { com.example.core.AppBrandingCache.load(errCtx) }
-            com.example.core.AppBrandLogoImage(
+            val errBranding = remember(errCtx) { AppBrandingCache.load(errCtx) }
+            AppBrandLogoImage(
                 branding = errBranding,
                 contentDescription = "${errBranding.appName} Logo",
-                cornerRadius = 20.dp,
-                modifier = Modifier.size(84.dp)
+                cornerRadius = 18.dp,
+                modifier = Modifier.size(76.dp)
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
@@ -592,17 +609,18 @@ fun FirebaseConfigErrorScreen(onRetry: () -> Unit) {
             Spacer(modifier = Modifier.height(12.dp))
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp)
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Firebase কনফিগারেশন পাওয়া যায়নি",
+                        text = "Firebase Configuration Required",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
                     Text(
-                        text = "এই APK-তে app/google-services.json যুক্ত নেই। সম্পূর্ণ সমাধানের জন্য GitHub রিপোজিটরির Settings → Secrets → Actions-এ GOOGLE_SERVICES_JSON নামে ফাইলটি সেভ করুন অথবা app/ ফোল্ডারে google-services.json রেখে পুনরায় বিল্ড করুন।",
+                        text = "app/google-services.json was not found in this build. Please verify Firebase configuration and rebuild.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onErrorContainer
                     )
@@ -611,18 +629,20 @@ fun FirebaseConfigErrorScreen(onRetry: () -> Unit) {
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onRetry,
-                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).height(48.dp)
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp).height(48.dp)
             ) {
-                Text("আবার চেষ্টা করুন (Retry)")
+                Text("Retry")
             }
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
                 onClick = { showPreviewSheet = true },
-                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).height(48.dp)
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 480.dp).height(48.dp)
             ) {
-                Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Explore, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Preview NU Honours Structure (Offline)")
+                Text("Preview Solución Modules")
             }
         }
     }
@@ -633,24 +653,17 @@ fun FirebaseConfigErrorScreen(onRetry: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(380.dp)
+                    .height(340.dp)
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                items(AcademicSeedCatalog.honoursYears) { (yr, label) ->
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                        Text(
-                            text = "$label (Year $yr)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.fillMaxWidth().padding(12.dp)
-                        )
-                    }
-                }
-                items(AcademicSeedCatalog.starterSubjects) { subj ->
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                items(platformPreviewItems) { (title, desc, _) ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("${subj.courseCode} • ${subj.titleBn}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            Text(subj.titleEn, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

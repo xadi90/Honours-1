@@ -6,7 +6,9 @@ import com.example.core.MessMemberExpense
 import com.example.core.NuCgpaCourseInput
 import com.example.core.SuperToolsEngine
 import com.example.data.catalog.HundredFeaturesCatalog
+import com.example.data.catalog.SuperBrainCategory
 import com.example.data.catalog.SuperToolCategory
+import com.example.data.catalog.UniversalSuperBrainCatalog
 import com.example.data.model.AppBrandingConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +35,22 @@ class SuperHubAndBrandingUnitTest {
             val count = all.count { it.category == category }
             assertTrue("Category ${category.key} should have tools", count > 0)
         }
+    }
+
+    @Test
+    fun universalSuperBrainCatalog_contains_200_unique_features_across_all_10_categories() {
+        val all = UniversalSuperBrainCatalog.allFeatures
+        assertEquals(200, all.size)
+        assertEquals((1..200).toList(), all.map { it.number })
+        assertEquals(200, all.map { it.id }.toSet().size)
+        assertTrue(all.all { it.title.isNotBlank() && it.description.isNotBlank() && it.targetKey.isNotBlank() })
+
+        assertEquals(10, SuperBrainCategory.entries.size)
+        SuperBrainCategory.entries.forEach { cat ->
+            val count = all.count { it.category == cat }
+            assertEquals("Category ${cat.key} should have 20 features", 20, count)
+        }
+        assertTrue(UniversalSuperBrainCatalog.searchFeatures("invoice").any { it.id == "invoice_generator" })
     }
 
     @Test
@@ -159,7 +177,7 @@ class SuperHubAndBrandingUnitTest {
         AppBrandingCache.save(context, AppBrandingConfig(appName = "", appTagline = "", appLogoUrl = ""))
         val fallback = AppBrandingCache.load(context)
         assertEquals("Solución", fallback.appName)
-        assertEquals("Learn • Solve • Excel", fallback.appTagline)
+        assertEquals("One App. Unlimited Intelligence.", fallback.appTagline)
         assertNotNull(context.resources.getDrawable(R.drawable.ic_solucion_logo, null))
     }
 }

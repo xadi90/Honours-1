@@ -186,16 +186,12 @@ class JobCircularsAndToolsUiTest {
 
         composeRule.onNodeWithTag("home_app_name").assertIsDisplayed()
         composeRule.onNodeWithText("My Custom NU Library").assertIsDisplayed()
+        composeRule.onNodeWithText("Custom Tagline", substring = true).assertIsDisplayed()
 
         composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
-            .performScrollToNode(androidx.compose.ui.test.hasText("আয়-ব্যয় ও মেস হিসাব"))
-        composeRule.onNodeWithText("আয়-ব্যয় ও মেস হিসাব").assertIsDisplayed().performClick()
-        assertEquals(4, clickedTab)
-
-        composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
-            .performScrollToNode(androidx.compose.ui.test.hasText("BCS ভোকাবুলারি"))
-        composeRule.onNodeWithText("BCS ভোকাবুলারি").assertIsDisplayed().performClick()
-        assertEquals(5, clickedTab)
+            .performScrollToNode(hasTestTag("home_daily_tools_card"))
+        composeRule.onNodeWithTag("home_daily_tools_card").assertIsDisplayed().performClick()
+        assertEquals(0, clickedTab)
     }
 }
 

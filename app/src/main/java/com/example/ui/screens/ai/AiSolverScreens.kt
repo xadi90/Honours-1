@@ -13,12 +13,15 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,20 +41,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -65,6 +73,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -104,10 +113,13 @@ import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HonoursTopBar
 import com.example.ui.components.LoadingStateBox
+import com.example.ui.components.MinimalBadgeChip
+import com.example.ui.components.MinimalSurfaceCard
 import com.example.ui.components.ReportIssueDialog
 import kotlinx.coroutines.launch
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiQuestionSolverScreen(
     subjects: List<Subject>,
@@ -131,7 +143,8 @@ fun AiQuestionSolverScreen(
     onOpenAiChat: () -> Unit,
     onOpenImageUploadScreen: () -> Unit,
     aiQuotaState: AiQuotaState = AiQuotaState(),
-    onOpenBuyLimit: () -> Unit = {}
+    onOpenBuyLimit: () -> Unit = {},
+    onOpenBrainStudio: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -139,19 +152,23 @@ fun AiQuestionSolverScreen(
     var questionText by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     var selectedYear by remember { mutableIntStateOf(0) }
     var selectedLength by remember { mutableStateOf(AnswerLength.EXAM_READY) }
-    var selectedLanguage by remember { mutableStateOf("bn") }
+    var selectedLanguage by remember { mutableStateOf("en") }
+
+    val voiceController = rememberVoiceDictationController { spoken ->
+        questionText = if (questionText.isBlank()) spoken else "$questionText $spoken"
+    }
 
     val generalSubjects = remember {
         listOf(
-            "সাধারণ ও যেকোনো প্রশ্ন",
-            "বাংলা সাহিত্য ও ব্যাকরণ",
-            "ইংরেজি ও গ্রামার",
-            "গণিত ও বিজ্ঞান",
-            "তথ্যপ্রযুক্তি ও কোডিং",
-            "অর্থনীতি ও বাণিজ্য",
-            "ইতিহাস ও সাধারণ জ্ঞান",
-            "বিসিএস ও জব প্রস্তুতি",
-            "রাষ্ট্রবিজ্ঞান"
+            "Universal / All Topics",
+            "Technology & Coding",
+            "Business & Strategy",
+            "Writing & Communication",
+            "Math & Science",
+            "Career & Interviews",
+            "General Knowledge",
+            "বাংলা ও সাহিত্য",
+            "Political Science"
         )
     }
     val yearSubjects = remember(subjects, selectedYear) {
@@ -161,7 +178,7 @@ fun AiQuestionSolverScreen(
     var selectedSubjectName by remember(selectedYear, yearSubjects) {
         mutableStateOf(
             if (selectedYear == 0) generalSubjects.first()
-            else yearSubjects.firstOrNull()?.titleBn ?: "সাধারণ বিষয়"
+            else yearSubjects.firstOrNull()?.titleBn ?: "Universal / All Topics"
         )
     }
 
@@ -238,23 +255,62 @@ fun AiQuestionSolverScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "AI প্রশ্ন সমাধান",
+                        text = "Solución AI Hub",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Powered by Firebase AI Logic (${remoteConfig.modelName})",
+                        text = "Universal Reasoning • Vision • Code • Documents",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 OutlinedButton(
                     onClick = onOpenAiChat,
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag("open_ai_chat_button")
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("AI Tutor Chat")
+                    Text("Live Chat")
+                }
+            }
+        }
+
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val quickModes = listOf(
+                    "universal_ai" to "Universal Brain",
+                    "deep_thinking" to "Deep Thinking",
+                    "ai_image_gen" to "Image Studio",
+                    "coding_assistant" to "Coding Pro",
+                    "business_plan_gen" to "Business AI"
+                )
+                items(quickModes) { (id, label) ->
+                    Surface(
+                        onClick = { onOpenBrainStudio(id) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Psychology,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -269,32 +325,29 @@ fun AiQuestionSolverScreen(
         if (!isOnline) {
             item {
                 ErrorStateCard(
-                    message = "AI Question Solver requires an active internet connection. Your saved answers remain accessible offline below."
+                    message = "Cloud AI requires an active internet connection. Your saved responses remain accessible offline below."
                 )
             }
         }
 
-        // Year & Subject Selector
+        // Domain & Depth Selector
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(18.dp)
-            ) {
+            MinimalSurfaceCard {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("১. প্রশ্ন/বিষয়ের ধরন নির্বাচন করুন", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("1. Topic Scope & Domain", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
                             FilterChip(
                                 selected = selectedYear == 0,
                                 onClick = { selectedYear = 0 },
-                                label = { Text("সাধারণ / সব বিষয়") }
+                                label = { Text("Universal / All") }
                             )
                         }
                         items(AcademicSeedCatalog.honoursYears) { (yr, _) ->
                             FilterChip(
                                 selected = selectedYear == yr,
                                 onClick = { selectedYear = yr },
-                                label = { Text("${yr}ম/য় বর্ষ") }
+                                label = { Text("Honours Yr $yr") }
                             )
                         }
                     }
@@ -321,7 +374,7 @@ fun AiQuestionSolverScreen(
                         }
                     }
 
-                    Text("২. উত্তরের ধরন ও ভাষা", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("2. Depth & Language", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(AnswerLength.entries) { len ->
                             FilterChip(
@@ -333,14 +386,14 @@ fun AiQuestionSolverScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = selectedLanguage == "bn",
-                            onClick = { selectedLanguage = "bn" },
-                            label = { Text("বাংলা উত্তর") }
-                        )
-                        FilterChip(
                             selected = selectedLanguage == "en",
                             onClick = { selectedLanguage = "en" },
-                            label = { Text("English Answer") }
+                            label = { Text("English") }
+                        )
+                        FilterChip(
+                            selected = selectedLanguage == "bn",
+                            onClick = { selectedLanguage = "bn" },
+                            label = { Text("বাংলা") }
                         )
                     }
                 }
@@ -349,18 +402,32 @@ fun AiQuestionSolverScreen(
 
         // Question Input & Multimodal Tools
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(18.dp)
-            ) {
+            MinimalSurfaceCard {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = questionText,
                         onValueChange = { questionText = it },
-                        label = { Text("আপনার যেকোনো প্রশ্ন লিখুন (বাংলা বা English)") },
-                        placeholder = { Text("যেমন: বাংলাদেশের সংবিধানের মূলনীতি কী? অথবা বিজ্ঞান, গণিত, ইংরেজি, সাধারণ জ্ঞান বা অনার্সের যেকোনো প্রশ্ন...") },
+                        label = { Text("Ask any question or task (English or বাংলা)") },
+                        placeholder = { Text("e.g., Draft a business proposal, debug Kotlin coroutines, analyze a PDF, or explain any concept...") },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { voiceController.startOrStop() },
+                                modifier = Modifier.testTag("ai_solver_voice_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (voiceController.isListening) Icons.Default.MicOff else Icons.Default.Mic,
+                                    contentDescription = if (voiceController.isListening) "Stop voice input" else "Voice dictation",
+                                    tint = if (voiceController.isListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
                         minLines = 3,
                         maxLines = 6,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("ai_question_input")
@@ -782,19 +849,24 @@ fun AiChatScreen(
     aiQuotaState: AiQuotaState = AiQuotaState(),
     onOpenBuyLimit: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     var inputText by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     var selectedMode by remember { mutableStateOf(AiTutorMode.CHAT) }
-    var selectedTopic by remember { mutableStateOf("সাধারণ ও সব বিষয়") }
+    var selectedTopic by remember { mutableStateOf("Universal AI") }
     var showHistorySheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val (ttsReady, speakText) = rememberTtsSpeaker()
+    val voiceController = rememberVoiceDictationController { spoken ->
+        inputText = if (inputText.isBlank()) spoken else "$inputText $spoken"
+    }
     val chatTopicScopes = remember {
         listOf(
-            "সাধারণ ও সব বিষয়",
-            "বিসিএস ও জব প্রস্তুতি",
-            "বিজ্ঞান ও গণিত",
-            "ইংরেজি ও গ্রামার",
-            "বাংলা সাহিত্য",
-            "অর্থনীতি ও বাণিজ্য",
+            "Universal AI",
+            "Coding & Engineering",
+            "Business & Strategy",
+            "Writing & Editing",
+            "Math & Science",
+            "Career & Prep",
             "রাষ্ট্রবিজ্ঞান (অনার্স)"
         )
     }
@@ -812,8 +884,8 @@ fun AiChatScreen(
             .imePadding()
     ) {
         HonoursTopBar(
-            title = "AI Study Assistant",
-            subtitle = selectedMode.labelBn,
+            title = "Solución AI Chat",
+            subtitle = "$selectedTopic • ${selectedMode.labelBn}",
             onBackClick = onBackClick,
             actions = {
                 IconButton(onClick = { onSelectConversation(null) }) {
@@ -871,23 +943,24 @@ fun AiChatScreen(
                 item {
                     EmptyStateView(
                         icon = Icons.Default.AutoAwesome,
-                        title = "AI সহায়কের সাথে যেকোনো বিষয়ে কথা বলুন",
-                        message = "সাধারণ জ্ঞান, বিজ্ঞান, গণিত, ইংরেজি, কোডিং বা অনার্সের যেকোনো বিষয়ে বাংলা বা ইংরেজিতে প্রশ্ন করুন।"
+                        title = "Start a conversation with Solución AI",
+                        message = "Ask about strategy, coding, writing, math, documents, career, or study topics in English or বাংলা."
                     )
                 }
             }
 
-            items(activeMessages, key = { it.id }) { msg ->
+            items(activeMessages.indices.toList(), key = { idx -> activeMessages[idx].id }) { idx ->
+                val msg = activeMessages[idx]
                 val isUser = msg.role == "user"
-                Box(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
+                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
                 ) {
                     Surface(
                         color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         contentColor = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(16.dp),
-                        tonalElevation = if (isUser) 0.dp else 2.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         modifier = Modifier.widthIn(max = 330.dp)
                     ) {
                         Text(
@@ -895,6 +968,55 @@ fun AiChatScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(14.dp)
                         )
+                    }
+                    if (!isUser) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cb.setPrimaryClip(ClipData.newPlainText("AI Reply", msg.text))
+                                    Toast.makeText(context, "Copied!", Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.ContentCopy,
+                                    contentDescription = "Copy reply",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (ttsReady) {
+                                IconButton(onClick = { speakText(msg.text) }) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = "Read reply aloud",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            val previousUserPrompt = activeMessages.take(idx).lastOrNull { it.role == "user" }?.text
+                            if (!previousUserPrompt.isNullOrBlank() && isOnline && !isStreaming) {
+                                IconButton(
+                                    onClick = {
+                                        val isPolSci = selectedTopic.contains("রাষ্ট্রবিজ্ঞান")
+                                        val yrLabel = if (isPolSci) "অনার্স ১ম-৪র্থ বর্ষ" else "General"
+                                        val yrNum = if (isPolSci) 1L else 0L
+                                        onSendMessage(previousUserPrompt, selectedMode, yrLabel, yrNum, selectedTopic)
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = "Regenerate reply",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -904,8 +1026,8 @@ fun AiChatScreen(
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(16.dp),
-                            tonalElevation = 2.dp,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                             modifier = Modifier.widthIn(max = 330.dp)
                         ) {
                             Text(
@@ -919,25 +1041,43 @@ fun AiChatScreen(
             }
         }
 
-        Surface(tonalElevation = 4.dp, color = MaterialTheme.colorScheme.surface) {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 OutlinedTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
-                    placeholder = { Text("প্রশ্ন বা টপিক লিখুন...") },
+                    placeholder = { Text("Ask Solución AI anything...") },
                     maxLines = 4,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
+                    ),
                     modifier = Modifier.weight(1f).testTag("ai_chat_input")
                 )
                 IconButton(
+                    onClick = { voiceController.startOrStop() },
+                    modifier = Modifier.testTag("ai_chat_voice_button")
+                ) {
+                    Icon(
+                        imageVector = if (voiceController.isListening) Icons.Default.MicOff else Icons.Default.Mic,
+                        contentDescription = if (voiceController.isListening) "Stop voice input" else "Voice input",
+                        tint = if (voiceController.isListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                }
+                IconButton(
                     onClick = {
                         val isPolSci = selectedTopic.contains("রাষ্ট্রবিজ্ঞান")
-                        val yrLabel = if (isPolSci) "অনার্স ১ম-৪র্থ বর্ষ" else "সাধারণ / সব বিষয় (General)"
+                        val yrLabel = if (isPolSci) "অনার্স ১ম-৪র্থ বর্ষ" else "General"
                         val yrNum = if (isPolSci) 1L else 0L
                         val textToSend = inputText
                         inputText = ""
@@ -1158,7 +1298,7 @@ fun AnswerDetailsScreen(
                         onClick = { onFollowUpClick("Follow-up on: ${answer.prashno}\n\n") },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Follow Up")
                     }

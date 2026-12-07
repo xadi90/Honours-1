@@ -109,6 +109,15 @@ class AiViewModel(
     private val _generatedMcqs = MutableStateFlow<UiState<List<GeneratedMcqItem>>>(UiState.Idle)
     val generatedMcqs: StateFlow<UiState<List<GeneratedMcqItem>>> = _generatedMcqs.asStateFlow()
 
+    private val _universalBrainState = MutableStateFlow<UiState<String>>(UiState.Idle)
+    val universalBrainState: StateFlow<UiState<String>> = _universalBrainState.asStateFlow()
+
+    private val _universalBrainStreamingText = MutableStateFlow("")
+    val universalBrainStreamingText: StateFlow<String> = _universalBrainStreamingText.asStateFlow()
+
+    private val _aiImageGenState = MutableStateFlow<UiState<Bitmap>>(UiState.Idle)
+    val aiImageGenState: StateFlow<UiState<Bitmap>> = _aiImageGenState.asStateFlow()
+
     val aiQuotaState: StateFlow<AiQuotaState> = combine(
         firestoreRepo.observeUserProfile(currentUserId)
             .catch { err ->
@@ -381,6 +390,112 @@ class AiViewModel(
                 _generatedMcqs.value = UiState.Success(items)
             }.onFailure { err ->
                 _generatedMcqs.value = UiState.Error(err.localizedMessage ?: "Failed to generate MCQs.")
+            }
+        }
+    }
+
+    fun clearUniversalBrainState() {
+        _universalBrainState.value = UiState.Idle
+        _universalBrainStreamingText.value = ""
+    }
+
+    fun runUniversalBrainPrompt(
+        userPrompt: String,
+        modeTitle: String,
+        modeDirective: String,
+        personalityName: String,
+        responseDepth: String,
+        memoryContext: String,
+        bitmaps: List<Bitmap>,
+        remoteConfig: AiRemoteConfig
+    ) {
+        val cleanPrompt = userPrompt.trim()
+        if (cleanPrompt.isBlank() && bitmaps.isEmpty()) {
+            _universalBrainState.value = UiState.Error("Please enter a prompt or attach an image.")
+            return
+        }
+        if (remoteConfig.maintenanceMode) {
+            _universalBrainState.value = UiState.Error(
+                remoteConfig.maintenanceMessage.ifBlank { "AI service is currently under maintenance." }
+            )
+            return
+        }
+        val quota = aiQuotaState.value
+        if (quota.remainingCredits <= 0L) {
+            _universalBrainState.value = UiState.Error("Your free AI quota (${quota.freeLimit}) has been used. Please top up credits.")
+            _showBuyLimitPrompt.value = true
+            return
+        }
+
+        viewModelScope.launch {
+            _universalBrainState.value = UiState.Loading
+            _universalBrainStreamingText.value = ""
+            try {
+                var finalReply = ""
+                aiRepo.streamUniversalBrainResponse(
+                    userPrompt = cleanPrompt,
+                    modeTitle = modeTitle,
+                    modeDirective = modeDirective,
+                    personalityName = personalityName,
+                    responseDepth = responseDepth,
+                    memoryContext = memoryContext,
+                    bitmaps = bitmaps,
+                    remoteConfig = remoteConfig
+                ).collect { accumulated ->
+                    finalReply = accumulated
+                    _universalBrainStreamingText.value = accumulated
+                }
+                if (finalReply.isNotBlank()) {
+                    firestoreRepo.consumeAiCredit(currentUserId)
+                    _universalBrainState.value = UiState.Success(finalReply)
+                } else {
+                    _universalBrainState.value = UiState.Error("AI returned an empty response.")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Universal Brain execution failed", e)
+                _universalBrainState.value = UiState.Error(
+                    e.localizedMessage ?: "Failed to run AI Brain capability."
+                )
+            }
+        }
+    }
+
+    fun clearAiImageGenState() {
+        _aiImageGenState.value = UiState.Idle
+    }
+
+    fun generateAiImage(
+        prompt: String,
+        inputBitmap: Bitmap? = null,
+        remoteConfig: AiRemoteConfig
+    ) {
+        val cleanPrompt = prompt.trim()
+        if (cleanPrompt.isBlank()) {
+            _aiImageGenState.value = UiState.Error("Please describe the image you want to generate.")
+            return
+        }
+        if (remoteConfig.maintenanceMode) {
+            _aiImageGenState.value = UiState.Error(
+                remoteConfig.maintenanceMessage.ifBlank { "AI service is currently under maintenance." }
+            )
+            return
+        }
+        val quota = aiQuotaState.value
+        if (quota.remainingCredits <= 0L) {
+            _aiImageGenState.value = UiState.Error("Your free AI quota (${quota.freeLimit}) has been used. Please top up credits.")
+            _showBuyLimitPrompt.value = true
+            return
+        }
+        viewModelScope.launch {
+            _aiImageGenState.value = UiState.Loading
+            val res = aiRepo.generateAiImage(cleanPrompt, inputBitmap)
+            res.onSuccess { bmp ->
+                firestoreRepo.consumeAiCredit(currentUserId)
+                _aiImageGenState.value = UiState.Success(bmp)
+            }.onFailure { err ->
+                _aiImageGenState.value = UiState.Error(err.localizedMessage ?: "Image generation failed.")
             }
         }
     }

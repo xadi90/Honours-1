@@ -29,75 +29,72 @@ enum class AppThemeMode(val key: String, val label: String) {
     }
 }
 
-private val HonoursLightColorScheme = lightColorScheme(
-    primary = RoyalBlue600,
+private val SolucionLightColorScheme = lightColorScheme(
+    primary = SolucionPrimaryBlue,
     onPrimary = Color.White,
-    primaryContainer = Navy100,
-    onPrimaryContainer = Navy900,
-    secondary = Gold600,
+    primaryContainer = SolucionLightBlue,
+    onPrimaryContainer = SolucionTextPrimaryLight,
+    secondary = SolucionTextPrimaryLight,
     onSecondary = Color.White,
-    secondaryContainer = Gold50,
-    onSecondaryContainer = Color(0xFF451A03),
+    secondaryContainer = SolucionSecondaryBgLight,
+    onSecondaryContainer = SolucionTextPrimaryLight,
     tertiary = Teal600,
     onTertiary = Color.White,
     tertiaryContainer = Teal100,
     onTertiaryContainer = Color(0xFF042F2E),
-    background = BackgroundLight,
-    onBackground = TextPrimaryLight,
-    surface = SurfaceWhite,
-    onSurface = TextPrimaryLight,
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = TextSecondaryLight,
-    outline = OutlineLight,
+    background = SolucionWhite,
+    onBackground = SolucionTextPrimaryLight,
+    surface = SolucionWhite,
+    onSurface = SolucionTextPrimaryLight,
+    surfaceVariant = SolucionSecondaryBgLight,
+    onSurfaceVariant = SolucionTextSecondaryLight,
+    outline = SolucionBorderLight,
+    outlineVariant = SolucionBorderLight,
     error = CrimsonError,
     onError = Color.White,
     errorContainer = CrimsonContainerLight,
     onErrorContainer = Color(0xFF7F1D1D)
 )
 
-private val HonoursDarkColorScheme = darkColorScheme(
-    primary = Color(0xFF93C5FD),
-    onPrimary = Navy900,
-    primaryContainer = Navy700,
-    onPrimaryContainer = Navy50,
-    secondary = Gold500,
-    onSecondary = Navy900,
-    secondaryContainer = Color(0xFF422006),
-    onSecondaryContainer = Gold200,
+private val SolucionDarkColorScheme = darkColorScheme(
+    primary = SolucionAccentBlueDark,
+    onPrimary = SolucionDarkBg,
+    primaryContainer = SolucionPrimaryContainerDark,
+    onPrimaryContainer = SolucionTextPrimaryDark,
+    secondary = SolucionAccentBlueDark,
+    onSecondary = SolucionDarkBg,
+    secondaryContainer = SolucionSecondaryBgDark,
+    onSecondaryContainer = SolucionTextPrimaryDark,
     tertiary = Color(0xFF5EEAD4),
     onTertiary = Color(0xFF042F2E),
     tertiaryContainer = Color(0xFF115E59),
     onTertiaryContainer = Teal100,
-    background = BackgroundDark,
-    onBackground = TextPrimaryDark,
-    surface = SurfaceDark,
-    onSurface = TextPrimaryDark,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = TextSecondaryDark,
-    outline = OutlineDark,
+    background = SolucionDarkBg,
+    onBackground = SolucionTextPrimaryDark,
+    surface = SolucionSecondaryBgDark,
+    onSurface = SolucionTextPrimaryDark,
+    surfaceVariant = SolucionSecondaryBgDark,
+    onSurfaceVariant = SolucionTextSecondaryDark,
+    outline = SolucionBorderDark,
+    outlineVariant = SolucionBorderDark,
     error = Color(0xFFFCA5A5),
     onError = Color(0xFF7F1D1D),
     errorContainer = CrimsonContainerDark,
     onErrorContainer = Color(0xFFFECACA)
 )
 
-val HonoursShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+val SolucionShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
+
+val HonoursShapes = SolucionShapes
 
 @Composable
 fun SolucionTheme(
-    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    dynamicColor: Boolean = false,
-    content: @Composable () -> Unit
-) = HonoursSolutionTheme(themeMode = themeMode, dynamicColor = dynamicColor, content = content)
-
-@Composable
-fun HonoursSolutionTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
@@ -113,8 +110,8 @@ fun HonoursSolutionTheme(
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> HonoursDarkColorScheme
-        else -> HonoursLightColorScheme
+        darkTheme -> SolucionDarkColorScheme
+        else -> SolucionLightColorScheme
     }
 
     val view = LocalView.current
@@ -129,8 +126,15 @@ fun HonoursSolutionTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = HonoursTypography,
-        shapes = HonoursShapes,
+        typography = SolucionTypography,
+        shapes = SolucionShapes,
         content = content
     )
 }
+
+@Composable
+fun HonoursSolutionTheme(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    dynamicColor: Boolean = false,
+    content: @Composable () -> Unit
+) = SolucionTheme(themeMode = themeMode, dynamicColor = dynamicColor, content = content)

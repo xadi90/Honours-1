@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Fullscreen
@@ -59,8 +61,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,15 +91,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.PdfDownloadState
+import com.example.core.PdfToolkitUtils
 import com.example.core.PdfUtils
 import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.catalog.NuFullBookContentBuilder
 import com.example.data.catalog.NuHonoursBookCatalog
+import com.example.data.model.BookmarkItem
 import com.example.data.model.Department
 import com.example.data.model.PdfResource
+import com.example.data.model.StructuredAiAnswer
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HonoursTopBar
+import com.example.ui.components.MinimalBadgeChip
+import com.example.ui.components.MinimalSurfaceCard
 import java.io.File
 
 @Composable
@@ -105,8 +115,19 @@ fun AllDepartmentsPdfLibraryScreen(
     onOpenDownloads: () -> Unit,
     onOpenPdfReader: (String) -> Unit,
     onOpenFullBook: (String) -> Unit = onOpenPdfReader,
-    onOpenExamResults: () -> Unit = {}
+    onOpenExamResults: () -> Unit = {},
+    bookmarks: List<BookmarkItem> = emptyList(),
+    savedAnswers: List<StructuredAiAnswer> = emptyList(),
+    onOpenSavedAnswer: (StructuredAiAnswer) -> Unit = {},
+    onRemoveBookmark: (String) -> Unit = {},
+    onDeleteSavedAnswer: (String) -> Unit = {},
+    isDownloadedCheck: (PdfResource) -> Boolean = { false },
+    offlineRefreshTick: Int = 0,
+    onDeleteOfflinePdf: (PdfResource) -> Unit = {}
 ) {
+    val context = LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var exportsRefreshTick by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     val orderedDepartments = remember(departments) {
         val priorityOrder = listOf(
@@ -148,8 +169,8 @@ fun AllDepartmentsPdfLibraryScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         HonoursTopBar(
-            title = "National University Library",
-            subtitle = "জাতীয় বিশ্ববিদ্যালয় • কোড ও বিভাগ অনুযায়ী সম্পূর্ণ বই",
+            title = "Solución Library",
+            subtitle = "Books, Exports, Saved AI Notes & Offline PDFs",
             actions = {
                 IconButton(
                     onClick = onOpenExamResults,
@@ -166,6 +187,264 @@ fun AllDepartmentsPdfLibraryScreen(
             }
         )
 
+        val libraryTabs = remember {
+            listOf(
+                "Educational Library (NU)",
+                "Saved Docs & Exports",
+                "Bookmarks & AI Notes",
+                "Downloads"
+            )
+        }
+        ScrollableTabRow(
+            selectedTabIndex = selectedTab,
+            edgePadding = 12.dp,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            libraryTabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index },
+                    text = {
+                        Text(
+                            text = title,
+                            maxLines = 1,
+                            fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    modifier = Modifier.testTag("library_tab_$index")
+                )
+            }
+        }
+
+        if (selectedTab == 1) {
+            val exportedFiles = remember(exportsRefreshTick, selectedTab) {
+                PdfUtils.getExportDirectory(context)
+                    .listFiles()
+                    ?.filter { it.isFile }
+                    ?.sortedByDescending { it.lastModified() }
+                    ?: emptyList()
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize().testTag("library_exports_list")
+            ) {
+                if (exportedFiles.isEmpty()) {
+                    item {
+                        EmptyStateView(
+                            icon = Icons.Default.Description,
+                            title = "No exported files yet",
+                            message = "PDFs, resumes, invoices, QR codes, scanned docs, and JSON backups you export will appear here."
+                        )
+                    }
+                } else {
+                    items(exportedFiles, key = { it.absolutePath }) { file ->
+                        val ext = file.extension.lowercase()
+                        val mime = when (ext) {
+                            "pdf" -> "application/pdf"
+                            "png", "jpg", "jpeg" -> "image/$ext"
+                            "json" -> "application/json"
+                            "csv" -> "text/csv"
+                            else -> "*/*"
+                        }
+                        val sizeLabel = if (file.length() >= 1024L * 1024L) {
+                            String.format("%.2f MB", file.length() / (1024.0 * 1024.0))
+                        } else {
+                            "${(file.length() / 1024L).coerceAtLeast(1)} KB"
+                        }
+                        MinimalSurfaceCard {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (ext == "pdf") Icons.Default.PictureAsPdf else Icons.Default.Description,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = file.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        MinimalBadgeChip(text = ext.uppercase().ifBlank { "FILE" })
+                                        Text(
+                                            text = sizeLabel,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        PdfToolkitUtils.shareFile(context, file, mime, "Share ${file.name}")
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.Share, contentDescription = "Share file")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (file.delete()) {
+                                            exportsRefreshTick++
+                                            Toast.makeText(context, "Deleted ${file.name}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete file")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (selectedTab == 2) {
+            LazyColumn(
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize().testTag("library_bookmarks_list")
+            ) {
+                if (savedAnswers.isEmpty() && bookmarks.isEmpty()) {
+                    item {
+                        EmptyStateView(
+                            icon = Icons.Default.Bookmark,
+                            title = "No bookmarks or AI notes yet",
+                            message = "Save AI Brain answers, books, or chapters to revisit them quickly here."
+                        )
+                    }
+                } else {
+                    if (savedAnswers.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Saved AI Notes (${savedAnswers.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        items(savedAnswers, key = { "lib_ans_${it.id}" }) { ans ->
+                            MinimalSurfaceCard(onClick = { onOpenSavedAnswer(ans) }) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(ans.question, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text("${ans.subjectName} • ${ans.answerLength}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteSavedAnswer(ans.id) },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete AI note")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (bookmarks.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "Bookmarks (${bookmarks.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        items(bookmarks, key = { "lib_bm_${it.id}" }) { bm ->
+                            MinimalSurfaceCard(
+                                onClick = {
+                                    if (bm.itemType == "pdf" || bm.itemType == "pdf_page") {
+                                        onOpenPdfReader(bm.targetId)
+                                    }
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Bookmark, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(bm.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val sub = if (bm.pageNumber > 0) "${bm.subtitle} • Page ${bm.pageNumber}" else bm.subtitle
+                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(
+                                        onClick = { onRemoveBookmark(bm.id) },
+                                        modifier = Modifier.minimumInteractiveComponentSize()
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove bookmark")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (selectedTab == 3) {
+            val offlinePdfs = remember(pdfs, offlineRefreshTick) {
+                pdfs.filter { isDownloadedCheck(it) }
+            }
+            LazyColumn(
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize().testTag("library_downloads_list")
+            ) {
+                item {
+                    OutlinedButton(
+                        onClick = onOpenDownloads,
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Open Full Download Manager")
+                    }
+                }
+                if (offlinePdfs.isEmpty()) {
+                    item {
+                        EmptyStateView(
+                            icon = Icons.Default.FolderOpen,
+                            title = "No offline PDFs saved",
+                            message = "Save any book offline from the Educational Library to read anytime without internet."
+                        )
+                    }
+                } else {
+                    items(offlinePdfs, key = { "lib_dl_${it.id}" }) { pdf ->
+                        val sizeKb = remember(pdf.id, offlineRefreshTick) {
+                            (PdfUtils.getOfflinePdfFile(context, pdf.id, pdf.localFileName).length() / 1024L).coerceAtLeast(1L)
+                        }
+                        MinimalSurfaceCard(onClick = { onOpenPdfReader(pdf.id) }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(pdf.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${pdf.departmentName} • $sizeKb KB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(
+                                    onClick = { onDeleteOfflinePdf(pdf) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete offline PDF")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -396,6 +675,7 @@ fun AllDepartmentsPdfLibraryScreen(
                     }
                 }
             }
+        }
         }
     }
 }

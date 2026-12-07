@@ -2,47 +2,60 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Primary Brand Navy & Solución Royal Blue Palette
-val Navy900 = Color(0xFF06152B)
-val Navy800 = Color(0xFF0C2447)
-val Navy700 = Color(0xFF14386B)
-val Navy600 = Color(0xFF1D4ED8)
-val RoyalBlue600 = Color(0xFF0052CC)
-val RoyalBlue500 = Color(0xFF007BFF)
-val SkyBlue400 = Color(0xFF1C99FB)
-val Navy100 = Color(0xFFDCEAFF)
-val Navy50 = Color(0xFFF0F6FF)
+// Minimal Premium Light Mode Palette (Solución Design System)
+val SolucionWhite = Color(0xFFFFFFFF)
+val SolucionSecondaryBgLight = Color(0xFFF7F8FA)
+val SolucionTextPrimaryLight = Color(0xFF171B26)
+val SolucionTextSecondaryLight = Color(0xFF737B8C)
+val SolucionPrimaryBlue = Color(0xFF2457D6)
+val SolucionLightBlue = Color(0xFFEAF1FF)
+val SolucionBorderLight = Color(0xFFE8EBF0)
 
-// Solución Golden Bulb / Ribbon Accent
-val Gold600 = Color(0xFFD97706)
-val Gold500 = Color(0xFFF59E0B)
-val Gold400 = Color(0xFFFBBF24)
-val Gold200 = Color(0xFFFDE68A)
-val Gold50 = Color(0xFFFFFBEB)
+// Minimal Premium Dark Mode Palette (Solución Design System)
+val SolucionDarkBg = Color(0xFF111318)
+val SolucionSecondaryBgDark = Color(0xFF191D25)
+val SolucionTextPrimaryDark = Color(0xFFF5F6FA)
+val SolucionTextSecondaryDark = Color(0xFFA1A8B5)
+val SolucionAccentBlueDark = Color(0xFF6B91FF)
+val SolucionPrimaryContainerDark = Color(0xFF1E2B4D)
+val SolucionBorderDark = Color(0xFF2A303B)
 
-// Emerald Success & Teal
+// Semantic Status & Restrained Accents
 val Emerald600 = Color(0xFF059669)
 val Emerald100 = Color(0xFFD1FAE5)
 val Teal600 = Color(0xFF0D9488)
 val Teal100 = Color(0xFFCCFBF1)
-
-// Clean Neutrals (Light)
-val SurfaceWhite = Color(0xFFFFFFFF)
-val BackgroundLight = Color(0xFFF6F8FC)
-val SurfaceVariantLight = Color(0xFFEAF0F8)
-val OutlineLight = Color(0xFFD0DAE8)
-val TextPrimaryLight = Color(0xFF0F172A)
-val TextSecondaryLight = Color(0xFF475569)
-
-// Clean Neutrals (Dark)
-val BackgroundDark = Color(0xFF071120)
-val SurfaceDark = Color(0xFF0D1B2E)
-val SurfaceVariantDark = Color(0xFF162842)
-val OutlineDark = Color(0xFF284163)
-val TextPrimaryDark = Color(0xFFF1F5F9)
-val TextSecondaryDark = Color(0xFF94A3B8)
-
-// Semantic Status
 val CrimsonError = Color(0xFFDC2626)
 val CrimsonContainerLight = Color(0xFFFEE2E2)
 val CrimsonContainerDark = Color(0xFF450A0A)
+
+// Legacy Compatibility Tokens (kept mapped cleanly to Minimal Premium palette)
+val Navy900 = SolucionTextPrimaryLight
+val Navy800 = Color(0xFF1D2945)
+val Navy700 = SolucionPrimaryBlue
+val Navy600 = SolucionPrimaryBlue
+val RoyalBlue600 = SolucionPrimaryBlue
+val RoyalBlue500 = Color(0xFF3366FF)
+val SkyBlue400 = SolucionAccentBlueDark
+val Navy100 = SolucionLightBlue
+val Navy50 = SolucionSecondaryBgLight
+
+val Gold600 = Color(0xFFB45309)
+val Gold500 = Color(0xFFD97706)
+val Gold400 = Color(0xFFF59E0B)
+val Gold200 = Color(0xFFFDE68A)
+val Gold50 = Color(0xFFFFFBEB)
+
+val SurfaceWhite = SolucionWhite
+val BackgroundLight = SolucionWhite
+val SurfaceVariantLight = SolucionSecondaryBgLight
+val OutlineLight = SolucionBorderLight
+val TextPrimaryLight = SolucionTextPrimaryLight
+val TextSecondaryLight = SolucionTextSecondaryLight
+
+val BackgroundDark = SolucionDarkBg
+val SurfaceDark = SolucionSecondaryBgDark
+val SurfaceVariantDark = Color(0xFF212631)
+val OutlineDark = SolucionBorderDark
+val TextPrimaryDark = SolucionTextPrimaryDark
+val TextSecondaryDark = SolucionTextSecondaryDark

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -298,7 +299,8 @@ fun ProfileScreen(
     developerProfile: DeveloperProfileConfig = DeveloperProfileConfig(),
     aiQuotaState: AiQuotaState = AiQuotaState(),
     onOpenBuyLimit: () -> Unit = {},
-    appBranding: AppBrandingConfig = AppBrandingConfig()
+    appBranding: AppBrandingConfig = AppBrandingConfig(),
+    onOpenPrivacyCenter: () -> Unit = {}
 ) {
     val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
     var nameInput by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
@@ -486,6 +488,14 @@ fun ProfileScreen(
                     )
                     HorizontalDivider()
                     ProfileActionRow(
+                        icon = Icons.Default.Shield,
+                        title = "Privacy & Data Center",
+                        subtitle = "AI memory, JSON backup export, local cleanup & account",
+                        testTag = "profile_privacy_row",
+                        onClick = onOpenPrivacyCenter
+                    )
+                    HorizontalDivider()
+                    ProfileActionRow(
                         icon = Icons.Default.AdminPanelSettings,
                         title = "কনটেন্ট ম্যানেজমেন্ট (Admin Panel)",
                         subtitle = if (isBackendAdmin) "এডমিন অনুমোদিত অ্যাকাউন্ট • পাসওয়ার্ড দিয়ে প্রবেশ করুন" else "শুধুমাত্র নির্ধারিত এডমিনের জন্য",
@@ -581,7 +591,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onThemeModeChange: (AppThemeMode) -> Unit,
     onLanguageChange: (String) -> Unit,
-    onCheckUpdates: () -> Unit
+    onCheckUpdates: () -> Unit,
+    onOpenPrivacyCenter: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val offlineFiles = remember {
@@ -642,6 +653,22 @@ fun SettingsScreen(
                             FilterChip(selected = languagePref == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
                         }
                     }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    ProfileActionRow(
+                        icon = Icons.Default.Shield,
+                        title = "Privacy & Data Center",
+                        subtitle = "Manage AI Memory, export JSON backup, clear cache & delete account",
+                        testTag = "settings_privacy_row",
+                        onClick = onOpenPrivacyCenter
+                    )
                 }
             }
 

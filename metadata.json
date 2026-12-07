@@ -1,6 +1,6 @@
 {
   "name": "Solución",
-  "description": "Solución (Learn • Solve • Excel) — All-in-One AI Super App combining Solución AI Brain (Gemini), National University Honours PDF Library, Student Life, Career, Finance, Health & Daily Smart Utilities.",
+  "description": "Solución — One App. Unlimited Intelligence. Universal AI Super App featuring 200+ tools across AI Super Brain, Everyday Smart Tools, Productivity, Business, Creative Studio, Writing, Research, Career, Personal Life, and Learning.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

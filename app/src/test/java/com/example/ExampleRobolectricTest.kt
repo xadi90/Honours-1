@@ -17,6 +17,6 @@ class ExampleRobolectricTest {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
     assertEquals("Solución", appName)
-    assertEquals("Learn • Solve • Excel", context.getString(R.string.app_tagline))
+    assertEquals("One App. Unlimited Intelligence.", context.getString(R.string.app_tagline))
   }
 }

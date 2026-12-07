@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -38,40 +37,42 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Newspaper
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
-import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,8 +84,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -97,8 +96,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.CollegeImage
-import com.example.data.catalog.AcademicSeedCatalog
 import com.example.data.catalog.NuHonoursBookCatalog
+import com.example.data.catalog.SuperBrainCategory
+import com.example.data.catalog.UniversalFeatureSpec
+import com.example.data.catalog.UniversalSuperBrainCatalog
 import com.example.data.model.AiRemoteConfig
 import com.example.data.model.Announcement
 import com.example.data.model.AppBrandingConfig
@@ -111,15 +112,13 @@ import com.example.data.model.Subject
 import com.example.data.model.UserProfile
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.HonoursTopBar
+import com.example.ui.components.MinimalBadgeChip
+import com.example.ui.components.MinimalSearchTrigger
+import com.example.ui.components.MinimalSurfaceCard
 import com.example.ui.components.SectionHeader
-import com.example.ui.theme.CrimsonContainerLight
 import com.example.ui.theme.CrimsonError
-import com.example.ui.theme.Emerald100
 import com.example.ui.theme.Emerald600
-import com.example.ui.theme.Gold200
 import com.example.ui.theme.Gold500
-import com.example.ui.theme.Navy700
-import com.example.ui.theme.Navy900
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -162,10 +161,18 @@ fun HomeDashboardScreen(
     onNewsAndGkClick: () -> Unit = {},
     onDailyToolsClick: (Int) -> Unit = {},
     onSuperHubClick: (String, String) -> Unit = { _, _ -> },
-    appBranding: AppBrandingConfig = AppBrandingConfig()
+    appBranding: AppBrandingConfig = AppBrandingConfig(),
+    onExploreClick: (String) -> Unit = {},
+    onFeatureClick: (UniversalFeatureSpec) -> Unit = {},
+    onPrivacyCenterClick: () -> Unit = {},
+    recentFeatureIds: List<String> = emptyList()
 ) {
-    val studentName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "NU Student"
+    val userName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "Explorer"
     val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
+    val resolvedTagline = appBranding.appTagline.ifBlank { "One App. Unlimited Intelligence." }
+    val recentFeatures = remember(recentFeatureIds) {
+        recentFeatureIds.mapNotNull { id -> UniversalSuperBrainCatalog.allFeatures.firstOrNull { it.id == id } }
+    }
     val recentPdfs = remember(pdfs, recentPdfIds) {
         recentPdfIds.mapNotNull { id -> pdfs.firstOrNull { it.id == id } }
     }
@@ -177,10 +184,10 @@ fun HomeDashboardScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Header: App Logo, Name, Welcome, Drawer Button
+        // 1. Minimal Top Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -198,7 +205,7 @@ fun HomeDashboardScreen(
                             contentDescription = "$resolvedAppName Logo",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(46.dp)
+                                .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .testTag("home_app_logo")
                         )
@@ -207,7 +214,7 @@ fun HomeDashboardScreen(
                             painter = painterResource(id = R.drawable.ic_solucion_logo),
                             contentDescription = "$resolvedAppName Logo",
                             modifier = Modifier
-                                .size(46.dp)
+                                .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .testTag("home_app_logo")
                         )
@@ -217,12 +224,13 @@ fun HomeDashboardScreen(
                             text = resolvedAppName,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("home_app_name")
                         )
                         Text(
-                            text = "স্বাগতম, $studentName • Year ${profile?.selectedYear ?: 1L}",
+                            text = "Hello, $userName • $resolvedTagline",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -246,7 +254,7 @@ fun HomeDashboardScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Forum,
-                                contentDescription = "শিক্ষার্থী চ্যাট",
+                                contentDescription = "Community Messages",
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -255,146 +263,579 @@ fun HomeDashboardScreen(
                         onClick = onOpenDrawer,
                         modifier = Modifier.testTag("home_menu_button")
                     ) {
-                        Icon(Icons.Default.Menu, contentDescription = "Open menu")
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Open menu",
+                            tint = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                 }
             }
         }
 
-        // Global Search Bar
+        // 2. Universal Search Trigger
         item {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                shadowElevation = 2.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onSearchClick)
-                    .testTag("home_search_bar")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Search course, subject, PDF, chapter (বাংলা / English)...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            MinimalSearchTrigger(
+                placeholder = "Search 200+ AI tools, utilities, PDFs & portals...",
+                leadingIcon = Icons.Default.Search,
+                onClick = onSearchClick,
+                modifier = Modifier.testTag("home_search_bar")
+            )
         }
 
-        // AI Question Solver Hero Banner
+        // 3. Minimal Premium Ask Solución AI Hero Card
         item {
-            Box(
+            MinimalSurfaceCard(
+                onClick = onAiSolverClick,
+                containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .clickable(onClick = onAiSolverClick)
                     .testTag("home_ai_solver_banner")
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_ai_solver_banner),
-                    contentDescription = "AI Question Solver Banner",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(176.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Navy900.copy(alpha = 0.94f),
-                                    Navy900.copy(alpha = 0.70f),
-                                    Navy900.copy(alpha = 0.25f)
-                                )
-                            )
-                        )
-                        .padding(20.dp)
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.align(Alignment.CenterStart),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        MinimalBadgeChip(
+                            text = "SOLUCIÓN AI BRAIN",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.primary
+                        )
+                        HeroSystemStatusBadge(
+                            maintenanceMode = aiRemoteConfig.maintenanceMode,
+                            isOnline = isOnline
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            Surface(
-                                color = Gold500,
-                                contentColor = Navy900,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = "GEMINI AI TUTOR",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
-                            HeroSystemStatusBadge(
-                                maintenanceMode = aiRemoteConfig.maintenanceMode,
-                                isOnline = isOnline
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ask Solución AI Anything",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (aiRemoteConfig.maintenanceMode) {
+                                    aiRemoteConfig.maintenanceMessage.ifBlank {
+                                        "AI maintenance is in progress — normal tools remain available offline."
+                                    }
+                                } else {
+                                    "Think, write, code, analyze documents, solve math & build faster."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = "AI প্রশ্ন সমাধান",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open AI Workspace",
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                        Text(
-                            text = if (aiRemoteConfig.maintenanceMode) {
-                                aiRemoteConfig.maintenanceMessage.ifBlank {
-                                    "AI সার্ভিসে রক্ষণাবেক্ষণ কাজ চলছে — শীঘ্রই আবার চালু হবে"
-                                }
-                            } else {
-                                "টাইপ করুন, ছবি তুলুন বা PDF দিন — পরীক্ষার উপযোগী পূর্ণাঙ্গ উত্তর পান"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (aiRemoteConfig.maintenanceMode) Gold200 else Color.White.copy(alpha = 0.9f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 280.dp)
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val quickAiSpecs = listOfNotNull(
+                            UniversalSuperBrainCatalog.findByIdOrTarget("universal_ai"),
+                            UniversalSuperBrainCatalog.findByIdOrTarget("deep_thinking"),
+                            UniversalSuperBrainCatalog.findByIdOrTarget("coding_assistant"),
+                            UniversalSuperBrainCatalog.findByIdOrTarget("summarize_pdf_doc")
                         )
+                        quickAiSpecs.forEach { spec ->
+                            Surface(
+                                onClick = { onFeatureClick(spec) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Text(
+                                    text = spec.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Announcements
+        // 4. Frequently Used Smart Tools (Clean 2x2 Minimal Grid)
+        item {
+            SectionHeader(
+                title = "Everyday Essentials",
+                subtitle = "Fast tools built for daily work & clarity",
+                actionLabel = "Explore 200+",
+                onActionClick = { onExploreClick("all") }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            val essentials = listOfNotNull(
+                UniversalSuperBrainCatalog.findByIdOrTarget("scientific_calculator")?.let { Triple(it, Icons.Default.Calculate, "Math & expressions") },
+                UniversalSuperBrainCatalog.findByIdOrTarget("pomodoro_timer")?.let { Triple(it, Icons.Default.Timer, "Focus timer & logs") },
+                UniversalSuperBrainCatalog.findByIdOrTarget("expense_tracker")?.let { Triple(it, Icons.Default.AccountBalanceWallet, "Budget & ledger") },
+                UniversalSuperBrainCatalog.findByIdOrTarget("qr_code_generator")?.let { Triple(it, Icons.Default.QrCode2, "QR & docs utilities") }
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                essentials.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { (spec, icon, hint) ->
+                            MinimalToolCard(
+                                title = spec.title,
+                                subtitle = hint,
+                                icon = icon,
+                                onClick = { onFeatureClick(spec) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Explore Categories Grid (Universal Domains)
+        item {
+            SectionHeader(
+                title = "Super Brain Domains",
+                subtitle = "10 categories across work, creativity, research & life",
+                actionLabel = "See All",
+                onActionClick = { onExploreClick("all") }
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            val featuredCategories = listOf(
+                Triple(SuperBrainCategory.PRODUCTIVITY_TIME, Icons.Default.Schedule, "Planner, tasks, habits & calendar"),
+                Triple(SuperBrainCategory.BUSINESS_PRO, Icons.Default.BusinessCenter, "Plans, invoices, pitch & SEO"),
+                Triple(SuperBrainCategory.CREATIVE_STUDIO, Icons.Default.Palette, "Posters, scripts, mind maps"),
+                Triple(SuperBrainCategory.RESEARCH_KNOWLEDGE, Icons.Default.Science, "Fact-check, papers & coding")
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                featuredCategories.chunked(2).forEach { rowCats ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowCats.forEach { (cat, icon, desc) ->
+                            MinimalSurfaceCard(
+                                onClick = { onExploreClick(cat.key) },
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_cat_${cat.key}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = cat.title,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = cat.rangeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    Text(
+                                        text = cat.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = desc,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Recent Tools & Saved Activity (if any)
+        if (recentFeatures.isNotEmpty() || recentSubjects.isNotEmpty() || recentPdfs.isNotEmpty()) {
+            item {
+                SectionHeader(title = "Recently Used", subtitle = "Pick up where you left off")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(recentFeatures, key = { "feat_${it.id}" }) { feat ->
+                        MinimalSurfaceCard(
+                            onClick = { onFeatureClick(feat) },
+                            modifier = Modifier.width(200.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "#${feat.number} • ${feat.category.title}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = feat.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    items(recentSubjects, key = { "subj_${it.id}" }) { subj ->
+                        MinimalSurfaceCard(
+                            onClick = { onSubjectClick(subj.id) },
+                            modifier = Modifier.width(190.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(subj.courseCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(subj.titleBn, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Year ${subj.yearNumber}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    items(recentPdfs, key = { "pdf_${it.id}" }) { pdf ->
+                        MinimalSurfaceCard(
+                            onClick = { onPdfClick(pdf.id) },
+                            modifier = Modifier.width(210.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(pdf.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(pdf.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(pdf.departmentName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 7. 100+ Local Utility & Smart Calculators Hub Card (minimal surface + test-verified chips)
+        item {
+            MinimalSurfaceCard(
+                onClick = { onSuperHubClick("all", "") },
+                containerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_100_super_hub_card")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Apps,
+                                    contentDescription = "Super Utilities Hub",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Smart Calculators & Utility Suite",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                MinimalBadgeChip(text = "100+")
+                            }
+                            Text(
+                                text = "Finance, land units, health, daily trackers, Islamic & ICT utilities",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open Smart Utilities",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    val quickCats = listOf(
+                        "Finance" to "finance_bd",
+                        "Land Units" to "land_units",
+                        "Math & Bills" to "math_daily",
+                        "Health" to "health_fit",
+                        "Islamic" to "islamic_life",
+                        "Tech & ICT" to "tech_ict",
+                        "Academic" to "academic"
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickCats.forEach { (label, key) ->
+                            Surface(
+                                onClick = { onSuperHubClick(key, "") },
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.testTag("home_hub_chip_$key")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 8. Live Portals & Community Grid (Jobs, Football, News, Daily Tools, Social, College, Chat)
+        item {
+            SectionHeader(
+                title = "Live Portals & Community",
+                subtitle = "Real-time matches, career circulars, news & social feed"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PortalTileCard(
+                        title = "Job Circulars",
+                        subtitle = "Live gov, BCS, bank & CV tools",
+                        icon = Icons.Default.Work,
+                        badge = "LIVE",
+                        onClick = onJobCircularsClick,
+                        modifier = Modifier.weight(1f).testTag("home_job_circulars_card")
+                    )
+                    PortalTileCard(
+                        title = "Football Scores",
+                        subtitle = "Live matches, stats & standings",
+                        icon = Icons.Default.SportsSoccer,
+                        badge = "LIVE",
+                        onClick = onFootballCenterClick,
+                        modifier = Modifier.weight(1f).testTag("home_football_center_card")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PortalTileCard(
+                        title = "News & GK",
+                        subtitle = "Current affairs & daily quiz",
+                        icon = Icons.Default.Newspaper,
+                        onClick = onNewsAndGkClick,
+                        modifier = Modifier.weight(1f).testTag("home_news_gk_card")
+                    )
+                    PortalTileCard(
+                        title = "Daily Planner",
+                        subtitle = "Prayer, weather, focus & notes",
+                        icon = Icons.Default.WbSunny,
+                        onClick = { onDailyToolsClick(0) },
+                        modifier = Modifier.weight(1f).testTag("home_daily_tools_card")
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PortalTileCard(
+                        title = "CampusBook",
+                        subtitle = "Social feed, polls & clubs",
+                        icon = Icons.Default.Public,
+                        badge = if (campusUnreadCount > 0) "$campusUnreadCount" else null,
+                        onClick = onCampusBookClick,
+                        modifier = Modifier.weight(1f).testTag("home_campus_book_card")
+                    )
+                    PortalTileCard(
+                        title = "Direct Chat",
+                        subtitle = "Real-time messages & groups",
+                        icon = Icons.Default.Forum,
+                        badge = if (unreadChatCount > 0) "$unreadChatCount" else null,
+                        onClick = onUserChatClick,
+                        modifier = Modifier.weight(1f).testTag("home_user_chat_card")
+                    )
+                }
+                PortalTileCard(
+                    title = collegeTitleBn,
+                    subtitle = collegeSubtitleEn,
+                    icon = Icons.Default.AccountBalance,
+                    onClick = onCollegePortalClick,
+                    modifier = Modifier.fillMaxWidth().testTag("home_sujat_ali_college_card")
+                )
+            }
+        }
+
+        // 9. Supporting Category: Learning & Education Library Card
+        item {
+            SectionHeader(
+                title = "Learning & Education",
+                subtitle = "Supporting books, exam prep, results & study resources",
+                actionLabel = "Library",
+                onActionClick = onPdfLibraryClick
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            MinimalSurfaceCard(
+                onClick = onPdfLibraryClick,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_all_dept_pdf_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = "Library",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Digital Library & Honours Books",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "22+ Departments • Offline PDFs, Notes, Model Tests & Results",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open Library",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            "Exam Results" to onExamResultsClick,
+                            "MCQ Practice" to onMcqPracticeClick,
+                            "Model Test" to onModelTestClick,
+                            "Question Bank" to onPreviousQuestionsClick,
+                            "Suggestions" to onSuggestionsClick,
+                            "Political Science" to onPoliticalScienceClick,
+                            "Bookmarks ($bookmarksCount)" to onBookmarksClick,
+                            "Downloads" to onDownloadsClick
+                        ).forEach { (label, action) ->
+                            Surface(
+                                onClick = action,
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 10. Announcements (Clean minimal row if active)
         if (announcements.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Announcements & NU Notices",
-                    subtitle = "গুরুত্বপূর্ণ নোটিশ ও আপডেট"
+                    title = "Updates & Notices",
+                    subtitle = "Latest platform & community announcements"
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(announcements, key = { it.id }) { ann ->
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.width(280.dp)
+                        MinimalSurfaceCard(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.width(272.dp)
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -402,17 +843,16 @@ fun HomeDashboardScreen(
                                     Icon(
                                         Icons.Default.Campaign,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                     Text(
                                         text = ann.tag,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.secondary
+                                        color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = ann.title,
                                     style = MaterialTheme.typography.titleSmall,
@@ -420,10 +860,10 @@ fun HomeDashboardScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = ann.body,
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -434,852 +874,11 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Political Science 1st-4th Year Cards
+        // 11. Developer & Privacy Footer
         item {
-            SectionHeader(
-                title = "রাষ্ট্রবিজ্ঞান (Political Science)",
-                subtitle = "Main Structured Academic Solution (1st–4th Year)",
-                actionLabel = "All Years",
-                onActionClick = onPoliticalScienceClick
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AcademicSeedCatalog.honoursYears.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEach { (yearNum, titleBn) ->
-                            val courseCount = subjects.count { it.yearNumber == yearNum.toLong() }
-                            Card(
-                                onClick = { onYearClick(yearNum) },
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_year_${yearNum}_card")
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) {
-                                        Text(
-                                            text = "Year $yearNum",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = titleBn,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 2
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "$courseCount courses • Notes & Q&A",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // All Departments PDF Library Banner
-        item {
-            Card(
-                onClick = onPdfLibraryClick,
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Navy900),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_all_dept_pdf_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = Gold500.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(50.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.PictureAsPdf,
-                                contentDescription = null,
-                                tint = Gold500,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "NU সকল বিভাগের বই ও PDF লাইব্রেরি",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "22+ Departments • 1st–4th Year Full Honours Books, Notes & Offline PDFs",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Open PDF Library",
-                        tint = Gold500
-                    )
-                }
-            }
-        }
-
-        // All Exam Results Portal Card (NU, SSC, HSC, Technical, Medical & Admission)
-        item {
-            Card(
-                onClick = onExamResultsClick,
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0C4A6E)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_exam_results_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(Color(0xFF0C4A6E), Color(0xFF0284C7))))
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = Color.White.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(50.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Assessment,
-                                contentDescription = "সকল পরীক্ষার রেজাল্ট",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "সকল পরীক্ষার রেজাল্ট (All Exam Results)",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "NU Honours • SSC / HSC • BTEB • ভর্তি ফলাফল, 16222 SMS ও CGPA হিসাব",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Open All Exam Results",
-                        tint = Color.White
-                    )
-                }
-            }
-        }
-
-        // Job Circulars & Career Hub Card
-        item {
-            Card(
-                onClick = onJobCircularsClick,
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF064E3B)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_job_circulars_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(Color(0xFF064E3B), Emerald600)))
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = Gold500.copy(alpha = 0.24f),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Work,
-                                contentDescription = "চাকুরীর সার্কুলার",
-                                tint = Gold500,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "চাকুরীর সার্কুলার ও ক্যারিয়ার হাব",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Gold500
-                            ) {
-                                Text(
-                                    text = "LIVE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Navy900,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "সরকারি/বিসিএস/ব্যাংক লাইভ সার্কুলার, টেলিটক পোর্টাল, বয়স হিসাব ও CV নির্মাতা",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.92f)
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "চাকুরীর সার্কুলার খুলুন",
-                        tint = Gold500
-                    )
-                }
-            }
-        }
-
-        // Daily Engagement Row: Live News & GK + Everyday Super-Tools
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Card(
-                    onClick = onNewsAndGkClick,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, Navy700.copy(alpha = 0.25f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_news_gk_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Newspaper, contentDescription = "সংবাদ ও GK", tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        Text(
-                            text = "তাজা সংবাদ ও GK",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "BBC বাংলা, ইতিহাস ও বিসিএস কুইজ",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Card(
-                    onClick = { onDailyToolsClick(0) },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, Gold500.copy(alpha = 0.45f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_daily_tools_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Surface(
-                            color = Gold500.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.WbSunny, contentDescription = "দৈনন্দিন সুপার-টুলস", tint = Gold500)
-                            }
-                        }
-                        Text(
-                            text = "দৈনন্দিন সুপার-টুলস",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "নামাজ, আবহাওয়া, মুদ্রা ও ৭৫% হাজিরা",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        // 100+ Super-Tools & Utilities Hub Card
-        item {
-            Card(
-                onClick = { onSuperHubClick("all", "") },
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Navy900),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_100_super_hub_card")
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(Navy900, Color(0xFF1E3A8A))))
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Surface(
-                            color = Gold500.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.size(52.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Apps,
-                                    contentDescription = "১০০+ সুপার-টুলস",
-                                    tint = Gold500,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "১০০+ সুপার-টুলস ও ইউটিলিটি হাব",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = Gold500
-                                ) {
-                                    Text(
-                                        text = "100+",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Navy900,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "পড়াশোনা, মেস হিসাব, বিকাশ/ব্যাংক, জমি মাপ, স্বাস্থ্য, ইসলামিক ও ICT টুলস",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.88f)
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "১০০+ সুপার-টুলস খুলুন",
-                            tint = Gold500
-                        )
-                    }
-                    val quickCats = listOf(
-                        "পড়াশোনা" to "academic",
-                        "মেস হিসাব" to "math_daily",
-                        "বিকাশ/ব্যাংক" to "finance_bd",
-                        "জমি মাপ" to "land_units",
-                        "স্বাস্থ্য" to "health_fit",
-                        "ইসলামিক" to "islamic_life",
-                        "বাংলা/ICT" to "tech_ict"
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        quickCats.forEach { (label, key) ->
-                            Surface(
-                                onClick = { onSuperHubClick(key, "") },
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color.White.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
-                                modifier = Modifier.testTag("home_hub_chip_$key")
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Sujat Ali Honours College, Pingna Portal Card
-        item {
-            Card(
-                onClick = onCollegePortalClick,
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, Gold500.copy(alpha = 0.55f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_sujat_ali_college_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = Gold500.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(50.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.AccountBalance,
-                                contentDescription = collegeTitleBn,
-                                tint = Gold500,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = collegeTitleBn,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "$collegeSubtitleEn • কলেজ নোটিশ, রুটিন ও বিভাগীয় তথ্য",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Open Sujat Ali Honours College",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
-
-        // CampusBook 2.0 (Distinctive Campus Study Club & Social Hub Card)
-        item {
-            val clubTeal = Color(0xFF0E7490)
-            val clubDeep = Color(0xFF0A3642)
-            val clubGold = Color(0xFFF59E0B)
-            Card(
-                onClick = onCampusBookClick,
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = clubDeep),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_campus_book_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(clubDeep, clubTeal)))
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = clubGold.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Public,
-                                contentDescription = "CampusBook",
-                                tint = clubGold,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "CampusBook ২.০ • ক্যাম্পাসবুক",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            if (campusUnreadCount > 0) {
-                                Badge(
-                                    containerColor = clubGold,
-                                    contentColor = Color.Black
-                                ) {
-                                    Text("$campusUnreadCount")
-                                }
-                            }
-                        }
-                        Text(
-                            text = "মোমেন্টস, লাইভ পোল, লিডারবোর্ড, #হ্যাশট্যাগ ও স্টাডি ক্লাব",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Open CampusBook",
-                        tint = clubGold
-                    )
-                }
-            }
-        }
-
-        // Student-to-Student Live Chat Card
-        item {
-            Card(
-                onClick = onUserChatClick,
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, Emerald600.copy(alpha = 0.45f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_user_chat_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = Emerald600.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(50.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Forum,
-                                contentDescription = "শিক্ষার্থী চ্যাট",
-                                tint = Emerald600,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "শিক্ষার্থী চ্যাট (লাইভ মেসেজিং)",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (unreadChatCount > 0) {
-                                Badge(
-                                    containerColor = Emerald600,
-                                    contentColor = Color.White
-                                ) {
-                                    Text("$unreadChatCount")
-                                }
-                            }
-                        }
-                        Text(
-                            text = "সহপাঠীদের সাথে রিয়েল-টাইম মেসেজ ও ছবি শেয়ার করুন",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "চ্যাট খুলুন",
-                        tint = Emerald600
-                    )
-                }
-            }
-        }
-
-        // All Football-style Live Score & Match Center Card
-        item {
-            val pitchDeep = Color(0xFF062C22)
-            val pitchEmerald = Color(0xFF0B5D43)
-            Card(
-                onClick = onFootballCenterClick,
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = pitchDeep),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_football_center_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(pitchDeep, pitchEmerald, Navy900)))
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        color = Gold500.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.size(52.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.SportsSoccer,
-                                contentDescription = "ফুটবল লাইভ স্কোর",
-                                tint = Gold500,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "ফুটবল স্কোর সেন্টার • Live Football",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Gold500
-                            ) {
-                                Text(
-                                    text = "LIVE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Navy900,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = "EPL, La Liga, UCL, আন্তর্জাতিক • লাইভ স্কোর, লাইনআপ, স্ট্যাটস ও পয়েন্ট টেবিল",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.88f)
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "ফুটবল স্কোর খুলুন",
-                        tint = Gold500
-                    )
-                }
-            }
-        }
-
-        // Quick Tools Grid (Previous Questions, Suggestions, Notes & Books, Model Test, MCQ, Bookmarks, Downloads)
-        item {
-            SectionHeader(
-                title = "Exam & Study Tools",
-                subtitle = "প্রশ্নব্যাংক, সাজেশন, মডেল টেস্ট ও অফলাইন টুলস"
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            val tools = listOf(
-                Triple("Previous Questions", Icons.Default.History, onPreviousQuestionsClick),
-                Triple("Suggestions", Icons.Default.Lightbulb, onSuggestionsClick),
-                Triple("Notes & Books", Icons.Default.MenuBook, onPdfLibraryClick),
-                Triple("Model Test", Icons.Default.Timer, onModelTestClick),
-                Triple("MCQ Practice", Icons.Default.Quiz, onMcqPracticeClick),
-                Triple("NU CGPA হিসাব", Icons.Default.School) { onSuperHubClick("academic", "nu_cgpa") },
-                Triple("৪-বাহু জমি মাপ", Icons.Default.Calculate) { onSuperHubClick("land_units", "land_irregular") },
-                Triple("বিকাশ/নগদ ফি", Icons.Default.AccountBalanceWallet) { onSuperHubClick("finance_bd", "mfs_cashout_fee") },
-                Triple("মেস মিল রেট", Icons.Default.AccountBalanceWallet) { onSuperHubClick("math_daily", "mess_meal_rate") },
-                Triple("পোমোডোরো ও রুটিন", Icons.Default.Timer) { onDailyToolsClick(1) },
-                Triple("৭৫% ক্লাস হাজিরা", Icons.Default.School) { onDailyToolsClick(2) },
-                Triple("জরুরি হেল্পলাইন", Icons.Default.SupportAgent) { onDailyToolsClick(3) },
-                Triple("আয়-ব্যয় ও মেস হিসাব", Icons.Default.AccountBalanceWallet) { onDailyToolsClick(4) },
-                Triple("ডিজিটাল তসবীহ", Icons.Default.AutoAwesome) { onSuperHubClick("islamic_life", "digital_tasbih") },
-                Triple("সব ১০০+ টুলস", Icons.Default.Apps) { onSuperHubClick("all", "") },
-                Triple("নোটপ্যাড ও আবেদনপত্র", Icons.Default.EditNote) { onDailyToolsClick(5) },
-                Triple("BCS ভোকাবুলারি", Icons.Default.Translate) { onDailyToolsClick(5) },
-                Triple("Bookmarks ($bookmarksCount)", Icons.Default.Bookmark, onBookmarksClick),
-                Triple("Downloads", Icons.Default.Download, onDownloadsClick)
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tools.chunked(2).forEach { rowTools ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        rowTools.forEach { (label, icon, onClick) ->
-                            QuickToolTile(
-                                label = label,
-                                icon = icon,
-                                onClick = onClick,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Recently Viewed
-        if (recentSubjects.isNotEmpty() || recentPdfs.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Recently Viewed", subtitle = "আপনার সাম্প্রতিক পাঠ্যবিষয় ও PDF")
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(recentSubjects, key = { "subj_${it.id}" }) { subj ->
-                        Card(
-                            onClick = { onSubjectClick(subj.id) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            modifier = Modifier.width(200.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(subj.courseCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(subj.titleBn, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Year ${subj.yearNumber}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    items(recentPdfs, key = { "pdf_${it.id}" }) { pdf ->
-                        Card(
-                            onClick = { onPdfClick(pdf.id) },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            modifier = Modifier.width(220.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(pdf.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-                                Text(pdf.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(pdf.departmentName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Latest Uploaded PDFs
-        item {
-            SectionHeader(
-                title = "Latest Uploaded PDFs",
-                subtitle = "সাম্প্রতিক যুক্ত হওয়া বই ও নোট",
-                actionLabel = "See All",
-                onActionClick = onPdfLibraryClick
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                pdfs.take(4).forEach { pdf ->
-                    Card(
-                        onClick = { onPdfClick(pdf.id) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.size(42.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.PictureAsPdf,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = pdf.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${pdf.departmentName} • Year ${pdf.yearNumber} • ${pdf.category}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Developer Info Card
-        item {
-            Card(
+            MinimalSurfaceCard(
                 onClick = onAboutDeveloperClick,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                shape = RoundedCornerShape(16.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_developer_card")
@@ -1293,17 +892,144 @@ fun HomeDashboardScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            imageVector = Icons.Default.Code,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                         Column {
-                            Text("Developed by ${developerProfile.name}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                            Text("${developerProfile.tagline} • Contact & Info", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = "Built by ${developerProfile.name}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "${developerProfile.tagline} • Contact & App Info",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "View developer info")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "View developer info",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MinimalToolCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    MinimalSurfaceCard(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PortalTileCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null
+) {
+    MinimalSurfaceCard(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = modifier.width(205.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                if (!badge.isNullOrBlank()) {
+                    MinimalBadgeChip(text = badge)
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1320,26 +1046,14 @@ private fun HeroSystemStatusBadge(
         else -> stringResource(R.string.system_status_online)
     }
 
-    val targetContainerColor = when {
-        maintenanceMode -> Gold500.copy(alpha = 0.24f)
-        !isOnline -> CrimsonError.copy(alpha = 0.28f)
-        else -> Emerald600.copy(alpha = 0.26f)
-    }
-    val targetBorderColor = when {
-        maintenanceMode -> Gold500.copy(alpha = 0.78f)
-        !isOnline -> CrimsonError.copy(alpha = 0.80f)
-        else -> Emerald600.copy(alpha = 0.85f)
-    }
-    val targetContentColor = when {
-        maintenanceMode -> Gold200
-        !isOnline -> CrimsonContainerLight
-        else -> Emerald100
-    }
     val dotColor = when {
         maintenanceMode -> Gold500
         !isOnline -> CrimsonError
         else -> Emerald600
     }
+    val targetContainerColor = dotColor.copy(alpha = 0.12f)
+    val targetBorderColor = dotColor.copy(alpha = 0.35f)
+    val targetContentColor = dotColor
 
     val containerColor by animateColorAsState(targetValue = targetContainerColor, label = "status_bg")
     val borderColor by animateColorAsState(targetValue = targetBorderColor, label = "status_border")
@@ -1359,14 +1073,14 @@ private fun HeroSystemStatusBadge(
     Surface(
         color = containerColor,
         contentColor = contentColor,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(999.dp),
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .testTag("hero_system_status_badge")
             .semantics { contentDescription = label }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -1381,37 +1095,6 @@ private fun HeroSystemStatusBadge(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
-private fun QuickToolTile(
-    label: String,
-    icon: ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -1434,14 +1117,19 @@ fun GlobalSearchScreen(
     onChapterClick: (String, String) -> Unit,
     onPdfClick: (String) -> Unit,
     onAskAiClick: (String) -> Unit,
-    appName: String = "Solución"
+    appName: String = "Solución",
+    onFeatureClick: (UniversalFeatureSpec) -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("All") }
-    val filters = listOf("All", "Departments", "Subjects", "Chapters", "PDFs", "Questions")
+    val filters = listOf("All", "Features", "Departments", "Subjects", "Chapters", "PDFs", "Questions")
 
     val q = query.trim().lowercase()
     val normQ = NuHonoursBookCatalog.normalizeDigits(q)
+    val matchedFeatures = remember(q) {
+        if (q.isBlank()) emptyList()
+        else UniversalSuperBrainCatalog.searchFeatures(q)
+    }
     val matchedDepts = remember(q, departments) {
         if (q.isBlank()) emptyList()
         else departments.filter {
@@ -1476,14 +1164,22 @@ fun GlobalSearchScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        HonoursTopBar(title = "Global Search", subtitle = "Bengali & English Academic Search", onBackClick = onBackClick)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        HonoursTopBar(
+            title = "Search $appName",
+            subtitle = "200+ AI tools, utilities, books & subjects",
+            onBackClick = onBackClick
+        )
 
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search course code, subject, chapter, PDF...") },
+                placeholder = { Text("Search tools, invoice, QR, Pomodoro, course code, PDF...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -1493,7 +1189,13 @@ fun GlobalSearchScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.secondaryContainer
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("global_search_input")
@@ -1543,11 +1245,11 @@ fun GlobalSearchScreen(
                     EmptyStateView(
                         icon = Icons.Default.Search,
                         title = "Search Across $appName",
-                        message = "Try searching 'রাষ্ট্রবিজ্ঞান', 'সংবিধান', 'PS-101', 'প্লেটো', or any department name."
+                        message = "Try searching 'Invoice', 'QR Code', 'Deep Thinking', 'Pomodoro', 'Journal', 'PDF', or any course."
                     )
                 }
             } else {
-                val noResults = matchedDepts.isEmpty() && matchedSubjects.isEmpty() &&
+                val noResults = matchedFeatures.isEmpty() && matchedDepts.isEmpty() && matchedSubjects.isEmpty() &&
                     matchedChapters.isEmpty() && matchedPdfs.isEmpty() && matchedQuestions.isEmpty()
 
                 if (noResults) {
@@ -1555,8 +1257,8 @@ fun GlobalSearchScreen(
                         EmptyStateView(
                             icon = Icons.Default.AutoAwesome,
                             title = "No local match for \"$query\"",
-                            message = "Ask our Gemini AI Question Solver for an immediate academic explanation.",
-                            actionLabel = "Ask AI Tutor",
+                            message = "Ask Solución AI directly for an instant structured response.",
+                            actionLabel = "Ask Solución AI",
                             onActionClick = {
                                 onRecordSearch(query)
                                 onAskAiClick(query)
@@ -1564,6 +1266,19 @@ fun GlobalSearchScreen(
                         )
                     }
                 } else {
+                    if (selectedFilter in listOf("All", "Features")) {
+                        items(matchedFeatures, key = { "f_${it.id}" }) { feat ->
+                            SearchResultCard(
+                                badge = "#${feat.number} • ${feat.category.title}",
+                                title = feat.title,
+                                subtitle = feat.description,
+                                onClick = {
+                                    onRecordSearch(query)
+                                    onFeatureClick(feat)
+                                }
+                            )
+                        }
+                    }
                     if (selectedFilter in listOf("All", "Departments")) {
                         items(matchedDepts, key = { "d_${it.id}" }) { dept ->
                             SearchResultCard(
@@ -1605,7 +1320,7 @@ fun GlobalSearchScreen(
                     }
                     if (selectedFilter in listOf("All", "PDFs")) {
                         items(matchedPdfs, key = { "p_${it.id}" }) { pdf ->
-                            val codePart = if (pdf.courseCode.isNotBlank()) " • কোড ${pdf.courseCode}" else ""
+                            val codePart = if (pdf.courseCode.isNotBlank()) " • Code ${pdf.courseCode}" else ""
                             SearchResultCard(
                                 badge = "PDF • ${pdf.category}$codePart",
                                 title = pdf.title,
@@ -1643,18 +1358,29 @@ private fun SearchResultCard(
     subtitle: String,
     onClick: () -> Unit
 ) {
-    Card(
+    MinimalSurfaceCard(
         onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(badge, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(
+                text = badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
             if (subtitle.isNotBlank()) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

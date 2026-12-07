@@ -593,7 +593,18 @@ fun AdminDashboardScreen(
                                 }
                             )
                         }
-                        if (showUserDirectory) {
+                    }
+                }
+            }
+
+            if (showUserDirectory) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
                                 value = userSearchQuery,
                                 onValueChange = { userSearchQuery = it },
@@ -709,7 +720,56 @@ fun AdminDashboardScreen(
                                 }
                             }
                         }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            }
+
+            item {
+                val safeUsers = userUsageSummary.totalUsers.coerceAtLeast(1)
+                val engagementPct = if (userUsageSummary.totalUsers > 0) {
+                    (userUsageSummary.activeLast7DaysCount * 100 / safeUsers).coerceIn(0, 100)
+                } else 0
+                val avgAiPerUser = if (userUsageSummary.totalUsers > 0) {
+                    String.format("%.1f", userUsageSummary.totalAiQueriesUsed.toDouble() / safeUsers)
+                } else "0.0"
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp)
+                            .testTag("admin_analytics_kpis_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AdminStatCard(
+                            label = "৭-দিনের সক্রিয়তা",
+                            value = "$engagementPct%",
+                            modifier = Modifier.weight(1f)
+                        )
+                        AdminStatCard(
+                            label = "গড় AI / ইউজার",
+                            value = avgAiPerUser,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AdminStatCard(
+                            label = "আপডেট স্ট্যাটাস",
+                            value = if (savedUpdateEnabled) "সক্রিয়" else "বন্ধ",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,

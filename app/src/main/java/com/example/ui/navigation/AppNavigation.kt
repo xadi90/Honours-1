@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
@@ -101,7 +103,11 @@ import com.example.core.UpdateChecker
 import com.example.core.ensureFirebaseReady
 import com.example.core.signOut
 import com.example.ui.screens.superhub.HundredFeaturesHubScreen
+import com.example.ui.screens.superhub.UniversalToolWorkspaceScreen
 import com.example.data.catalog.AcademicSeedCatalog
+import com.example.data.catalog.FeatureExecutionType
+import com.example.data.catalog.UniversalFeatureSpec
+import com.example.data.catalog.UniversalSuperBrainCatalog
 import com.example.data.model.AnswerLength
 import com.example.data.model.AuthPolicyConfig
 import com.example.data.model.UiState
@@ -127,6 +133,7 @@ import com.example.ui.screens.ai.AiLimitPurchaseSheet
 import com.example.ui.screens.ai.AiQuestionSolverScreen
 import com.example.ui.screens.ai.AnswerDetailsScreen
 import com.example.ui.screens.ai.QuestionImageUploadScreen
+import com.example.ui.screens.ai.SolucionAiBrainStudioScreen
 import com.example.ui.screens.auth.AuthScreen
 import com.example.ui.screens.auth.EmailOtpVerificationScreen
 import com.example.ui.screens.auth.FirebaseConfigErrorScreen
@@ -140,6 +147,7 @@ import com.example.ui.screens.exams.McqPracticeScreen
 import com.example.ui.screens.exams.ModelTestScreen
 import com.example.ui.screens.exams.PreviousQuestionScreen
 import com.example.ui.screens.exams.SuggestionScreen
+import com.example.ui.screens.explore.ExploreScreen
 import com.example.ui.screens.football.FootballCenterScreen
 import com.example.ui.screens.home.GlobalSearchScreen
 import com.example.ui.screens.home.HomeDashboardScreen
@@ -154,6 +162,7 @@ import com.example.ui.screens.political.PoliticalScienceDepartmentScreen
 import com.example.ui.screens.political.SubjectDetailsScreen
 import com.example.ui.screens.profile.AboutDeveloperScreen
 import com.example.ui.screens.profile.BookmarkScreen
+import com.example.ui.screens.profile.PrivacyCenterScreen
 import com.example.ui.screens.profile.ProfileScreen
 import com.example.ui.screens.profile.SettingsScreen
 import com.example.ui.screens.social.CampusBookScreen
@@ -430,6 +439,14 @@ private fun MainAuthenticatedShell(
     val aiQuotaState by aiViewModel.aiQuotaState.collectAsStateWithLifecycle()
     val showBuyLimitPrompt by aiViewModel.showBuyLimitPrompt.collectAsStateWithLifecycle()
     val aiStatusBanner by aiViewModel.statusBanner.collectAsStateWithLifecycle()
+    val universalBrainState by aiViewModel.universalBrainState.collectAsStateWithLifecycle()
+    val universalBrainStreamingText by aiViewModel.universalBrainStreamingText.collectAsStateWithLifecycle()
+    val aiImageGenState by aiViewModel.aiImageGenState.collectAsStateWithLifecycle()
+
+    val aiMemoryEnabled by superAppViewModel.aiMemoryEnabled.collectAsStateWithLifecycle()
+    val aiMemoryNotes by superAppViewModel.aiMemoryNotes.collectAsStateWithLifecycle()
+    val favoriteUniversalIds by superAppViewModel.favoriteUniversalFeatureIds.collectAsStateWithLifecycle()
+    val recentUniversalIds by superAppViewModel.recentUniversalFeatureIds.collectAsStateWithLifecycle()
 
     val lockoutState by adminViewModel.lockoutState.collectAsStateWithLifecycle()
     val isAdminAuthorized by adminViewModel.isAdminAuthorized.collectAsStateWithLifecycle()
@@ -473,6 +490,7 @@ private fun MainAuthenticatedShell(
     val testResults = (testResultsState as? UiState.Success)?.data ?: emptyList()
 
     var pendingAiPrompt by remember { mutableStateOf("") }
+    var exploreInitialCategory by remember { mutableStateOf("all") }
     var showExitDialog by remember { mutableStateOf(false) }
 
     val navController = rememberNavController()
@@ -539,11 +557,11 @@ private fun MainAuthenticatedShell(
 
     val bottomTabs = remember {
         listOf(
-            BottomNavTab(AppRoutes.HOME, "হোম", Icons.Default.Home, "nav_home"),
-            BottomNavTab(AppRoutes.AI_SOLVER, "AI সমাধান", Icons.Default.AutoAwesome, "nav_ai_solver"),
-            BottomNavTab(AppRoutes.PDF_LIBRARY, "লাইব্রেরি", Icons.Default.PictureAsPdf, "nav_pdf_library"),
-            BottomNavTab(AppRoutes.BOOKMARKS, "বুকমার্ক", Icons.Default.Bookmark, "nav_bookmarks"),
-            BottomNavTab(AppRoutes.PROFILE, "প্রোফাইল", Icons.Default.Person, "nav_profile")
+            BottomNavTab(AppRoutes.HOME, "Home", Icons.Default.Home, "nav_home"),
+            BottomNavTab(AppRoutes.AI_SOLVER, "AI", Icons.Default.AutoAwesome, "nav_ai_solver"),
+            BottomNavTab(AppRoutes.EXPLORE, "Explore", Icons.Default.Explore, "nav_explore"),
+            BottomNavTab(AppRoutes.PDF_LIBRARY, "Library", Icons.Default.PictureAsPdf, "nav_pdf_library"),
+            BottomNavTab(AppRoutes.PROFILE, "Profile", Icons.Default.Person, "nav_profile")
         )
     }
 
@@ -563,16 +581,16 @@ private fun MainAuthenticatedShell(
         val exitTitleName = appBranding.appName.ifBlank { "Solución" }
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
-            title = { Text("$exitTitleName বন্ধ করবেন?") },
-            text = { Text("আপনি কি অ্যাপ থেকে বের হয়ে যেতে চান?") },
+            title = { Text("Close $exitTitleName?") },
+            text = { Text("Are you sure you want to exit the app?") },
             confirmButton = {
                 TextButton(onClick = { (context as? Activity)?.finish() }) {
-                    Text("হ্যাঁ, বন্ধ করুন")
+                    Text("Exit")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showExitDialog = false }) {
-                    Text("থাকুন")
+                    Text("Stay")
                 }
             }
         )
@@ -589,6 +607,35 @@ private fun MainAuthenticatedShell(
     fun navigateToAiSolverWithPrompt(prompt: String) {
         pendingAiPrompt = prompt
         navigateTopTab(AppRoutes.AI_SOLVER)
+    }
+
+    fun dispatchUniversalFeature(spec: UniversalFeatureSpec) {
+        superAppViewModel.recordRecentUniversalFeature(spec.id)
+        when (spec.executionType) {
+            FeatureExecutionType.AI_BRAIN_MODE -> {
+                navController.navigate(AppRoutes.aiBrainStudio(spec.id))
+            }
+            FeatureExecutionType.TOOL_WORKSPACE -> {
+                navController.navigate(AppRoutes.universalToolWorkspace(spec.id))
+            }
+            FeatureExecutionType.DEDICATED_ROUTE -> {
+                when (spec.targetKey) {
+                    "ai_chat" -> navController.navigate(AppRoutes.AI_CHAT)
+                    "question_image_upload" -> navController.navigate(AppRoutes.QUESTION_IMAGE_UPLOAD)
+                    "pdf_library" -> navigateTopTab(AppRoutes.PDF_LIBRARY)
+                    "news_and_gk" -> navController.navigate(AppRoutes.NEWS_AND_GK)
+                    "job_circulars" -> navController.navigate(AppRoutes.JOB_CIRCULARS)
+                    "bookmarks" -> navController.navigate(AppRoutes.BOOKMARKS)
+                    "daily_super_tools" -> navController.navigate(AppRoutes.dailySuperTools(0))
+                    "exam_results" -> navController.navigate(AppRoutes.EXAM_RESULTS)
+                    "mcq_practice" -> navController.navigate(AppRoutes.MCQ_PRACTICE)
+                    "model_test" -> navController.navigate(AppRoutes.MODEL_TEST)
+                    "previous_questions" -> navController.navigate(AppRoutes.PREVIOUS_QUESTIONS)
+                    "political_science" -> navController.navigate(AppRoutes.POLITICAL_SCIENCE)
+                    else -> navController.navigate(AppRoutes.aiBrainStudio(spec.id))
+                }
+            }
+        }
     }
 
     fun navigateToAdminGate() {
@@ -628,7 +675,7 @@ private fun MainAuthenticatedShell(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = appBranding.appTagline.ifBlank { "Learn • Solve • Excel" },
+                                text = appBranding.appTagline.ifBlank { "One App. Unlimited Intelligence." },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -638,134 +685,149 @@ private fun MainAuthenticatedShell(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     NavigationDrawerItem(
-                        label = { Text("হোম ড্যাশবোর্ড") },
+                        label = { Text("Home") },
                         selected = currentRoute == AppRoutes.HOME,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab(AppRoutes.HOME) },
                         icon = { Icon(Icons.Default.Home, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("সুজাত আলী অনার্স কলেজ, পিংনা") },
-                        selected = currentRoute == AppRoutes.SUJAT_ALI_COLLEGE,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.SUJAT_ALI_COLLEGE) },
-                        icon = { Icon(Icons.Default.AccountBalance, contentDescription = null) },
+                        label = { Text("Explore 200+ Capabilities") },
+                        selected = currentRoute == AppRoutes.EXPLORE,
+                        onClick = { scope.launch { drawerState.close() }; exploreInitialCategory = "all"; navigateTopTab(AppRoutes.EXPLORE) },
+                        icon = { Icon(Icons.Default.Explore, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("ক্যাম্পাসবুক (CampusBook)") },
-                        selected = currentRoute == AppRoutes.CAMPUS_BOOK,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.CAMPUS_BOOK) },
-                        icon = { Icon(Icons.Default.Public, contentDescription = null) },
+                        label = { Text("Solución AI Brain Studio") },
+                        selected = currentRoute?.startsWith("ai_brain_studio") == true,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.aiBrainStudio("universal_ai")) },
+                        icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("শিক্ষার্থী চ্যাট (লাইভ)") },
-                        selected = currentRoute == AppRoutes.USER_CHAT_LIST || currentRoute == AppRoutes.USER_CHAT_ROOM,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.USER_CHAT_LIST) },
-                        icon = { Icon(Icons.Default.Forum, contentDescription = null) },
+                        label = { Text("AI Chat & Streaming") },
+                        selected = currentRoute == AppRoutes.AI_CHAT,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.AI_CHAT) },
+                        icon = { Icon(Icons.Default.Chat, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("ফুটবল লাইভ স্কোর (Football)") },
-                        selected = currentRoute == AppRoutes.FOOTBALL_CENTER,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.FOOTBALL_CENTER) },
-                        icon = { Icon(Icons.Default.SportsSoccer, contentDescription = null) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("চাকুরীর সার্কুলার ও ক্যারিয়ার") },
-                        selected = currentRoute == AppRoutes.JOB_CIRCULARS,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.JOB_CIRCULARS) },
-                        icon = { Icon(Icons.Default.Work, contentDescription = null) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("দৈনিক সংবাদ ও GK কুইজ") },
-                        selected = currentRoute == AppRoutes.NEWS_AND_GK,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.NEWS_AND_GK) },
-                        icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("দৈনন্দিন ও স্টুডেন্ট সুপার-টুলস") },
-                        selected = currentRoute?.startsWith("daily_super_tools") == true,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.dailySuperTools(0)) },
-                        icon = { Icon(Icons.Default.WbSunny, contentDescription = null) },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("১০০+ স্মার্ট সুপার-টুলস") },
+                        label = { Text("100+ Smart Utility Hub") },
                         selected = currentRoute?.startsWith("super_hub") == true,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.superHub()) },
                         icon = { Icon(Icons.Default.Apps, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp).testTag("drawer_super_hub_item")
                     )
                     NavigationDrawerItem(
-                        label = { Text("রাষ্ট্রবিজ্ঞান বিভাগ (১ম–৪র্থ বর্ষ)") },
-                        selected = currentRoute == AppRoutes.POLITICAL_SCIENCE,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.POLITICAL_SCIENCE) },
-                        icon = { Icon(Icons.Default.School, contentDescription = null) },
+                        label = { Text("Daily Planner & Tools") },
+                        selected = currentRoute?.startsWith("daily_super_tools") == true,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.dailySuperTools(0)) },
+                        icon = { Icon(Icons.Default.WbSunny, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    NavigationDrawerItem(
+                        label = { Text("Job Circulars & Career Hub") },
+                        selected = currentRoute == AppRoutes.JOB_CIRCULARS,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.JOB_CIRCULARS) },
+                        icon = { Icon(Icons.Default.Work, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("NU লাইব্রেরি ও সকল বই") },
+                        label = { Text("Football Live Score Center") },
+                        selected = currentRoute == AppRoutes.FOOTBALL_CENTER,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.FOOTBALL_CENTER) },
+                        icon = { Icon(Icons.Default.SportsSoccer, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("News & Current Affairs") },
+                        selected = currentRoute == AppRoutes.NEWS_AND_GK,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.NEWS_AND_GK) },
+                        icon = { Icon(Icons.Default.Newspaper, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("CampusBook Social") },
+                        selected = currentRoute == AppRoutes.CAMPUS_BOOK,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.CAMPUS_BOOK) },
+                        icon = { Icon(Icons.Default.Public, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Direct Messages & Groups") },
+                        selected = currentRoute == AppRoutes.USER_CHAT_LIST || currentRoute == AppRoutes.USER_CHAT_ROOM,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.USER_CHAT_LIST) },
+                        icon = { Icon(Icons.Default.Forum, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    NavigationDrawerItem(
+                        label = { Text("Library & Offline Books") },
                         selected = currentRoute == AppRoutes.PDF_LIBRARY,
                         onClick = { scope.launch { drawerState.close() }; navigateTopTab(AppRoutes.PDF_LIBRARY) },
                         icon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("সকল পরীক্ষার রেজাল্ট (Results)") },
+                        label = { Text("Bookmarks & Saved Notes") },
+                        selected = currentRoute == AppRoutes.BOOKMARKS,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.BOOKMARKS) },
+                        icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Exam Results & CGPA") },
                         selected = currentRoute == AppRoutes.EXAM_RESULTS,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.EXAM_RESULTS) },
                         icon = { Icon(Icons.Default.Assessment, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("AI প্রশ্ন সমাধান") },
-                        selected = currentRoute == AppRoutes.AI_SOLVER,
-                        onClick = { scope.launch { drawerState.close() }; navigateTopTab(AppRoutes.AI_SOLVER) },
-                        icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                        label = { Text("Political Science (1st–4th Yr)") },
+                        selected = currentRoute == AppRoutes.POLITICAL_SCIENCE,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.POLITICAL_SCIENCE) },
+                        icon = { Icon(Icons.Default.School, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("AI টিউটর চ্যাট") },
-                        selected = currentRoute == AppRoutes.AI_CHAT,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.AI_CHAT) },
-                        icon = { Icon(Icons.Default.Chat, contentDescription = null) },
+                        label = { Text("Sujat Ali Honours College") },
+                        selected = currentRoute == AppRoutes.SUJAT_ALI_COLLEGE,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.SUJAT_ALI_COLLEGE) },
+                        icon = { Icon(Icons.Default.AccountBalance, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                     NavigationDrawerItem(
-                        label = { Text("বিগত সালের প্রশ্ন") },
+                        label = { Text("Question Bank") },
                         selected = currentRoute == AppRoutes.PREVIOUS_QUESTIONS,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.PREVIOUS_QUESTIONS) },
                         icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("পরীক্ষার সাজেশন") },
+                        label = { Text("Exam Suggestions") },
                         selected = currentRoute == AppRoutes.SUGGESTIONS,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.SUGGESTIONS) },
                         icon = { Icon(Icons.Default.Lightbulb, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("MCQ অনুশীলন") },
+                        label = { Text("MCQ Practice") },
                         selected = currentRoute == AppRoutes.MCQ_PRACTICE,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.MCQ_PRACTICE) },
                         icon = { Icon(Icons.Default.Quiz, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("মডেল টেস্ট") },
+                        label = { Text("Model Test") },
                         selected = currentRoute == AppRoutes.MODEL_TEST,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.MODEL_TEST) },
                         icon = { Icon(Icons.Default.Timer, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("ডাউনলোড ম্যানেজার") },
+                        label = { Text("Download Manager") },
                         selected = currentRoute == AppRoutes.DOWNLOAD_MANAGER,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.DOWNLOAD_MANAGER) },
                         icon = { Icon(Icons.Default.Download, contentDescription = null) },
@@ -773,21 +835,28 @@ private fun MainAuthenticatedShell(
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                     NavigationDrawerItem(
-                        label = { Text("কনটেন্ট ম্যানেজমেন্ট") },
+                        label = { Text("Admin Panel") },
                         selected = currentRoute?.startsWith("admin") == true,
                         onClick = { scope.launch { drawerState.close() }; navigateToAdminGate() },
                         icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("সেটিংস ও আপডেট") },
+                        label = { Text("Settings & Updates") },
                         selected = currentRoute == AppRoutes.SETTINGS,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.SETTINGS) },
                         icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("ডেভেলপার পরিচিতি") },
+                        label = { Text("Privacy & Data Center") },
+                        selected = currentRoute == AppRoutes.PRIVACY_CENTER,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.PRIVACY_CENTER) },
+                        icon = { Icon(Icons.Default.Shield, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Developer & App Info") },
                         selected = currentRoute == AppRoutes.ABOUT_DEVELOPER,
                         onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.ABOUT_DEVELOPER) },
                         icon = { Icon(Icons.Default.Info, contentDescription = null) },
@@ -878,7 +947,92 @@ private fun MainAuthenticatedShell(
                             onNewsAndGkClick = { navController.navigate(AppRoutes.NEWS_AND_GK) },
                             onDailyToolsClick = { tab -> navController.navigate(AppRoutes.dailySuperTools(tab)) },
                             onSuperHubClick = { cat, id -> navController.navigate(AppRoutes.superHub(cat, id)) },
-                            appBranding = appBranding
+                            appBranding = appBranding,
+                            onExploreClick = { catKey ->
+                                exploreInitialCategory = catKey.ifBlank { "all" }
+                                navigateTopTab(AppRoutes.EXPLORE)
+                            },
+                            onFeatureClick = { spec -> dispatchUniversalFeature(spec) },
+                            recentFeatureIds = recentUniversalIds
+                        )
+                    }
+
+                    composable(AppRoutes.EXPLORE) {
+                        ExploreScreen(
+                            favoriteIds = favoriteUniversalIds,
+                            recentIds = recentUniversalIds,
+                            onFeatureClick = { spec -> dispatchUniversalFeature(spec) },
+                            onToggleFavorite = { id -> superAppViewModel.toggleFavoriteUniversalFeature(id) },
+                            onOpenSuperHub = { navController.navigate(AppRoutes.superHub()) },
+                            onOpenFootballCenter = { navController.navigate(AppRoutes.FOOTBALL_CENTER) },
+                            onOpenJobCirculars = { navController.navigate(AppRoutes.JOB_CIRCULARS) },
+                            onOpenNewsAndGk = { navController.navigate(AppRoutes.NEWS_AND_GK) },
+                            initialCategoryKey = exploreInitialCategory
+                        )
+                    }
+
+                    composable(
+                        route = AppRoutes.AI_BRAIN_STUDIO,
+                        arguments = listOf(navArgument("featureId") { type = NavType.StringType; defaultValue = "universal_ai" })
+                    ) { backStackEntry ->
+                        val featureId = backStackEntry.arguments?.getString("featureId") ?: "universal_ai"
+                        SolucionAiBrainStudioScreen(
+                            featureId = featureId,
+                            universalBrainState = universalBrainState,
+                            streamingText = universalBrainStreamingText,
+                            attachedImages = attachedImages,
+                            aiQuotaState = aiQuotaState,
+                            remoteConfig = aiRemoteConfig,
+                            isOnline = isOnline,
+                            aiMemoryEnabled = aiMemoryEnabled,
+                            aiMemoryNotes = aiMemoryNotes,
+                            isFavorite = favoriteUniversalIds.contains(featureId),
+                            onToggleFavorite = { superAppViewModel.toggleFavoriteUniversalFeature(it) },
+                            onToggleMemory = { superAppViewModel.setAiMemoryEnabled(it) },
+                            onAttachImages = { aiViewModel.setAttachedBitmaps(it) },
+                            onClearImages = { aiViewModel.clearAttachedImages() },
+                            onRunPrompt = { prompt, modeTitle, directive, persona, depth, memCtx ->
+                                aiViewModel.runUniversalBrainPrompt(
+                                    userPrompt = prompt,
+                                    modeTitle = modeTitle,
+                                    modeDirective = directive,
+                                    personalityName = persona,
+                                    responseDepth = depth,
+                                    memoryContext = memCtx,
+                                    bitmaps = attachedImages,
+                                    remoteConfig = aiRemoteConfig
+                                )
+                            },
+                            onClearOutput = { aiViewModel.clearUniversalBrainState() },
+                            onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() },
+                            onBackClick = {
+                                aiViewModel.clearUniversalBrainState()
+                                aiViewModel.clearAiImageGenState()
+                                navController.popBackStack()
+                            },
+                            aiImageGenState = aiImageGenState,
+                            onGenerateImage = { prompt, bmp ->
+                                aiViewModel.generateAiImage(prompt, bmp, aiRemoteConfig)
+                            },
+                            onClearGeneratedImage = { aiViewModel.clearAiImageGenState() }
+                        )
+                    }
+
+                    composable(
+                        route = AppRoutes.UNIVERSAL_TOOL_WORKSPACE,
+                        arguments = listOf(navArgument("featureId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val featureId = backStackEntry.arguments?.getString("featureId") ?: "scientific_calculator"
+                        UniversalToolWorkspaceScreen(
+                            featureId = featureId,
+                            viewModel = superAppViewModel,
+                            isFavorite = favoriteUniversalIds.contains(featureId),
+                            onToggleFavorite = { superAppViewModel.toggleFavoriteUniversalFeature(it) },
+                            onLaunchAiWithAgent = { agentTitle ->
+                                pendingAiPrompt = "Custom AI Agent ($agentTitle): "
+                                navController.navigate(AppRoutes.aiBrainStudio("universal_ai"))
+                            },
+                            onBackClick = { navController.popBackStack() }
                         )
                     }
 
@@ -906,7 +1060,8 @@ private fun MainAuthenticatedShell(
                                 }
                             },
                             onAskAiClick = { q -> navigateToAiSolverWithPrompt(q) },
-                            appName = appBranding.appName.ifBlank { "Solución" }
+                            appName = appBranding.appName.ifBlank { "Solución" },
+                            onFeatureClick = { spec -> dispatchUniversalFeature(spec) }
                         )
                     }
 
@@ -1032,7 +1187,8 @@ private fun MainAuthenticatedShell(
                             onOpenAiChat = { navController.navigate(AppRoutes.AI_CHAT) },
                             onOpenImageUploadScreen = { navController.navigate(AppRoutes.QUESTION_IMAGE_UPLOAD) },
                             aiQuotaState = aiQuotaState,
-                            onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() }
+                            onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() },
+                            onOpenBrainStudio = { modeId -> navController.navigate(AppRoutes.aiBrainStudio(modeId)) }
                         )
                     }
 
@@ -1123,7 +1279,18 @@ private fun MainAuthenticatedShell(
                                     navController.navigate(AppRoutes.pdfReader(pdfId))
                                 }
                             },
-                            onOpenExamResults = { navController.navigate(AppRoutes.EXAM_RESULTS) }
+                            onOpenExamResults = { navController.navigate(AppRoutes.EXAM_RESULTS) },
+                            bookmarks = bookmarks,
+                            savedAnswers = savedAnswers,
+                            onOpenSavedAnswer = { ans ->
+                                aiViewModel.selectAnswer(ans)
+                                navController.navigate(AppRoutes.ANSWER_DETAILS)
+                            },
+                            onRemoveBookmark = { mainViewModel.removeBookmarkById(it) },
+                            onDeleteSavedAnswer = { aiViewModel.deleteSavedAnswer(it) },
+                            isDownloadedCheck = { academicViewModel.isPdfDownloaded(it) },
+                            offlineRefreshTick = offlineRefreshTick,
+                            onDeleteOfflinePdf = { academicViewModel.deleteOfflinePdf(it) }
                         )
                     }
 
@@ -1333,7 +1500,8 @@ private fun MainAuthenticatedShell(
                             developerProfile = developerProfile,
                             aiQuotaState = aiQuotaState,
                             onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() },
-                            appBranding = appBranding
+                            appBranding = appBranding,
+                            onOpenPrivacyCenter = { navController.navigate(AppRoutes.PRIVACY_CENTER) }
                         )
                     }
 
@@ -1345,7 +1513,28 @@ private fun MainAuthenticatedShell(
                             onBack = { navController.popBackStack() },
                             onThemeModeChange = { mainViewModel.setThemeMode(it) },
                             onLanguageChange = { mainViewModel.setLanguagePref(it) },
-                            onCheckUpdates = { mainViewModel.checkForAppUpdates() }
+                            onCheckUpdates = { mainViewModel.checkForAppUpdates() },
+                            onOpenPrivacyCenter = { navController.navigate(AppRoutes.PRIVACY_CENTER) }
+                        )
+                    }
+
+                    composable(AppRoutes.PRIVACY_CENTER) {
+                        PrivacyCenterScreen(
+                            aiMemoryEnabled = aiMemoryEnabled,
+                            aiMemoryNotes = aiMemoryNotes,
+                            userEmail = userProfile?.email.orEmpty(),
+                            onToggleAiMemory = { superAppViewModel.setAiMemoryEnabled(it) },
+                            onSaveAiMemoryNotes = { superAppViewModel.setAiMemoryNotes(it) },
+                            onBuildBackupJson = { superAppViewModel.buildLocalBackupJson() },
+                            onClearLocalWorkspaces = { superAppViewModel.clearAllLocalWorkspaceData() },
+                            onDeleteAccount = { onSuccess, onError ->
+                                mainViewModel.deleteOwnAccount(onDeleted = onSuccess, onError = onError)
+                            },
+                            onAccountDeletedSignOut = {
+                                scope.launch { prefs.clearUserSessionData() }
+                                signOut(credentialManager, scope)
+                            },
+                            onBackClick = { navController.popBackStack() }
                         )
                     }
 

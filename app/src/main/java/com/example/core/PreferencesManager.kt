@@ -53,6 +53,12 @@ class PreferencesManager(private val context: Context) {
         val QUICK_NOTES_JSON = stringPreferencesKey("quick_notes_json")
         val FAVORITE_SUPER_TOOLS = stringSetPreferencesKey("favorite_super_tools")
         val RECENT_SUPER_TOOLS = stringPreferencesKey("recent_super_tools")
+        val AI_MEMORY_ENABLED = booleanPreferencesKey("ai_memory_enabled")
+        val AI_MEMORY_NOTES = stringPreferencesKey("ai_memory_notes")
+        val CUSTOM_AI_AGENTS_JSON = stringPreferencesKey("custom_ai_agents_json")
+        val RECENT_UNIVERSAL_FEATURES = stringPreferencesKey("recent_universal_features")
+        val FAVORITE_UNIVERSAL_FEATURES = stringSetPreferencesKey("favorite_universal_features")
+        val UNIVERSAL_WORKSPACE_STORE_JSON = stringPreferencesKey("universal_workspace_store_json")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -121,6 +127,40 @@ class PreferencesManager(private val context: Context) {
 
     val recentSuperToolIds: Flow<List<String>> = context.dataStore.data.map { prefs ->
         prefs[Keys.RECENT_SUPER_TOOLS]?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+    }
+
+    val aiMemoryEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AI_MEMORY_ENABLED] ?: true
+    }
+
+    val aiMemoryNotes: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AI_MEMORY_NOTES] ?: ""
+    }
+
+    val customAiAgentsJson: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.CUSTOM_AI_AGENTS_JSON] ?: ""
+    }
+
+    val recentUniversalFeatureIds: Flow<List<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.RECENT_UNIVERSAL_FEATURES]?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+    }
+
+    val favoriteUniversalFeatureIds: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.FAVORITE_UNIVERSAL_FEATURES] ?: emptySet()
+    }
+
+    val universalWorkspaceStore: Flow<Map<String, String>> = context.dataStore.data.map { prefs ->
+        val raw = prefs[Keys.UNIVERSAL_WORKSPACE_STORE_JSON] ?: return@map emptyMap()
+        runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val it = obj.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    put(k, obj.optString(k))
+                }
+            }
+        }.getOrDefault(emptyMap())
     }
 
     val adminLockoutState: Flow<AdminLockoutState> = context.dataStore.data.map { prefs ->
@@ -408,6 +448,75 @@ class PreferencesManager(private val context: Context) {
             current.remove(cleanId)
             current.add(0, cleanId)
             prefs[Keys.RECENT_SUPER_TOOLS] = current.take(12).joinToString(",")
+        }
+    }
+
+    suspend fun setAiMemoryEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AI_MEMORY_ENABLED] = enabled }
+    }
+
+    suspend fun setAiMemoryNotes(notes: String) {
+        context.dataStore.edit { it[Keys.AI_MEMORY_NOTES] = notes.take(3000) }
+    }
+
+    suspend fun saveCustomAiAgentsJson(json: String) {
+        context.dataStore.edit { it[Keys.CUSTOM_AI_AGENTS_JSON] = json.take(16000) }
+    }
+
+    suspend fun recordRecentUniversalFeature(featureId: String) {
+        val cleanId = featureId.trim()
+        if (cleanId.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_UNIVERSAL_FEATURES]?.split(",")?.filter { it.isNotBlank() }?.toMutableList()
+                ?: mutableListOf()
+            current.remove(cleanId)
+            current.add(0, cleanId)
+            prefs[Keys.RECENT_UNIVERSAL_FEATURES] = current.take(12).joinToString(",")
+        }
+    }
+
+    suspend fun toggleFavoriteUniversalFeature(featureId: String) {
+        val cleanId = featureId.trim()
+        if (cleanId.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.FAVORITE_UNIVERSAL_FEATURES] ?: emptySet()).toMutableSet()
+            if (current.contains(cleanId)) {
+                current.remove(cleanId)
+            } else {
+                current.add(cleanId)
+            }
+            prefs[Keys.FAVORITE_UNIVERSAL_FEATURES] = current
+        }
+    }
+
+    suspend fun saveUniversalWorkspaceJson(workspaceKey: String, valueJson: String) {
+        val cleanKey = workspaceKey.trim()
+        if (cleanKey.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val obj = runCatching {
+                val existing = prefs[Keys.UNIVERSAL_WORKSPACE_STORE_JSON]
+                if (existing.isNullOrBlank()) JSONObject() else JSONObject(existing)
+            }.getOrDefault(JSONObject())
+            obj.put(cleanKey, valueJson.take(32000))
+            prefs[Keys.UNIVERSAL_WORKSPACE_STORE_JSON] = obj.toString()
+        }
+    }
+
+    suspend fun clearAllLocalWorkspaceData() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.SEARCH_HISTORY)
+            prefs.remove(Keys.RECENT_PDF_IDS)
+            prefs.remove(Keys.RECENT_SUBJECT_IDS)
+            prefs.remove(Keys.RECENT_SUPER_TOOLS)
+            prefs.remove(Keys.RECENT_UNIVERSAL_FEATURES)
+            prefs.remove(Keys.AI_MEMORY_NOTES)
+            prefs.remove(Keys.CUSTOM_AI_AGENTS_JSON)
+            prefs.remove(Keys.UNIVERSAL_WORKSPACE_STORE_JSON)
+            prefs.remove(Keys.STUDY_TASKS_JSON)
+            prefs.remove(Keys.EXPENSE_ENTRIES_JSON)
+            prefs.remove(Keys.QUICK_NOTES_JSON)
+            prefs.remove(Keys.ATTENDANCE_COURSES_JSON)
+            prefs.remove(Keys.TOTAL_FOCUS_MINUTES)
         }
     }
 

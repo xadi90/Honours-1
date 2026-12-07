@@ -12,11 +12,20 @@ import com.example.data.model.StructuredAiAnswer
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.ImagePart
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
@@ -378,6 +387,111 @@ class AiRepository {
         }
     }
 
+    fun streamUniversalBrainResponse(
+        userPrompt: String,
+        modeTitle: String,
+        modeDirective: String,
+        personalityName: String,
+        responseDepth: String,
+        memoryContext: String,
+        bitmaps: List<Bitmap>,
+        remoteConfig: AiRemoteConfig
+    ): Flow<String> = flow {
+        val safeBitmaps = downscaleBitmapsUnderLimit(bitmaps)
+        val systemText = buildString {
+            appendLine("You are Solución — Universal AI Super Brain (One App. Unlimited Intelligence.).")
+            appendLine("Active Capability: $modeTitle")
+            if (modeDirective.isNotBlank()) appendLine("Capability Guidance: $modeDirective")
+            if (personalityName.isNotBlank()) appendLine("Expert Perspective: $personalityName")
+            appendLine("Response Depth: $responseDepth")
+            if (memoryContext.isNotBlank()) {
+                appendLine("User Personal AI Memory Context:")
+                appendLine(memoryContext.take(1500))
+            }
+            appendLine("Rules: Be accurate, structured, practical, and clear. Never invent citations or fake statistics.")
+            if (remoteConfig.systemInstructions.isNotBlank()) {
+                appendLine("Admin Instructions: ${remoteConfig.systemInstructions}")
+            }
+        }
+        val primary = Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.LOW
+                }
+            },
+            systemInstruction = content { text(systemText) }
+        )
+        val fallback = Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
+            },
+            systemInstruction = content { text(systemText) }
+        )
+        val inputContent = content {
+            text(userPrompt.ifBlank { "Please analyze the attached visual content thoroughly." })
+            safeBitmaps.forEach { image(it) }
+        }
+
+        val accumulated = StringBuilder()
+        var succeeded = false
+        var primaryError: Throwable? = null
+        try {
+            withTimeout(25_000L) {
+                primary.generateContentStream(inputContent).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        accumulated.append(delta)
+                        emit(accumulated.toString())
+                    }
+                }
+            }
+            if (accumulated.isNotBlank()) {
+                succeeded = true
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            primaryError = e
+            Log.w(TAG, "Primary gemini-4-hydrogen timed out; failing over to gemini-3.5-flash-lite", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val transient = e is RequestTimeoutException || e is QuotaExceededException || isTransientCapacityError(e)
+            if (!transient || accumulated.isNotBlank()) throw e
+            primaryError = e
+            Log.w(TAG, "Primary gemini-4-hydrogen transient error; failing over", e)
+        }
+
+        if (!succeeded) {
+            withTimeout(35_000L) {
+                fallback.generateContentStream(inputContent).collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        accumulated.append(delta)
+                        emit(accumulated.toString())
+                    }
+                }
+            }
+            if (accumulated.isBlank()) {
+                throw (primaryError ?: IllegalStateException("AI returned an empty response."))
+            }
+        }
+    }.catch { error ->
+        if (error is CancellationException && error !is TimeoutCancellationException) throw error
+        Log.e(TAG, "Universal Brain stream failed", error)
+        throw if (error is TimeoutCancellationException) {
+            Exception("AI request timed out. Please try again.", error)
+        } else if ((error.localizedMessage ?: "").contains("App Check", ignoreCase = true)) {
+            val diag = diagnoseAppCheckFailure()
+            Exception("${error.localizedMessage}\n[$diag]", error)
+        } else {
+            Exception(formatFriendlyAiError(error), error)
+        }
+    }
+
     suspend fun generateMcqsStructured(
         topicOrSubject: String,
         yearLabel: String,
@@ -420,6 +534,63 @@ class AiRepository {
             if (msg.contains("App Check", ignoreCase = true)) {
                 val diag = diagnoseAppCheckFailure()
                 Result.failure(Exception("$msg\n[$diag]", e))
+            } else {
+                Result.failure(Exception(formatFriendlyAiError(e), e))
+            }
+        }
+    }
+
+    suspend fun generateAiImage(
+        promptText: String,
+        inputBitmap: Bitmap? = null
+    ): Result<Bitmap> {
+        val cleanPrompt = promptText.trim()
+        if (cleanPrompt.isBlank()) {
+            return Result.failure(IllegalArgumentException("Please enter an image prompt."))
+        }
+        return try {
+            val config = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE)
+            }
+            val model = Firebase.ai.generativeModel(
+                modelName = "gemini-nano-banana-2.1",
+                generationConfig = config
+            )
+            val response = withTimeout(60_000L) {
+                if (inputBitmap != null) {
+                    val safeBmp = downscaleBitmapsUnderLimit(listOf(inputBitmap)).firstOrNull() ?: inputBitmap
+                    model.generateContent(
+                        content {
+                            image(safeBmp)
+                            text(cleanPrompt)
+                        }
+                    )
+                } else {
+                    model.generateContent(cleanPrompt)
+                }
+            }
+            val imagePart = response.candidates.firstOrNull()
+                ?.content?.parts?.filterIsInstance<ImagePart>()
+                ?.firstOrNull()
+            val generatedBitmap = imagePart?.image
+            if (generatedBitmap != null) {
+                Result.success(generatedBitmap)
+            } else {
+                Result.failure(IllegalStateException("No image was returned by Gemini."))
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Image generation timed out", e)
+            Result.failure(Exception("Image generation timed out after 60 seconds. Please try again."))
+        } catch (e: QuotaExceededException) {
+            Log.e(TAG, "Image generation quota exceeded", e)
+            Result.failure(Exception("Image generation quota exceeded. Please try again later.", e))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Image generation failed", e)
+            val msg = e.localizedMessage.orEmpty()
+            if (msg.contains("App Check", ignoreCase = true)) {
+                Result.failure(Exception("$msg\n[${diagnoseAppCheckFailure()}]", e))
             } else {
                 Result.failure(Exception(formatFriendlyAiError(e), e))
             }

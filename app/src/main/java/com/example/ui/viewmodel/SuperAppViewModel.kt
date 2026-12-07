@@ -76,6 +76,24 @@ class SuperAppViewModel(
     val recentSuperToolIds: StateFlow<List<String>> = prefs.recentSuperToolIds
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val aiMemoryEnabled: StateFlow<Boolean> = prefs.aiMemoryEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
+
+    val aiMemoryNotes: StateFlow<String> = prefs.aiMemoryNotes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), "")
+
+    val customAiAgentsJson: StateFlow<String> = prefs.customAiAgentsJson
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), "")
+
+    val favoriteUniversalFeatureIds: StateFlow<Set<String>> = prefs.favoriteUniversalFeatureIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
+    val recentUniversalFeatureIds: StateFlow<List<String>> = prefs.recentUniversalFeatureIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val universalWorkspaceStore: StateFlow<Map<String, String>> = prefs.universalWorkspaceStore
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyMap())
+
     fun refreshJobCirculars() {
         viewModelScope.launch {
             _liveJobs.value = UiState.Loading
@@ -187,6 +205,50 @@ class SuperAppViewModel(
 
     fun recordRecentSuperTool(toolId: String) {
         viewModelScope.launch { prefs.recordRecentSuperTool(toolId) }
+    }
+
+    fun setAiMemoryEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setAiMemoryEnabled(enabled) }
+    }
+
+    fun setAiMemoryNotes(notes: String) {
+        viewModelScope.launch { prefs.setAiMemoryNotes(notes) }
+    }
+
+    fun saveCustomAiAgentsJson(json: String) {
+        viewModelScope.launch { prefs.saveCustomAiAgentsJson(json) }
+    }
+
+    fun toggleFavoriteUniversalFeature(featureId: String) {
+        viewModelScope.launch { prefs.toggleFavoriteUniversalFeature(featureId) }
+    }
+
+    fun recordRecentUniversalFeature(featureId: String) {
+        viewModelScope.launch { prefs.recordRecentUniversalFeature(featureId) }
+    }
+
+    fun saveUniversalWorkspaceJson(workspaceKey: String, valueJson: String) {
+        viewModelScope.launch { prefs.saveUniversalWorkspaceJson(workspaceKey, valueJson) }
+    }
+
+    fun clearAllLocalWorkspaceData() {
+        viewModelScope.launch { prefs.clearAllLocalWorkspaceData() }
+    }
+
+    fun buildLocalBackupJson(): String {
+        val root = org.json.JSONObject()
+        root.put("app", "Solución")
+        root.put("exportedAtMs", System.currentTimeMillis())
+        root.put("totalFocusMinutes", totalFocusMinutes.value)
+        root.put("aiMemoryEnabled", aiMemoryEnabled.value)
+        root.put("aiMemoryNotes", aiMemoryNotes.value)
+        root.put("tasksCount", studyTasks.value.size)
+        root.put("notesCount", quickNotes.value.size)
+        root.put("expensesCount", expenseEntries.value.size)
+        val ws = org.json.JSONObject()
+        universalWorkspaceStore.value.forEach { (k, v) -> ws.put(k, v) }
+        root.put("workspaces", ws)
+        return root.toString(2)
     }
 }
 

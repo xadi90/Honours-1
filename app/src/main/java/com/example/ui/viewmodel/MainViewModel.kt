@@ -564,6 +564,22 @@ class MainViewModel(
         return root
     }
 
+    fun deleteOwnAccount(onDeleted: () -> Unit, onError: (String) -> Unit) {
+        viewModelScope.launch {
+            firestoreRepo.deleteOwnAccountAndCloudData()
+                .onSuccess {
+                    prefs.clearAllLocalWorkspaceData()
+                    prefs.clearUserSessionData()
+                    onDeleted()
+                }
+                .onFailure { err ->
+                    val msg = err.localizedMessage ?: "Account deletion failed. Please re-sign in and try again."
+                    _actionMessage.value = msg
+                    onError(msg)
+                }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         networkMonitor.unregister()

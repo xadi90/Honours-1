@@ -242,9 +242,9 @@ data class BookmarkItem(
 @IgnoreExtraProperties
 data class DeveloperProfileConfig(
     val name: String = "Xadi Ahmed",
-    val tagline: String = "Learn • Solve • Excel",
-    val departmentFocus: String = "Solución AI Super App • NU Honours & Daily Intelligence",
-    val bio: String = "Solución (Learn • Solve • Excel) — জাতীয় বিশ্ববিদ্যালয়ের সকল অনার্স বিভাগের ডিজিটাল বই, Solución AI ব্রেইন টিউটর, ক্যারিয়ার, ফাইন্যান্স, হেলথ এবং দৈনন্দিন স্মার্ট টুলসের অল-ইন-ওয়ান প্ল্যাটফর্ম।",
+    val tagline: String = "One App. Unlimited Intelligence.",
+    val departmentFocus: String = "Solución Universal AI Platform • 200+ Super Brain Tools",
+    val bio: String = "Solución — One App. Unlimited Intelligence. A universal AI platform built for everyday productivity, business, creativity, writing, research, career growth, personal life management, and learning.",
     val phone: String = "01878864913",
     val email: String = "xadiahmed23@gmail.com",
     val websiteUrl: String = "https://honours-solution.pages.dev",
@@ -255,7 +255,7 @@ data class DeveloperProfileConfig(
 @IgnoreExtraProperties
 data class AppBrandingConfig(
     val appName: String = "Solución",
-    val appTagline: String = "Learn • Solve • Excel",
+    val appTagline: String = "One App. Unlimited Intelligence.",
     val appLogoUrl: String = ""
 )
 

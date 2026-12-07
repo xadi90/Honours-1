@@ -296,6 +296,37 @@ class FirestoreRepository(
         }
     }
 
+    suspend fun deleteOwnAccountAndCloudData(): Result<Unit> {
+        val currentUser = auth.currentUser
+            ?: return Result.failure(IllegalStateException("Sign in required to delete account"))
+        val uid = currentUser.uid
+        val path = "users/$uid"
+        return try {
+            val userDoc = db.collection("users").document(uid)
+            val subCollections = listOf("bookmarks", "ai_answers", "model_test_results")
+            for (sub in subCollections) {
+                val snaps = userDoc.collection(sub).limit(200).get().await()
+                for (doc in snaps.documents) {
+                    doc.reference.delete().await()
+                }
+            }
+            val convos = userDoc.collection("ai_conversations").limit(100).get().await()
+            for (conv in convos.documents) {
+                val msgs = conv.reference.collection("messages").limit(200).get().await()
+                for (m in msgs.documents) m.reference.delete().await()
+                conv.reference.delete().await()
+            }
+            userDoc.delete().await()
+            currentUser.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     // --- Saved AI Answers ---
     fun observeSavedAiAnswers(userId: String): Flow<List<StructuredAiAnswer>> =
         db.collection("users").document(userId).collection("ai_answers")

@@ -47,8 +47,11 @@ object AppBrandingCache {
             val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             val loaded = AppBrandingConfig(
                 appName = prefs.getString(KEY_APP_NAME, null)?.takeIf { it.isNotBlank() && it != "Honours Solution" } ?: "Solución",
-                appTagline = prefs.getString(KEY_APP_TAGLINE, null)?.takeIf { it.isNotBlank() && it != "National University, Bangladesh" }
-                    ?: "Learn • Solve • Excel",
+                appTagline = prefs.getString(KEY_APP_TAGLINE, null)?.takeIf {
+                    it.isNotBlank() &&
+                        it != "National University, Bangladesh" &&
+                        it != "Learn • Solve • Excel"
+                } ?: "One App. Unlimited Intelligence.",
                 appLogoUrl = prefs.getString(KEY_APP_LOGO_URL, "") ?: ""
             )
             _cachedBranding.value = loaded
@@ -60,7 +63,7 @@ object AppBrandingCache {
     fun save(context: Context, config: AppBrandingConfig) {
         val sanitized = AppBrandingConfig(
             appName = config.appName.trim().ifBlank { "Solución" },
-            appTagline = config.appTagline.trim().ifBlank { "Learn • Solve • Excel" },
+            appTagline = config.appTagline.trim().ifBlank { "One App. Unlimited Intelligence." },
             appLogoUrl = config.appLogoUrl.trim()
         )
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
