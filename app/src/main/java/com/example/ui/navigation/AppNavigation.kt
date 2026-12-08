@@ -62,6 +62,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -582,7 +584,7 @@ private fun MainAuthenticatedShell(
             BottomNavTab(AppRoutes.HOME, "Home", Icons.Default.Home, "nav_home"),
             BottomNavTab(AppRoutes.AI_SOLVER, "AI", Icons.Default.AutoAwesome, "nav_ai_solver"),
             BottomNavTab(AppRoutes.EXPLORE, "Explore", Icons.Default.Explore, "nav_explore"),
-            BottomNavTab(AppRoutes.PDF_LIBRARY, "Library", Icons.Default.PictureAsPdf, "nav_pdf_library"),
+            BottomNavTab(AppRoutes.CAMPUS_BOOK, "Solución", Icons.Default.Public, "nav_solucion_social"),
             BottomNavTab(AppRoutes.PROFILE, "Profile", Icons.Default.Person, "nav_profile")
         )
     }
@@ -644,7 +646,7 @@ private fun MainAuthenticatedShell(
                 when (spec.targetKey) {
                     "ai_chat" -> navController.navigate(AppRoutes.AI_CHAT)
                     "question_image_upload" -> navController.navigate(AppRoutes.QUESTION_IMAGE_UPLOAD)
-                    "pdf_library" -> navigateTopTab(AppRoutes.PDF_LIBRARY)
+                    "pdf_library" -> navController.navigate(AppRoutes.PDF_LIBRARY) { launchSingleTop = true }
                     "news_and_gk" -> navController.navigate(AppRoutes.NEWS_AND_GK)
                     "job_circulars" -> navController.navigate(AppRoutes.JOB_CIRCULARS)
                     "bookmarks" -> navController.navigate(AppRoutes.BOOKMARKS)
@@ -801,9 +803,9 @@ private fun MainAuthenticatedShell(
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("CampusBook Social") },
+                        label = { Text("Solución Social") },
                         selected = currentRoute == AppRoutes.CAMPUS_BOOK,
-                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.CAMPUS_BOOK) },
+                        onClick = { scope.launch { drawerState.close() }; navigateTopTab(AppRoutes.CAMPUS_BOOK) },
                         icon = { Icon(Icons.Default.Public, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
@@ -818,7 +820,7 @@ private fun MainAuthenticatedShell(
                     NavigationDrawerItem(
                         label = { Text("Library & Offline Books") },
                         selected = currentRoute == AppRoutes.PDF_LIBRARY,
-                        onClick = { scope.launch { drawerState.close() }; navigateTopTab(AppRoutes.PDF_LIBRARY) },
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.PDF_LIBRARY) { launchSingleTop = true } },
                         icon = { Icon(Icons.Default.PictureAsPdf, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
@@ -934,7 +936,23 @@ private fun MainAuthenticatedShell(
                                 NavigationBarItem(
                                     selected = currentRoute == tab.route,
                                     onClick = { navigateTopTab(tab.route) },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    icon = {
+                                        if (tab.route == AppRoutes.CAMPUS_BOOK && unreadCampusNotifCount > 0) {
+                                            BadgedBox(
+                                                badge = {
+                                                    Badge {
+                                                        Text(
+                                                            text = if (unreadCampusNotifCount > 99) "99+" else "$unreadCampusNotifCount"
+                                                        )
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(tab.icon, contentDescription = tab.label)
+                                            }
+                                        } else {
+                                            Icon(tab.icon, contentDescription = tab.label)
+                                        }
+                                    },
                                     label = { Text(tab.label, maxLines = 1) },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = MaterialTheme.colorScheme.primary,
@@ -977,7 +995,7 @@ private fun MainAuthenticatedShell(
                             onAiSolverClick = { navigateTopTab(AppRoutes.AI_SOLVER) },
                             onPoliticalScienceClick = { navController.navigate(AppRoutes.POLITICAL_SCIENCE) },
                             onYearClick = { yr -> navController.navigate(AppRoutes.honoursYear(yr)) },
-                            onPdfLibraryClick = { navigateTopTab(AppRoutes.PDF_LIBRARY) },
+                            onPdfLibraryClick = { navController.navigate(AppRoutes.PDF_LIBRARY) { launchSingleTop = true } },
                             onPreviousQuestionsClick = { navController.navigate(AppRoutes.PREVIOUS_QUESTIONS) },
                             onSuggestionsClick = { navController.navigate(AppRoutes.SUGGESTIONS) },
                             onMcqPracticeClick = { navController.navigate(AppRoutes.MCQ_PRACTICE) },
@@ -1004,7 +1022,7 @@ private fun MainAuthenticatedShell(
                             unreadChatCount = totalUnreadChatCount,
                             onUserChatClick = { navController.navigate(AppRoutes.USER_CHAT_LIST) },
                             campusUnreadCount = unreadCampusNotifCount,
-                            onCampusBookClick = { navController.navigate(AppRoutes.CAMPUS_BOOK) },
+                            onCampusBookClick = { navigateTopTab(AppRoutes.CAMPUS_BOOK) },
                             onFootballCenterClick = { navController.navigate(AppRoutes.FOOTBALL_CENTER) },
                             onExamResultsClick = { navController.navigate(AppRoutes.EXAM_RESULTS) },
                             onJobCircularsClick = { navController.navigate(AppRoutes.JOB_CIRCULARS) },
@@ -1452,6 +1470,7 @@ private fun MainAuthenticatedShell(
                         AllDepartmentsPdfLibraryScreen(
                             departments = departments,
                             pdfs = pdfs,
+                            onBackClick = { navController.popBackStack() },
                             onDepartmentYearClick = { deptId, yr ->
                                 navController.navigate(AppRoutes.departmentPdfs(deptId, yr))
                             },
@@ -1783,7 +1802,8 @@ private fun MainAuthenticatedShell(
                             unreadChatCount = totalUnreadChatCount,
                             isSubmittingPost = isSubmittingCampusPost,
                             isSubmittingStory = isSubmittingCampusStory,
-                            onBackClick = { navController.popBackStack() },
+                            onBackClick = { navigateTopTab(AppRoutes.HOME) },
+                            showBackButton = false,
                             onOpenMessenger = { navController.navigate(AppRoutes.USER_CHAT_LIST) },
                             onMessageUser = { partner ->
                                 chatViewModel.openChatWithUser(partner, userProfile) { chatId ->
@@ -1834,7 +1854,7 @@ private fun MainAuthenticatedShell(
                                 mainViewModel.toggleBookmark(
                                     itemType = "college_post",
                                     targetId = post.id,
-                                    title = post.authorName.ifBlank { "CampusBook পোস্ট" },
+                                    title = post.authorName.ifBlank { "Solución পোস্ট" },
                                     subtitle = post.text.take(80).ifBlank { post.authorDept }
                                 )
                             },

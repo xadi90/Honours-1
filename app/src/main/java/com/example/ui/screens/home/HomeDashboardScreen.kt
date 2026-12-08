@@ -828,8 +828,8 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     PortalTileCard(
-                        title = "CampusBook",
-                        subtitle = "Social feed, polls & clubs",
+                        title = "Solución",
+                        subtitle = "Social feed, polls, stories & clubs",
                         icon = Icons.Default.Public,
                         badge = if (campusUnreadCount > 0) "$campusUnreadCount" else null,
                         onClick = onCampusBookClick,

@@ -96,6 +96,7 @@ fun CampusBookScreen(
     isSubmittingPost: Boolean,
     isSubmittingStory: Boolean,
     onBackClick: () -> Unit,
+    showBackButton: Boolean = true,
     onOpenMessenger: () -> Unit,
     onMessageUser: (ChatUserProfile) -> Unit,
     onEditProfile: () -> Unit,
@@ -248,60 +249,60 @@ fun CampusBookScreen(
         posts.filter { it.authorId == currentUserId }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
-    ) {
-        // Distinctive Midnight-Emerald Editorial Header Bar (NON-Facebook look)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(campusHeaderGradient)
-                .padding(horizontal = 8.dp, vertical = 10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+    com.example.ui.components.SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Distinctive Editorial Header Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(campusHeaderGradient)
+                    .padding(horizontal = if (showBackButton) 8.dp else 16.dp, vertical = 10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    IconButton(onClick = onBackClick, modifier = Modifier.testTag("campus_book_back_btn")) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ফিরে যান", tint = Color.White)
-                    }
-                    Column {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "CampusBook",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
-                            )
-                            Surface(
-                                color = CampusClubGold,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text(
-                                    text = "২.০",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.Black,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        if (showBackButton) {
+                            IconButton(onClick = onBackClick, modifier = Modifier.testTag("campus_book_back_btn")) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "ফিরে যান", tint = Color.White)
                             }
                         }
-                        Text(
-                            text = "অনার্স স্টাডি ক্লাব • ${directoryUsers.size.coerceAtLeast(1)} সহপাঠী",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Solución",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    modifier = Modifier.testTag("solucion_social_header_title")
+                                )
+                                Surface(
+                                    color = CampusClubGold,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "সোশ্যাল",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.Black,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "কমিউনিটি ও সোশ্যাল ফিড • ${directoryUsers.size.coerceAtLeast(1)} সদস্য",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -391,6 +392,68 @@ fun CampusBookScreen(
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             )
+        }
+
+        // Soft Glass Sub-Tab Navigation Strip (keeps bottom main NavigationBar unobstructed)
+        com.example.ui.components.SoftGlassSurface(
+            shape = RoundedCornerShape(0.dp),
+            tinted = true,
+            elevation = 1.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CampusDockTabItem(
+                    label = "ফিড",
+                    icon = Icons.Default.Home,
+                    selected = selectedTab == 0,
+                    badgeCount = 0,
+                    onClick = { selectedTab = 0 },
+                    modifier = Modifier.weight(1f),
+                    testTag = "campus_tab_feed"
+                )
+                CampusDockTabItem(
+                    label = "ডিসকভার",
+                    icon = Icons.Default.Explore,
+                    selected = selectedTab == 1,
+                    badgeCount = 0,
+                    onClick = { selectedTab = 1 },
+                    modifier = Modifier.weight(1f),
+                    testTag = "campus_tab_discover"
+                )
+                CampusDockTabItem(
+                    label = "বন্ধু",
+                    icon = Icons.Default.Group,
+                    selected = selectedTab == 2,
+                    badgeCount = pendingRequestsCount,
+                    onClick = { selectedTab = 2 },
+                    modifier = Modifier.weight(1f),
+                    testTag = "campus_tab_friends"
+                )
+                CampusDockTabItem(
+                    label = "অ্যালার্ট",
+                    icon = Icons.Default.Notifications,
+                    selected = selectedTab == 3,
+                    badgeCount = unreadNotificationsCount,
+                    onClick = { selectedTab = 3 },
+                    modifier = Modifier.weight(1f),
+                    testTag = "campus_tab_notifications"
+                )
+                CampusDockTabItem(
+                    label = "প্রোফাইল",
+                    icon = Icons.Default.Person,
+                    selected = selectedTab == 4,
+                    badgeCount = 0,
+                    onClick = { selectedTab = 4 },
+                    modifier = Modifier.weight(1f),
+                    testTag = "campus_tab_profile"
+                )
+            }
         }
 
         // Main Tab Content Area
@@ -732,68 +795,6 @@ fun CampusBookScreen(
                 }
             }
         }
-
-        // Bottom Floating Pill Dock Navigation (ZERO text clipping, completely distinct from Facebook Top TabRow!)
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CampusDockTabItem(
-                    label = "ফিড",
-                    icon = Icons.Default.Home,
-                    selected = selectedTab == 0,
-                    badgeCount = 0,
-                    onClick = { selectedTab = 0 },
-                    modifier = Modifier.weight(1f),
-                    testTag = "campus_tab_feed"
-                )
-                CampusDockTabItem(
-                    label = "ডিসকভার",
-                    icon = Icons.Default.Explore,
-                    selected = selectedTab == 1,
-                    badgeCount = 0,
-                    onClick = { selectedTab = 1 },
-                    modifier = Modifier.weight(1f),
-                    testTag = "campus_tab_discover"
-                )
-                CampusDockTabItem(
-                    label = "সহপাঠী",
-                    icon = Icons.Default.Group,
-                    selected = selectedTab == 2,
-                    badgeCount = pendingRequestsCount,
-                    onClick = { selectedTab = 2 },
-                    modifier = Modifier.weight(1f),
-                    testTag = "campus_tab_friends"
-                )
-                CampusDockTabItem(
-                    label = "অ্যালার্ট",
-                    icon = Icons.Default.Notifications,
-                    selected = selectedTab == 3,
-                    badgeCount = unreadNotificationsCount,
-                    onClick = { selectedTab = 3 },
-                    modifier = Modifier.weight(1f),
-                    testTag = "campus_tab_notifications"
-                )
-                CampusDockTabItem(
-                    label = "প্রোফাইল",
-                    icon = Icons.Default.Person,
-                    selected = selectedTab == 4,
-                    badgeCount = 0,
-                    onClick = { selectedTab = 4 },
-                    modifier = Modifier.weight(1f),
-                    testTag = "campus_tab_profile"
-                )
-            }
         }
     }
 

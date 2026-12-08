@@ -160,7 +160,7 @@ internal fun CampusFriendlyWelcomeBanner(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "হ্যালো ${firstName.ifBlank { "বন্ধু" }}! ক্যাম্পাস আড্ডায় স্বাগতম",
+                    text = "হ্যালো ${firstName.ifBlank { "বন্ধু" }}! Solución সোশ্যাল আড্ডায় স্বাগতম",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
                     color = CampusClubDeep
@@ -592,7 +592,7 @@ internal fun CampusFullscreenImageDialog(
 
 internal fun shareCampusPostExternally(context: Context, post: CollegePost) {
     val body = buildString {
-        append("CampusBook • Solución\n")
+        append("Solución Social\n")
         append("${post.authorName.ifBlank { "শিক্ষার্থী" }} (${post.authorDept})\n\n")
         if (post.text.isNotBlank()) {
             append(post.text.trim())

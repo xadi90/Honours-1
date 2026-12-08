@@ -322,6 +322,72 @@ class SolucionUltimateUpgradeTest {
         composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
             .performScrollToNode(hasTestTag("home_all_dept_pdf_card"))
         composeRule.onNodeWithTag("home_all_dept_pdf_card").assertIsDisplayed()
+
+        composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
+            .performScrollToNode(hasTestTag("home_campus_book_card"))
+        composeRule.onNodeWithTag("home_campus_book_card").assertIsDisplayed()
+        composeRule.onNodeWithText("CampusBook").assertDoesNotExist()
+    }
+
+    @Test
+    fun solucionSocialScreen_rendersSolucionHeaderAndSubTabsCleanly() {
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                com.example.ui.screens.social.CampusBookScreen(
+                    currentUserId = "u_test",
+                    currentUserProfile = null,
+                    canModerate = false,
+                    posts = emptyList(),
+                    stories = emptyList(),
+                    friendships = emptyList(),
+                    notifications = emptyList(),
+                    directoryUsers = emptyList(),
+                    activePostIdForComments = null,
+                    activePostComments = emptyList(),
+                    bookmarkedPostIds = emptySet(),
+                    unreadChatCount = 0,
+                    isSubmittingPost = false,
+                    isSubmittingStory = false,
+                    onBackClick = {},
+                    showBackButton = false,
+                    onOpenMessenger = {},
+                    onMessageUser = {},
+                    onEditProfile = {},
+                    onCreatePost = { _, _, _, _, _, _, _, _, _, _ -> },
+                    onEditPost = { _, _, _, _, _, _, _, _ -> },
+                    onVotePoll = { _, _ -> },
+                    onReactToPost = { _, _ -> },
+                    onSharePost = {},
+                    onToggleBookmarkPost = {},
+                    onTogglePinPost = {},
+                    onDeletePost = {},
+                    onReportPost = { _, _, _ -> },
+                    onOpenComments = {},
+                    onCloseComments = {},
+                    onAddComment = { _, _, _ -> },
+                    onDeleteComment = { _, _ -> },
+                    onCreateStory = { _, _, _, _ -> },
+                    onMarkStoryViewed = {},
+                    onDeleteStory = {},
+                    onSendFriendRequest = {},
+                    onAcceptFriendRequest = {},
+                    onRemoveFriendship = { _, _ -> },
+                    onMarkNotificationRead = {},
+                    onMarkAllNotificationsRead = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("solucion_social_header_title").assertIsDisplayed()
+        composeRule.onNodeWithText("Solución").assertIsDisplayed()
+        composeRule.onNodeWithText("CampusBook").assertDoesNotExist()
+        composeRule.onNodeWithTag("campus_book_back_btn").assertDoesNotExist()
+        composeRule.onNodeWithTag("campus_tab_feed").assertIsDisplayed()
+        composeRule.onNodeWithTag("campus_tab_discover").assertIsDisplayed()
+        composeRule.onNodeWithTag("campus_tab_friends").assertIsDisplayed()
+        composeRule.onNodeWithTag("campus_tab_notifications").assertIsDisplayed()
+        composeRule.onNodeWithTag("campus_tab_profile").assertIsDisplayed()
     }
 }
 

@@ -125,7 +125,8 @@ fun AllDepartmentsPdfLibraryScreen(
     onDeleteSavedAnswer: (String) -> Unit = {},
     isDownloadedCheck: (PdfResource) -> Boolean = { false },
     offlineRefreshTick: Int = 0,
-    onDeleteOfflinePdf: (PdfResource) -> Unit = {}
+    onDeleteOfflinePdf: (PdfResource) -> Unit = {},
+    onBackClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -170,6 +171,7 @@ fun AllDepartmentsPdfLibraryScreen(
             HonoursTopBar(
                 title = "Solución Library",
                 subtitle = "Books, Exports, Saved AI Notes & Offline PDFs",
+                onBackClick = onBackClick,
                 actions = {
                     IconButton(
                         onClick = onOpenExamResults,

@@ -34,7 +34,7 @@ class FirestoreCampusBookRepository(context: Context) {
     private val auth: FirebaseAuth by lazy { Firebase.auth }
 
     private fun requireUserId(): String =
-        auth.currentUser?.uid ?: throw IllegalStateException("Please sign in with Google to use CampusBook.")
+        auth.currentUser?.uid ?: throw IllegalStateException("Please sign in with Google to use Solución Social.")
 
     private fun resolveMyName(profile: UserProfile?): String {
         val fromProfile = profile?.displayName?.trim().orEmpty()
