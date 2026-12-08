@@ -98,12 +98,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.example.core.ParsedDocumentAttachment
 import com.example.core.PdfUtils
 import com.example.data.catalog.AcademicSeedCatalog
+import com.example.data.model.AiAssistantMode
 import com.example.data.model.AiConversation
 import com.example.data.model.AiMessage
 import com.example.data.model.AiQuotaState
 import com.example.data.model.AiRemoteConfig
+import com.example.data.model.AiResponseStyle
 import com.example.data.model.AiTutorMode
 import com.example.data.model.AnswerLength
 import com.example.data.model.StructuredAiAnswer
@@ -144,10 +147,80 @@ fun AiQuestionSolverScreen(
     onOpenImageUploadScreen: () -> Unit,
     aiQuotaState: AiQuotaState = AiQuotaState(),
     onOpenBuyLimit: () -> Unit = {},
-    onOpenBrainStudio: (String) -> Unit = {}
+    onOpenBrainStudio: (String) -> Unit = {},
+    conversations: List<AiConversation> = emptyList(),
+    activeConversationId: String? = null,
+    activeMessages: List<AiMessage> = emptyList(),
+    streamingChatText: String = "",
+    isChatStreaming: Boolean = false,
+    chatError: String? = null,
+    selectedModelId: String = "gemini-4-hydrogen",
+    selectedResponseStyle: AiResponseStyle = AiResponseStyle.BALANCED,
+    aiMemoryEnabled: Boolean = true,
+    aiMemoryNotes: String = "",
+    customInstructions: String = "",
+    attachedDocuments: List<ParsedDocumentAttachment> = emptyList(),
+    isParsingDocument: Boolean = false,
+    onSelectConversation: (String?) -> Unit = {},
+    onRenameConversation: (String, String) -> Unit = { _, _ -> },
+    onDeleteConversation: (String) -> Unit = {},
+    onSelectModel: (String) -> Unit = {},
+    onSelectResponseStyle: (AiResponseStyle) -> Unit = {},
+    onToggleMemory: (Boolean) -> Unit = {},
+    onSaveCustomInstructions: (String) -> Unit = {},
+    onAttachDocumentUri: (Uri) -> Unit = {},
+    onRemoveDocument: (String) -> Unit = {},
+    onSendConversationalMessage: (prompt: String, mode: AiAssistantMode) -> Unit = { prompt, _ ->
+        onOpenAiChat()
+    },
+    onStopGeneration: () -> Unit = {},
+    onEditAndResend: (message: AiMessage, newText: String, mode: AiAssistantMode) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showStructuredExamMode by remember { mutableStateOf(false) }
+
+    if (!showStructuredExamMode) {
+        AiConversationalWorkspace(
+            conversations = conversations,
+            activeConversationId = activeConversationId,
+            activeMessages = activeMessages,
+            streamingText = streamingChatText,
+            isStreaming = isChatStreaming,
+            chatError = chatError,
+            isOnline = isOnline,
+            remoteConfig = remoteConfig,
+            aiQuotaState = aiQuotaState,
+            selectedModelId = selectedModelId,
+            selectedResponseStyle = selectedResponseStyle,
+            aiMemoryEnabled = aiMemoryEnabled,
+            aiMemoryNotes = aiMemoryNotes,
+            customInstructions = customInstructions,
+            attachedImages = attachedImages,
+            attachedDocuments = attachedDocuments,
+            isParsingDocument = isParsingDocument,
+            initialPrompt = initialPrompt,
+            onBackClick = null,
+            onSwitchToStructuredExam = { showStructuredExamMode = true },
+            onOpenBrainStudio = onOpenBrainStudio,
+            onSelectConversation = onSelectConversation,
+            onRenameConversation = onRenameConversation,
+            onDeleteConversation = onDeleteConversation,
+            onSelectModel = onSelectModel,
+            onSelectResponseStyle = onSelectResponseStyle,
+            onToggleMemory = onToggleMemory,
+            onSaveCustomInstructions = onSaveCustomInstructions,
+            onAttachImages = onAttachImages,
+            onClearImages = onClearImages,
+            onAttachDocumentUri = onAttachDocumentUri,
+            onRemoveDocument = onRemoveDocument,
+            onSendMessage = onSendConversationalMessage,
+            onStopGeneration = onStopGeneration,
+            onEditAndResend = onEditAndResend,
+            onOpenBuyLimit = onOpenBuyLimit
+        )
+        return
+    }
 
     var questionText by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     var selectedYear by remember { mutableIntStateOf(0) }
@@ -255,24 +328,24 @@ fun AiQuestionSolverScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Solución AI Hub",
+                        text = "Structured Exam Solver",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Universal Reasoning • Vision • Code • Documents",
+                        text = "NU Honours Exam Essays • Vision • Saved Notes",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 OutlinedButton(
-                    onClick = onOpenAiChat,
+                    onClick = { showStructuredExamMode = false },
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag("open_ai_chat_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Live Chat")
+                    Text("AI Chat")
                 }
             }
         }
@@ -832,7 +905,6 @@ fun QuestionImageUploadScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiChatScreen(
     conversations: List<AiConversation>,
@@ -847,289 +919,74 @@ fun AiChatScreen(
     onDeleteConversation: (String) -> Unit,
     onSendMessage: (prompt: String, mode: AiTutorMode, yearLabel: String, yearNumber: Long, subjectName: String) -> Unit,
     aiQuotaState: AiQuotaState = AiQuotaState(),
-    onOpenBuyLimit: () -> Unit = {}
+    onOpenBuyLimit: () -> Unit = {},
+    activeConversationId: String? = null,
+    remoteConfig: AiRemoteConfig = AiRemoteConfig(),
+    selectedModelId: String = "gemini-4-hydrogen",
+    selectedResponseStyle: AiResponseStyle = AiResponseStyle.BALANCED,
+    aiMemoryEnabled: Boolean = true,
+    aiMemoryNotes: String = "",
+    customInstructions: String = "",
+    attachedImages: List<Bitmap> = emptyList(),
+    attachedDocuments: List<ParsedDocumentAttachment> = emptyList(),
+    isParsingDocument: Boolean = false,
+    onRenameConversation: (String, String) -> Unit = { _, _ -> },
+    onSelectModel: (String) -> Unit = {},
+    onSelectResponseStyle: (AiResponseStyle) -> Unit = {},
+    onToggleMemory: (Boolean) -> Unit = {},
+    onSaveCustomInstructions: (String) -> Unit = {},
+    onAttachImages: (List<Bitmap>) -> Unit = {},
+    onClearImages: () -> Unit = {},
+    onAttachDocumentUri: (Uri) -> Unit = {},
+    onRemoveDocument: (String) -> Unit = {},
+    onSendConversationalMessage: ((prompt: String, mode: AiAssistantMode) -> Unit)? = null,
+    onStopGeneration: () -> Unit = {},
+    onEditAndResend: (message: AiMessage, newText: String, mode: AiAssistantMode) -> Unit = { _, _, _ -> }
 ) {
-    val context = LocalContext.current
-    var inputText by remember(initialPrompt) { mutableStateOf(initialPrompt) }
-    var selectedMode by remember { mutableStateOf(AiTutorMode.CHAT) }
-    var selectedTopic by remember { mutableStateOf("Universal AI") }
-    var showHistorySheet by remember { mutableStateOf(false) }
-    val listState = rememberLazyListState()
-    val (ttsReady, speakText) = rememberTtsSpeaker()
-    val voiceController = rememberVoiceDictationController { spoken ->
-        inputText = if (inputText.isBlank()) spoken else "$inputText $spoken"
-    }
-    val chatTopicScopes = remember {
-        listOf(
-            "Universal AI",
-            "Coding & Engineering",
-            "Business & Strategy",
-            "Writing & Editing",
-            "Math & Science",
-            "Career & Prep",
-            "রাষ্ট্রবিজ্ঞান (অনার্স)"
-        )
-    }
-
-    LaunchedEffect(activeMessages.size, streamingText) {
-        if (activeMessages.isNotEmpty()) {
-            listState.animateScrollToItem(activeMessages.lastIndex)
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .imePadding()
-    ) {
-        HonoursTopBar(
-            title = "Solución AI Chat",
-            subtitle = "$selectedTopic • ${selectedMode.labelBn}",
-            onBackClick = onBackClick,
-            actions = {
-                IconButton(onClick = { onSelectConversation(null) }) {
-                    Icon(Icons.Default.Add, contentDescription = "New chat")
-                }
-                IconButton(onClick = { showHistorySheet = true }) {
-                    Icon(Icons.Default.History, contentDescription = "Chat history")
-                }
+    AiConversationalWorkspace(
+        conversations = conversations,
+        activeConversationId = activeConversationId,
+        activeMessages = activeMessages,
+        streamingText = streamingText,
+        isStreaming = isStreaming,
+        chatError = chatError,
+        isOnline = isOnline,
+        remoteConfig = remoteConfig,
+        aiQuotaState = aiQuotaState,
+        selectedModelId = selectedModelId,
+        selectedResponseStyle = selectedResponseStyle,
+        aiMemoryEnabled = aiMemoryEnabled,
+        aiMemoryNotes = aiMemoryNotes,
+        customInstructions = customInstructions,
+        attachedImages = attachedImages,
+        attachedDocuments = attachedDocuments,
+        isParsingDocument = isParsingDocument,
+        initialPrompt = initialPrompt,
+        onBackClick = onBackClick,
+        onSwitchToStructuredExam = null,
+        onOpenBrainStudio = null,
+        onSelectConversation = onSelectConversation,
+        onRenameConversation = onRenameConversation,
+        onDeleteConversation = onDeleteConversation,
+        onSelectModel = onSelectModel,
+        onSelectResponseStyle = onSelectResponseStyle,
+        onToggleMemory = onToggleMemory,
+        onSaveCustomInstructions = onSaveCustomInstructions,
+        onAttachImages = onAttachImages,
+        onClearImages = onClearImages,
+        onAttachDocumentUri = onAttachDocumentUri,
+        onRemoveDocument = onRemoveDocument,
+        onSendMessage = { prompt, mode ->
+            if (onSendConversationalMessage != null) {
+                onSendConversationalMessage(prompt, mode)
+            } else {
+                onSendMessage(prompt, AiTutorMode.CHAT, "General", 0L, mode.titleEn)
             }
-        )
-
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(AiTutorMode.entries) { mode ->
-                FilterChip(
-                    selected = selectedMode == mode,
-                    onClick = { selectedMode = mode },
-                    label = { Text(mode.labelBn) }
-                )
-            }
-        }
-
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(chatTopicScopes) { topic ->
-                FilterChip(
-                    selected = selectedTopic == topic,
-                    onClick = { selectedTopic = topic },
-                    label = { Text(topic) }
-                )
-            }
-        }
-
-        AiQuotaBannerCard(
-            quota = aiQuotaState,
-            onBuyLimitClick = onOpenBuyLimit,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-        )
-
-        if (chatError != null) {
-            ErrorStateCard(message = chatError, modifier = Modifier.padding(horizontal = 12.dp))
-        }
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (activeMessages.isEmpty() && !isStreaming) {
-                item {
-                    EmptyStateView(
-                        icon = Icons.Default.AutoAwesome,
-                        title = "Start a conversation with Solución AI",
-                        message = "Ask about strategy, coding, writing, math, documents, career, or study topics in English or বাংলা."
-                    )
-                }
-            }
-
-            items(activeMessages.indices.toList(), key = { idx -> activeMessages[idx].id }) { idx ->
-                val msg = activeMessages[idx]
-                val isUser = msg.role == "user"
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
-                ) {
-                    Surface(
-                        color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                        contentColor = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.widthIn(max = 330.dp)
-                    ) {
-                        Text(
-                            text = msg.text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                    if (!isUser) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cb.setPrimaryClip(ClipData.newPlainText("AI Reply", msg.text))
-                                    Toast.makeText(context, "Copied!", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Icon(
-                                    Icons.Default.ContentCopy,
-                                    contentDescription = "Copy reply",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (ttsReady) {
-                                IconButton(onClick = { speakText(msg.text) }) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = "Read reply aloud",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            val previousUserPrompt = activeMessages.take(idx).lastOrNull { it.role == "user" }?.text
-                            if (!previousUserPrompt.isNullOrBlank() && isOnline && !isStreaming) {
-                                IconButton(
-                                    onClick = {
-                                        val isPolSci = selectedTopic.contains("রাষ্ট্রবিজ্ঞান")
-                                        val yrLabel = if (isPolSci) "অনার্স ১ম-৪র্থ বর্ষ" else "General"
-                                        val yrNum = if (isPolSci) 1L else 0L
-                                        onSendMessage(previousUserPrompt, selectedMode, yrLabel, yrNum, selectedTopic)
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Default.Refresh,
-                                        contentDescription = "Regenerate reply",
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (isStreaming) {
-                item {
-                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            modifier = Modifier.widthIn(max = 330.dp)
-                        ) {
-                            Text(
-                                text = streamingText.ifBlank { "Thinking..." },
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(14.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OutlinedTextField(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    placeholder = { Text("Ask Solución AI anything...") },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                    ),
-                    modifier = Modifier.weight(1f).testTag("ai_chat_input")
-                )
-                IconButton(
-                    onClick = { voiceController.startOrStop() },
-                    modifier = Modifier.testTag("ai_chat_voice_button")
-                ) {
-                    Icon(
-                        imageVector = if (voiceController.isListening) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = if (voiceController.isListening) "Stop voice input" else "Voice input",
-                        tint = if (voiceController.isListening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        val isPolSci = selectedTopic.contains("রাষ্ট্রবিজ্ঞান")
-                        val yrLabel = if (isPolSci) "অনার্স ১ম-৪র্থ বর্ষ" else "General"
-                        val yrNum = if (isPolSci) 1L else 0L
-                        val textToSend = inputText
-                        inputText = ""
-                        onSendMessage(textToSend, selectedMode, yrLabel, yrNum, selectedTopic)
-                    },
-                    enabled = inputText.isNotBlank() && !isStreaming && isOnline,
-                    modifier = Modifier.testTag("ai_chat_send_button")
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send message")
-                }
-            }
-        }
-    }
-
-    if (showHistorySheet) {
-        ModalBottomSheet(onDismissRequest = { showHistorySheet = false }) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Previous AI Conversations", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(10.dp))
-                if (conversations.isEmpty()) {
-                    Text("No saved conversations yet.", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    LazyColumn(modifier = Modifier.height(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(conversations, key = { it.id }) { conv ->
-                            Card(
-                                onClick = {
-                                    onSelectConversation(conv.id)
-                                    showHistorySheet = false
-                                },
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(conv.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(conv.lastMessage, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    IconButton(onClick = { onDeleteConversation(conv.id) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete conversation")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        }
-    }
+        },
+        onStopGeneration = onStopGeneration,
+        onEditAndResend = onEditAndResend,
+        onOpenBuyLimit = onOpenBuyLimit
+    )
 }
 
 @Composable

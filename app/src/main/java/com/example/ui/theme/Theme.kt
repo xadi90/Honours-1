@@ -42,7 +42,7 @@ private val SolucionLightColorScheme = lightColorScheme(
     onTertiary = Color.White,
     tertiaryContainer = Teal100,
     onTertiaryContainer = Color(0xFF042F2E),
-    background = SolucionWhite,
+    background = SolucionCanvasLight,
     onBackground = SolucionTextPrimaryLight,
     surface = SolucionWhite,
     onSurface = SolucionTextPrimaryLight,
@@ -73,7 +73,7 @@ private val SolucionDarkColorScheme = darkColorScheme(
     onBackground = SolucionTextPrimaryDark,
     surface = SolucionSecondaryBgDark,
     onSurface = SolucionTextPrimaryDark,
-    surfaceVariant = SolucionSecondaryBgDark,
+    surfaceVariant = Color(0xFF1D2432),
     onSurfaceVariant = SolucionTextSecondaryDark,
     outline = SolucionBorderDark,
     outlineVariant = SolucionBorderDark,
@@ -84,11 +84,11 @@ private val SolucionDarkColorScheme = darkColorScheme(
 )
 
 val SolucionShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 val HonoursShapes = SolucionShapes

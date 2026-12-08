@@ -38,19 +38,20 @@ class SuperHubAndBrandingUnitTest {
     }
 
     @Test
-    fun universalSuperBrainCatalog_contains_200_unique_features_across_all_10_categories() {
+    fun universalSuperBrainCatalog_contains_220_unique_features_across_all_12_categories() {
         val all = UniversalSuperBrainCatalog.allFeatures
-        assertEquals(200, all.size)
-        assertEquals((1..200).toList(), all.map { it.number })
-        assertEquals(200, all.map { it.id }.toSet().size)
+        assertEquals(220, all.size)
+        assertEquals((1..220).toList(), all.map { it.number })
+        assertEquals(220, all.map { it.id }.toSet().size)
         assertTrue(all.all { it.title.isNotBlank() && it.description.isNotBlank() && it.targetKey.isNotBlank() })
 
-        assertEquals(10, SuperBrainCategory.entries.size)
+        assertEquals(12, SuperBrainCategory.entries.size)
         SuperBrainCategory.entries.forEach { cat ->
             val count = all.count { it.category == cat }
-            assertEquals("Category ${cat.key} should have 20 features", 20, count)
+            assertTrue("Category ${cat.key} should have 10..20 features, got $count", count in 10..20)
         }
         assertTrue(UniversalSuperBrainCatalog.searchFeatures("invoice").any { it.id == "invoice_generator" })
+        assertTrue(UniversalSuperBrainCatalog.searchFeatures("keyboard").any { it.id == "pc_keyboard_simulator" })
     }
 
     @Test

@@ -112,10 +112,10 @@ class SolucionPhaseCDTests {
     }
 
     @Test
-    fun `universal super brain catalog has 200 distinct features across 10 categories`() {
-        assertEquals(10, SuperBrainCategory.entries.size)
-        assertEquals(200, UniversalSuperBrainCatalog.allFeatures.size)
-        assertEquals(200, UniversalSuperBrainCatalog.allFeatures.map { it.id }.distinct().size)
+    fun `universal super brain catalog has 220 distinct features across 12 categories`() {
+        assertEquals(12, SuperBrainCategory.entries.size)
+        assertEquals(220, UniversalSuperBrainCatalog.allFeatures.size)
+        assertEquals(220, UniversalSuperBrainCatalog.allFeatures.map { it.id }.distinct().size)
     }
 
     @Test

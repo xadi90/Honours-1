@@ -78,11 +78,202 @@ data class GeneratedMcqItem(
     val explanation: String
 )
 
+enum class AiAssistantMode(
+    val id: String,
+    val titleEn: String,
+    val titleBn: String,
+    val systemGuidance: String,
+    val samplePrompts: List<String>
+) {
+    GENERAL_ASSISTANT(
+        id = "general_assistant",
+        titleEn = "General Assistant",
+        titleBn = "সাধারণ সহকারী",
+        systemGuidance = "Act as a natural, world-class conversational AI assistant (like Gemini, ChatGPT, and Claude). Give direct, clear, helpful, well-formatted Markdown answers tailored to the user's question in their language.",
+        samplePrompts = listOf(
+            "Explain quantum computing in simple words",
+            "একটি প্রোডাক্টিভ সকালের রুটিন বানিয়ে দাও",
+            "Compare SQL vs NoSQL databases in a table"
+        )
+    ),
+    DEEP_REASONING(
+        id = "deep_reasoning",
+        titleEn = "Deep Reasoning",
+        titleBn = "গভীর বিশ্লেষণ",
+        systemGuidance = "Think step by step, analyze trade-offs, verify logic carefully, check edge cases, and present a rigorous, structured conclusion using clean Markdown sections.",
+        samplePrompts = listOf(
+            "Analyze pros and cons of launching a SaaS startup in Bangladesh",
+            "Solve this logic & math problem step by step"
+        )
+    ),
+    RESEARCH_ASSISTANT(
+        id = "research_assistant",
+        titleEn = "Research Assistant",
+        titleBn = "গবেষণা সহায়ক",
+        systemGuidance = "Provide thorough, neutral, well-organized research synthesis with key findings, comparison tables, methodology insights, and clear caveats about facts that need primary source verification.",
+        samplePrompts = listOf(
+            "Summarize key trends in renewable energy storage",
+            "Research checklist for an undergraduate thesis"
+        )
+    ),
+    PROFESSIONAL_WRITER(
+        id = "professional_writer",
+        titleEn = "Professional Writer",
+        titleBn = "প্রফেশনাল রাইটার",
+        systemGuidance = "Write polished, natural, persuasive emails, CVs, essays, reports, articles, and proposals with impeccable tone and clarity in English or Bengali.",
+        samplePrompts = listOf(
+            "Write a formal job application email for a software role",
+            "বাংলায় একটি অফিসিয়াল আবেদনপত্র লিখে দাও"
+        )
+    ),
+    CODING_EXPERT(
+        id = "coding_expert",
+        titleEn = "Coding Expert",
+        titleBn = "কোডিং এক্সপার্ট",
+        systemGuidance = "Act as a senior software architect. Provide clean, production-grade code in fenced Markdown blocks, explain complexity, debug errors, and suggest best practices.",
+        samplePrompts = listOf(
+            "Write a clean Kotlin Coroutine retry helper",
+            "Explain REST vs GraphQL with code examples"
+        )
+    ),
+    BUSINESS_CONSULTANT(
+        id = "business_consultant",
+        titleEn = "Business Consultant",
+        titleBn = "বিজনেস কনসালট্যান্ট",
+        systemGuidance = "Provide actionable business strategy, SWOT analysis, unit economics, pricing models, marketing funnels, and growth roadmaps.",
+        samplePrompts = listOf(
+            "Create a 90-day launch plan for an online store",
+            "Build a lean business model canvas"
+        )
+    ),
+    CREATIVE_ASSISTANT(
+        id = "creative_assistant",
+        titleEn = "Creative Assistant",
+        titleBn = "ক্রিয়েটিভ অ্যাসিস্ট্যান্ট",
+        systemGuidance = "Brainstorm original ideas, scripts, hooks, storytelling angles, UI concepts, slogans, and creative directions.",
+        samplePrompts = listOf(
+            "Give 10 catchy YouTube video hooks on AI productivity",
+            "Write a short inspiring story in Bengali"
+        )
+    ),
+    DOCUMENT_ANALYST(
+        id = "document_analyst",
+        titleEn = "Document Analyst",
+        titleBn = "ডকুমেন্ট বিশ্লেষক",
+        systemGuidance = "Analyze uploaded PDFs, DOCX, XLSX, PPTX, TXT, or images thoroughly. Extract key facts, action items, tables, and answer questions strictly based on the provided content.",
+        samplePrompts = listOf(
+            "Summarize this document in 5 bullet points",
+            "Extract all key numbers, dates, and action items"
+        )
+    ),
+    LEARNING_ASSISTANT(
+        id = "learning_assistant",
+        titleEn = "Learning Assistant",
+        titleBn = "শিক্ষা ও টিউটর",
+        systemGuidance = "Teach concepts intuitively like a great tutor using analogies, step-by-step breakdowns, practice questions, and exam tips (including NU Honours when asked).",
+        samplePrompts = listOf(
+            "Teach me touch typing & computer fundamentals fast",
+            "Explain Macroeconomics GDP vs GNP with examples"
+        )
+    ),
+    PRODUCTIVITY_ASSISTANT(
+        id = "productivity_assistant",
+        titleEn = "Personal Productivity",
+        titleBn = "প্রোডাক্টিভিটি কোচ",
+        systemGuidance = "Design realistic schedules, SOPs, habit plans, priority matrices, meeting summaries, and checklists optimized for busy people.",
+        samplePrompts = listOf(
+            "Turn my messy notes into a prioritized action plan",
+            "Design a weekly time-blocking template"
+        )
+    )
+}
+
+enum class AiResponseStyle(val id: String, val label: String, val instruction: String) {
+    BALANCED("balanced", "Balanced", "Use clear Markdown headings, concise paragraphs, and helpful bullets."),
+    CONCISE("concise", "Concise", "Be brief, direct, and punchy — avoid fluff."),
+    DETAILED("detailed", "Detailed", "Provide deep, thorough explanations with examples and comparisons."),
+    STEP_BY_STEP("steps", "Step-by-Step", "Break the answer down into clear numbered steps.")
+}
+
+enum class AiProviderType(val id: String, val displayName: String) {
+    GEMINI("gemini", "Google Gemini (Firebase AI Logic)"),
+    OPENAI_COMPAT("openai", "OpenAI-Compatible Gateway"),
+    ANTHROPIC_COMPAT("anthropic", "Anthropic-Compatible Gateway")
+}
+
+data class AiModelSpec(
+    val id: String,
+    val displayName: String,
+    val subtitle: String,
+    val provider: AiProviderType,
+    val supportsImages: Boolean = true,
+    val isBuiltInActive: Boolean = true
+)
+
+object AiModelCatalog {
+    val geminiModels = listOf(
+        AiModelSpec(
+            id = "gemini-4-hydrogen",
+            displayName = "Gemini 4 Hydrogen",
+            subtitle = "Flagship reasoning & everyday intelligence",
+            provider = AiProviderType.GEMINI,
+            supportsImages = true,
+            isBuiltInActive = true
+        ),
+        AiModelSpec(
+            id = "gemini-3.5-flash-lite",
+            displayName = "Gemini 3.5 Flash-Lite",
+            subtitle = "Ultra-fast responses & lightweight chats",
+            provider = AiProviderType.GEMINI,
+            supportsImages = true,
+            isBuiltInActive = true
+        ),
+        AiModelSpec(
+            id = "gemini-3.8-flash",
+            displayName = "Gemini 3.8 Flash",
+            subtitle = "Balanced speed, coding & structured output",
+            provider = AiProviderType.GEMINI,
+            supportsImages = true,
+            isBuiltInActive = true
+        ),
+        AiModelSpec(
+            id = "gemini-4-argon",
+            displayName = "Gemini 4 Argon",
+            subtitle = "Deep analysis, complex architecture & strategy",
+            provider = AiProviderType.GEMINI,
+            supportsImages = true,
+            isBuiltInActive = true
+        )
+    )
+
+    fun externalProviderSlots(remoteConfig: AiRemoteConfig): List<AiModelSpec> {
+        val gatewayConfigured = remoteConfig.externalGatewayUrl.isNotBlank() &&
+            remoteConfig.externalGatewayUrl.startsWith("https://")
+        return listOf(
+            AiModelSpec(
+                id = remoteConfig.externalGatewayModel.ifBlank { "gpt-4o-mini" },
+                displayName = remoteConfig.externalGatewayLabel.ifBlank { "Custom OpenAI / Claude Proxy" },
+                subtitle = if (gatewayConfigured) "Admin HTTPS Gateway Ready" else "Admin Setup Required (HTTPS Proxy)",
+                provider = AiProviderType.OPENAI_COMPAT,
+                supportsImages = false,
+                isBuiltInActive = gatewayConfigured
+            )
+        )
+    }
+
+    fun allAvailableModels(remoteConfig: AiRemoteConfig): List<AiModelSpec> =
+        geminiModels + externalProviderSlots(remoteConfig)
+}
+
 @Keep
 @IgnoreExtraProperties
 data class AiRemoteConfig(
     val modelName: String = "gemini-3.8-flash",
     val systemInstructions: String = "",
     val maintenanceMode: Boolean = false,
-    val maintenanceMessage: String = ""
+    val maintenanceMessage: String = "",
+    val allowUserModelSwitch: Boolean = true,
+    val externalGatewayUrl: String = "",
+    val externalGatewayLabel: String = "",
+    val externalGatewayModel: String = ""
 )

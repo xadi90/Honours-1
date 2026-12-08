@@ -394,6 +394,10 @@ fun AdminDashboardScreen(
     var sysInstructions by remember(remoteConfig.systemInstructions) { mutableStateOf(remoteConfig.systemInstructions) }
     var maintenanceMode by remember(remoteConfig.maintenanceMode) { mutableStateOf(remoteConfig.maintenanceMode) }
     var maintenanceMsg by remember(remoteConfig.maintenanceMessage) { mutableStateOf(remoteConfig.maintenanceMessage) }
+    var allowUserModelSwitch by remember(remoteConfig.allowUserModelSwitch) { mutableStateOf(remoteConfig.allowUserModelSwitch) }
+    var externalGatewayLabel by remember(remoteConfig.externalGatewayLabel) { mutableStateOf(remoteConfig.externalGatewayLabel) }
+    var externalGatewayModel by remember(remoteConfig.externalGatewayModel) { mutableStateOf(remoteConfig.externalGatewayModel) }
+    var externalGatewayUrl by remember(remoteConfig.externalGatewayUrl) { mutableStateOf(remoteConfig.externalGatewayUrl) }
 
     var showUserDirectory by remember { mutableStateOf(false) }
     var userSearchQuery by remember { mutableStateOf("") }
@@ -946,31 +950,77 @@ fun AdminDashboardScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(title = "Firebase AI ও সিস্টেম কনফিগারেশন")
+                        SectionHeader(
+                            title = "Firebase AI ও মাল্টি-মডেল কনফিগারেশন",
+                            subtitle = "ডিফল্ট Gemini মডেল, ইউজার মডেল সুইচ এবং ঐচ্ছিক Admin HTTPS গেটওয়ে নিয়ন্ত্রণ করুন"
+                        )
                         OutlinedTextField(
                             value = modelName,
                             onValueChange = { modelName = it },
-                            label = { Text("Gemini Model ID") },
+                            label = { Text("Default Gemini Model ID") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = modelName == "gemini-3.8-flash",
-                                onClick = { modelName = "gemini-3.8-flash" },
-                                label = { Text("gemini-3.8-flash") }
-                            )
-                            FilterChip(
-                                selected = modelName == "gemini-3.5-flash-lite",
-                                onClick = { modelName = "gemini-3.5-flash-lite" },
-                                label = { Text("gemini-3.5-flash-lite (Fast)") }
-                            )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(
+                                listOf(
+                                    "gemini-4-hydrogen" to "Gemini 4 Hydrogen",
+                                    "gemini-3.8-flash" to "Gemini 3.8 Flash",
+                                    "gemini-3.5-flash-lite" to "Gemini 3.5 Lite",
+                                    "gemini-4-argon" to "Gemini 4 Argon"
+                                )
+                            ) { (id, label) ->
+                                FilterChip(
+                                    selected = modelName == id,
+                                    onClick = { modelName = id },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("ইউজারকে AI মডেল বেছে নেওয়ার অনুমতি দিন", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "চালু থাকলে চ্যাট স্ক্রিন থেকে ইউজার দ্রুত/ডিপ মডেল সুইচ করতে পারবে",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = allowUserModelSwitch, onCheckedChange = { allowUserModelSwitch = it })
                         }
                         OutlinedTextField(
                             value = sysInstructions,
                             onValueChange = { sysInstructions = it },
                             label = { Text("Custom AI System Instructions (ঐচ্ছিক)") },
                             maxLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = externalGatewayLabel,
+                            onValueChange = { externalGatewayLabel = it },
+                            label = { Text("Admin HTTPS AI Gateway Label (ঐচ্ছিক)") },
+                            placeholder = { Text("যেমন: Custom Cloud LLM") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = externalGatewayModel,
+                            onValueChange = { externalGatewayModel = it },
+                            label = { Text("Admin Gateway Model Name (ঐচ্ছিক)") },
+                            placeholder = { Text("যেমন: gpt-4o-mini / claude-sonnet") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = externalGatewayUrl,
+                            onValueChange = { externalGatewayUrl = it },
+                            label = { Text("Admin HTTPS Gateway URL (ঐচ্ছিক, HTTPS only)") },
+                            placeholder = { Text("https://your-secure-proxy.example.com/v1/chat") },
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Row(
@@ -993,10 +1043,14 @@ fun AdminDashboardScreen(
                             onClick = {
                                 onSaveAiConfig(
                                     AiRemoteConfig(
-                                        modelName = modelName.trim(),
+                                        modelName = modelName.trim().ifBlank { "gemini-4-hydrogen" },
                                         systemInstructions = sysInstructions.trim(),
                                         maintenanceMode = maintenanceMode,
-                                        maintenanceMessage = maintenanceMsg.trim()
+                                        maintenanceMessage = maintenanceMsg.trim(),
+                                        allowUserModelSwitch = allowUserModelSwitch,
+                                        externalGatewayUrl = externalGatewayUrl.trim(),
+                                        externalGatewayLabel = externalGatewayLabel.trim(),
+                                        externalGatewayModel = externalGatewayModel.trim()
                                     )
                                 )
                             },

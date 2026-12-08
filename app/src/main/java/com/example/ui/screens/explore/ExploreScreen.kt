@@ -30,8 +30,10 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.BusinessCenter
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
@@ -69,6 +71,7 @@ import com.example.ui.components.EmptyStateView
 import com.example.ui.components.MinimalBadgeChip
 import com.example.ui.components.MinimalSurfaceCard
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SoftGlassBackdrop
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -105,30 +108,30 @@ fun ExploreScreen(
         recentIds.mapNotNull { id -> UniversalSuperBrainCatalog.allFeatures.firstOrNull { it.id == id } }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .testTag("explore_screen_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Minimal Header
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "Explore Solución",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "200+ AI capabilities, smart tools & life systems across 10 domains",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("explore_screen_list"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Minimal Header
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Explore Solución",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "220+ AI capabilities, PC Keyboard Lab, Computer Skills & life systems across 12 domains",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-        }
 
         // Clean Bordered Search Input
         item {
@@ -174,7 +177,7 @@ fun ExploreScreen(
                     FilterChip(
                         selected = selectedCategoryKey == "all",
                         onClick = { selectedCategoryKey = "all" },
-                        label = { Text("All (200)") },
+                        label = { Text("All (${UniversalSuperBrainCatalog.allFeatures.size})") },
                         modifier = Modifier.testTag("explore_cat_all")
                     )
                 }
@@ -237,11 +240,11 @@ fun ExploreScreen(
             }
         }
 
-        // 10 Category Overview Cards when on "all" without search
+        // 12 Category Overview Cards when on "all" without search
         if (selectedCategoryKey == "all" && q.isBlank()) {
             item {
                 SectionHeader(
-                    title = "10 Core Domains",
+                    title = "${SuperBrainCategory.entries.size} Core Domains",
                     subtitle = "Tap any category to focus or browse everything below"
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -327,7 +330,7 @@ fun ExploreScreen(
         // Section title for active list
         item {
             val activeTitle = when (selectedCategoryKey) {
-                "all" -> if (q.isBlank()) "All 200 Capabilities" else "Search Results (${filteredFeatures.size})"
+                "all" -> if (q.isBlank()) "All ${UniversalSuperBrainCatalog.allFeatures.size} Capabilities" else "Search Results (${filteredFeatures.size})"
                 "favorites" -> "Saved Favorites (${filteredFeatures.size})"
                 else -> SuperBrainCategory.entries.firstOrNull { it.key == selectedCategoryKey }?.title ?: "Capabilities"
             }
@@ -345,9 +348,9 @@ fun ExploreScreen(
                     message = if (selectedCategoryKey == "favorites") {
                         "Tap the bookmark icon on any AI mode or tool to pin it here."
                     } else {
-                        "Try searching another keyword or reset to All (200)."
+                        "Try searching another keyword or reset to All."
                     },
-                    actionLabel = "Show All 200",
+                    actionLabel = "Show All",
                     onActionClick = {
                         searchQuery = ""
                         selectedCategoryKey = "all"
@@ -374,6 +377,7 @@ fun ExploreScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -492,4 +496,6 @@ private fun categoryIcon(cat: SuperBrainCategory): ImageVector = when (cat) {
     SuperBrainCategory.CAREER_GROWTH -> Icons.Default.TrendingUp
     SuperBrainCategory.PERSONAL_LIFE -> Icons.Default.FavoriteBorder
     SuperBrainCategory.LEARNING_EDU -> Icons.Default.School
+    SuperBrainCategory.PC_KEYBOARD_LAB -> Icons.Default.Keyboard
+    SuperBrainCategory.COMPUTER_SKILLS -> Icons.Default.Computer
 }

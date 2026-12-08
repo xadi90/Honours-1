@@ -665,10 +665,9 @@ fun SolucionAiBrainStudioScreen(
                                     }
                                 }
                             }
-                            Text(
-                                text = displayOutput,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                            com.example.ui.components.AiChatMarkdownRenderer(
+                                markdown = displayOutput,
+                                modifier = Modifier.fillMaxWidth()
                             )
                             if (universalBrainState is UiState.Success) {
                                 FlowRow(

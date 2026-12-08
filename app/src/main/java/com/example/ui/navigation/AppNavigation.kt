@@ -26,11 +26,13 @@ import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Newspaper
@@ -102,6 +104,8 @@ import com.example.core.PreferencesManager
 import com.example.core.UpdateChecker
 import com.example.core.ensureFirebaseReady
 import com.example.core.signOut
+import com.example.ui.screens.keyboard.ComputerSkillsCenterScreen
+import com.example.ui.screens.keyboard.PcKeyboardLabScreen
 import com.example.ui.screens.superhub.HundredFeaturesHubScreen
 import com.example.ui.screens.superhub.UniversalToolWorkspaceScreen
 import com.example.data.catalog.AcademicSeedCatalog
@@ -430,7 +434,10 @@ private fun MainAuthenticatedShell(
     val solveState by aiViewModel.solveState.collectAsStateWithLifecycle()
     val selectedAnswer by aiViewModel.selectedAnswer.collectAsStateWithLifecycle()
     val attachedImages by aiViewModel.attachedImages.collectAsStateWithLifecycle()
+    val attachedDocuments by aiViewModel.attachedDocuments.collectAsStateWithLifecycle()
+    val isParsingDocument by aiViewModel.isParsingDocument.collectAsStateWithLifecycle()
     val conversations by aiViewModel.conversations.collectAsStateWithLifecycle()
+    val activeConversationId by aiViewModel.activeConversationId.collectAsStateWithLifecycle()
     val activeMessages by aiViewModel.activeMessages.collectAsStateWithLifecycle()
     val streamingChatText by aiViewModel.streamingChatText.collectAsStateWithLifecycle()
     val isChatStreaming by aiViewModel.isChatStreaming.collectAsStateWithLifecycle()
@@ -445,6 +452,12 @@ private fun MainAuthenticatedShell(
 
     val aiMemoryEnabled by superAppViewModel.aiMemoryEnabled.collectAsStateWithLifecycle()
     val aiMemoryNotes by superAppViewModel.aiMemoryNotes.collectAsStateWithLifecycle()
+    val selectedAiModelId by superAppViewModel.selectedAiModelId.collectAsStateWithLifecycle()
+    val aiResponseStyle by superAppViewModel.aiResponseStyle.collectAsStateWithLifecycle()
+    val aiCustomInstructions by superAppViewModel.aiCustomInstructions.collectAsStateWithLifecycle()
+    val mutedMemoryConvIds by superAppViewModel.mutedMemoryConversationIds.collectAsStateWithLifecycle()
+    val keyboardProgress by superAppViewModel.keyboardProgress.collectAsStateWithLifecycle()
+    val completedComputerSkills by superAppViewModel.completedComputerSkills.collectAsStateWithLifecycle()
     val favoriteUniversalIds by superAppViewModel.favoriteUniversalFeatureIds.collectAsStateWithLifecycle()
     val recentUniversalIds by superAppViewModel.recentUniversalFeatureIds.collectAsStateWithLifecycle()
 
@@ -632,6 +645,8 @@ private fun MainAuthenticatedShell(
                     "model_test" -> navController.navigate(AppRoutes.MODEL_TEST)
                     "previous_questions" -> navController.navigate(AppRoutes.PREVIOUS_QUESTIONS)
                     "political_science" -> navController.navigate(AppRoutes.POLITICAL_SCIENCE)
+                    "pc_keyboard_lab" -> navController.navigate(AppRoutes.PC_KEYBOARD_LAB)
+                    "computer_skills" -> navController.navigate(AppRoutes.COMPUTER_SKILLS)
                     else -> navController.navigate(AppRoutes.aiBrainStudio(spec.id))
                 }
             }
@@ -692,11 +707,25 @@ private fun MainAuthenticatedShell(
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(
-                        label = { Text("Explore 200+ Capabilities") },
+                        label = { Text("Explore 220+ Capabilities") },
                         selected = currentRoute == AppRoutes.EXPLORE,
                         onClick = { scope.launch { drawerState.close() }; exploreInitialCategory = "all"; navigateTopTab(AppRoutes.EXPLORE) },
                         icon = { Icon(Icons.Default.Explore, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("PC Keyboard Learning Lab") },
+                        selected = currentRoute == AppRoutes.PC_KEYBOARD_LAB,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.PC_KEYBOARD_LAB) },
+                        icon = { Icon(Icons.Default.Keyboard, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp).testTag("drawer_keyboard_lab_item")
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Computer Skills Center") },
+                        selected = currentRoute == AppRoutes.COMPUTER_SKILLS,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.COMPUTER_SKILLS) },
+                        icon = { Icon(Icons.Default.Computer, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp).testTag("drawer_computer_skills_item")
                     )
                     NavigationDrawerItem(
                         label = { Text("Solución AI Brain Studio") },
@@ -953,7 +982,9 @@ private fun MainAuthenticatedShell(
                                 navigateTopTab(AppRoutes.EXPLORE)
                             },
                             onFeatureClick = { spec -> dispatchUniversalFeature(spec) },
-                            recentFeatureIds = recentUniversalIds
+                            recentFeatureIds = recentUniversalIds,
+                            onKeyboardLabClick = { navController.navigate(AppRoutes.PC_KEYBOARD_LAB) },
+                            onComputerSkillsClick = { navController.navigate(AppRoutes.COMPUTER_SKILLS) }
                         )
                     }
 
@@ -1152,6 +1183,14 @@ private fun MainAuthenticatedShell(
                     }
 
                     composable(AppRoutes.AI_SOLVER) {
+                        val effectiveConvMemoryEnabled = aiMemoryEnabled && !mutedMemoryConvIds.contains(activeConversationId ?: "")
+                        val memorySnapshot = if (effectiveConvMemoryEnabled) {
+                            listOfNotNull(
+                                userProfile?.displayName?.takeIf { it.isNotBlank() }?.let { "User: $it" },
+                                aiMemoryNotes.takeIf { it.isNotBlank() }
+                            ).joinToString(" | ")
+                        } else ""
+
                         AiQuestionSolverScreen(
                             subjects = subjects,
                             savedAnswersState = savedAnswersState,
@@ -1188,7 +1227,61 @@ private fun MainAuthenticatedShell(
                             onOpenImageUploadScreen = { navController.navigate(AppRoutes.QUESTION_IMAGE_UPLOAD) },
                             aiQuotaState = aiQuotaState,
                             onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() },
-                            onOpenBrainStudio = { modeId -> navController.navigate(AppRoutes.aiBrainStudio(modeId)) }
+                            onOpenBrainStudio = { modeId -> navController.navigate(AppRoutes.aiBrainStudio(modeId)) },
+                            conversations = conversations,
+                            activeConversationId = activeConversationId,
+                            activeMessages = activeMessages,
+                            streamingChatText = streamingChatText,
+                            isChatStreaming = isChatStreaming,
+                            chatError = chatError,
+                            selectedModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                            selectedResponseStyle = aiResponseStyle,
+                            aiMemoryEnabled = effectiveConvMemoryEnabled,
+                            aiMemoryNotes = aiMemoryNotes,
+                            customInstructions = aiCustomInstructions,
+                            attachedDocuments = attachedDocuments,
+                            isParsingDocument = isParsingDocument,
+                            onSelectConversation = { aiViewModel.selectConversation(it) },
+                            onRenameConversation = { convId, title -> aiViewModel.renameConversation(convId, title) },
+                            onDeleteConversation = { aiViewModel.deleteConversation(it) },
+                            onSelectModel = { superAppViewModel.setSelectedAiModelId(it) },
+                            onSelectResponseStyle = { superAppViewModel.setAiResponseStyle(it) },
+                            onToggleMemory = { enabled ->
+                                val convId = activeConversationId
+                                if (!convId.isNullOrBlank()) {
+                                    superAppViewModel.toggleConversationMemoryMuted(convId, enabled)
+                                } else {
+                                    superAppViewModel.setAiMemoryEnabled(enabled)
+                                }
+                            },
+                            onSaveCustomInstructions = { superAppViewModel.setAiCustomInstructions(it) },
+                            onAttachDocumentUri = { uri -> aiViewModel.attachDocumentUri(context, uri) },
+                            onRemoveDocument = { fileName -> aiViewModel.removeAttachedDocument(fileName) },
+                            onSendConversationalMessage = { prompt, mode ->
+                                pendingAiPrompt = ""
+                                aiViewModel.sendConversationalMessage(
+                                    promptText = prompt,
+                                    assistantMode = mode,
+                                    responseStyle = aiResponseStyle,
+                                    preferredModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                                    customInstructions = aiCustomInstructions,
+                                    memoryContext = memorySnapshot,
+                                    remoteConfig = aiRemoteConfig
+                                )
+                            },
+                            onStopGeneration = { aiViewModel.stopChatGeneration() },
+                            onEditAndResend = { msg, newText, mode ->
+                                aiViewModel.editAndResendMessage(
+                                    message = msg,
+                                    newPromptText = newText,
+                                    assistantMode = mode,
+                                    responseStyle = aiResponseStyle,
+                                    preferredModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                                    customInstructions = aiCustomInstructions,
+                                    memoryContext = memorySnapshot,
+                                    remoteConfig = aiRemoteConfig
+                                )
+                            }
                         )
                     }
 
@@ -1218,6 +1311,14 @@ private fun MainAuthenticatedShell(
                     }
 
                     composable(AppRoutes.AI_CHAT) {
+                        val effectiveConvMemoryEnabled = aiMemoryEnabled && !mutedMemoryConvIds.contains(activeConversationId ?: "")
+                        val memorySnapshot = if (effectiveConvMemoryEnabled) {
+                            listOfNotNull(
+                                userProfile?.displayName?.takeIf { it.isNotBlank() }?.let { "User: $it" },
+                                aiMemoryNotes.takeIf { it.isNotBlank() }
+                            ).joinToString(" | ")
+                        } else ""
+
                         AiChatScreen(
                             conversations = conversations,
                             activeMessages = activeMessages,
@@ -1241,7 +1342,58 @@ private fun MainAuthenticatedShell(
                                 )
                             },
                             aiQuotaState = aiQuotaState,
-                            onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() }
+                            onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() },
+                            activeConversationId = activeConversationId,
+                            remoteConfig = aiRemoteConfig,
+                            selectedModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                            selectedResponseStyle = aiResponseStyle,
+                            aiMemoryEnabled = effectiveConvMemoryEnabled,
+                            aiMemoryNotes = aiMemoryNotes,
+                            customInstructions = aiCustomInstructions,
+                            attachedImages = attachedImages,
+                            attachedDocuments = attachedDocuments,
+                            isParsingDocument = isParsingDocument,
+                            onRenameConversation = { convId, title -> aiViewModel.renameConversation(convId, title) },
+                            onSelectModel = { superAppViewModel.setSelectedAiModelId(it) },
+                            onSelectResponseStyle = { superAppViewModel.setAiResponseStyle(it) },
+                            onToggleMemory = { enabled ->
+                                val convId = activeConversationId
+                                if (!convId.isNullOrBlank()) {
+                                    superAppViewModel.toggleConversationMemoryMuted(convId, enabled)
+                                } else {
+                                    superAppViewModel.setAiMemoryEnabled(enabled)
+                                }
+                            },
+                            onSaveCustomInstructions = { superAppViewModel.setAiCustomInstructions(it) },
+                            onAttachImages = { aiViewModel.setAttachedBitmaps(it) },
+                            onClearImages = { aiViewModel.clearAttachedImages() },
+                            onAttachDocumentUri = { uri -> aiViewModel.attachDocumentUri(context, uri) },
+                            onRemoveDocument = { fileName -> aiViewModel.removeAttachedDocument(fileName) },
+                            onSendConversationalMessage = { prompt, mode ->
+                                pendingAiPrompt = ""
+                                aiViewModel.sendConversationalMessage(
+                                    promptText = prompt,
+                                    assistantMode = mode,
+                                    responseStyle = aiResponseStyle,
+                                    preferredModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                                    customInstructions = aiCustomInstructions,
+                                    memoryContext = memorySnapshot,
+                                    remoteConfig = aiRemoteConfig
+                                )
+                            },
+                            onStopGeneration = { aiViewModel.stopChatGeneration() },
+                            onEditAndResend = { msg, newText, mode ->
+                                aiViewModel.editAndResendMessage(
+                                    message = msg,
+                                    newPromptText = newText,
+                                    assistantMode = mode,
+                                    responseStyle = aiResponseStyle,
+                                    preferredModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                                    customInstructions = aiCustomInstructions,
+                                    memoryContext = memorySnapshot,
+                                    remoteConfig = aiRemoteConfig
+                                )
+                            }
                         )
                     }
 
@@ -1723,6 +1875,25 @@ private fun MainAuthenticatedShell(
                             viewModel = superAppViewModel,
                             onBackClick = { navController.popBackStack() },
                             onAskAi = { prompt -> navigateToAiSolverWithPrompt(prompt) }
+                        )
+                    }
+
+                    composable(AppRoutes.PC_KEYBOARD_LAB) {
+                        PcKeyboardLabScreen(
+                            progress = keyboardProgress,
+                            onSaveProgress = { superAppViewModel.saveKeyboardProgress(it) },
+                            onBackClick = { navController.popBackStack() },
+                            onOpenComputerSkills = { navController.navigate(AppRoutes.COMPUTER_SKILLS) }
+                        )
+                    }
+
+                    composable(AppRoutes.COMPUTER_SKILLS) {
+                        ComputerSkillsCenterScreen(
+                            completedSkillIds = completedComputerSkills,
+                            onToggleComplete = { skillId -> superAppViewModel.toggleComputerSkillCompleted(skillId) },
+                            onOpenKeyboardLab = { navController.navigate(AppRoutes.PC_KEYBOARD_LAB) },
+                            onAskAiTopic = { prompt -> navigateToAiSolverWithPrompt(prompt) },
+                            onBackClick = { navController.popBackStack() }
                         )
                     }
 

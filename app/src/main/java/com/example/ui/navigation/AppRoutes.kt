@@ -56,6 +56,8 @@ object AppRoutes {
     const val FOOTBALL_CENTER = "football_center"
     const val JOB_CIRCULARS = "job_circulars"
     const val NEWS_AND_GK = "news_and_gk"
+    const val PC_KEYBOARD_LAB = "pc_keyboard_lab"
+    const val COMPUTER_SKILLS = "computer_skills"
     const val DAILY_SUPER_TOOLS = "daily_super_tools?tab={tab}"
     fun dailySuperTools(tab: Int = 0) = "daily_super_tools?tab=$tab"
     const val SUPER_HUB = "super_hub?category={category}&toolId={toolId}"

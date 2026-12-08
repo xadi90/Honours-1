@@ -42,10 +42,12 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
@@ -116,6 +118,8 @@ import com.example.ui.components.MinimalBadgeChip
 import com.example.ui.components.MinimalSearchTrigger
 import com.example.ui.components.MinimalSurfaceCard
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SoftGlassBackdrop
+import com.example.ui.components.SoftGlassSurface
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold500
@@ -165,7 +169,9 @@ fun HomeDashboardScreen(
     onExploreClick: (String) -> Unit = {},
     onFeatureClick: (UniversalFeatureSpec) -> Unit = {},
     onPrivacyCenterClick: () -> Unit = {},
-    recentFeatureIds: List<String> = emptyList()
+    recentFeatureIds: List<String> = emptyList(),
+    onKeyboardLabClick: () -> Unit = {},
+    onComputerSkillsClick: () -> Unit = {}
 ) {
     val userName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "Explorer"
     val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
@@ -180,13 +186,12 @@ fun HomeDashboardScreen(
         recentSubjectIds.mapNotNull { id -> subjects.firstOrNull { it.id == id } }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
         // 1. Minimal Top Header
         item {
             Row(
@@ -276,7 +281,7 @@ fun HomeDashboardScreen(
         // 2. Universal Search Trigger
         item {
             MinimalSearchTrigger(
-                placeholder = "Search 200+ AI tools, utilities, PDFs & portals...",
+                placeholder = "Search 220+ AI tools, Keyboard Lab, skills & PDFs...",
                 leadingIcon = Icons.Default.Search,
                 onClick = onSearchClick,
                 modifier = Modifier.testTag("home_search_bar")
@@ -389,12 +394,125 @@ fun HomeDashboardScreen(
             }
         }
 
+        // 3B. PC Keyboard Learning Lab & Computer Skills Launchpad
+        item {
+            SectionHeader(
+                title = "PC Keyboard & Computer Skills",
+                subtitle = "Master desktop touch typing, shortcuts & digital literacy on your phone"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SoftGlassSurface(
+                    onClick = onKeyboardLabClick,
+                    tinted = true,
+                    elevation = 2.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_keyboard_lab_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Keyboard,
+                                        contentDescription = "PC Keyboard Learning Lab",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            MinimalBadgeChip(text = "104-KEY")
+                        }
+                        Text(
+                            text = "PC Keyboard Lab",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "WPM speed tests, courses, 8 games & Avro guide",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                SoftGlassSurface(
+                    onClick = onComputerSkillsClick,
+                    tinted = false,
+                    elevation = 2.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_computer_skills_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Computer,
+                                        contentDescription = "Computer Skills Center",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            MinimalBadgeChip(text = "20 MODS")
+                        }
+                        Text(
+                            text = "Computer Skills",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Windows, Word, Excel, PDF workflow & cyber safety",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
         // 4. Frequently Used Smart Tools (Clean 2x2 Minimal Grid)
         item {
             SectionHeader(
                 title = "Everyday Essentials",
                 subtitle = "Fast tools built for daily work & clarity",
-                actionLabel = "Explore 200+",
+                actionLabel = "Explore 220+",
                 onActionClick = { onExploreClick("all") }
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -428,7 +546,7 @@ fun HomeDashboardScreen(
         item {
             SectionHeader(
                 title = "Super Brain Domains",
-                subtitle = "10 categories across work, creativity, research & life",
+                subtitle = "12 categories across AI, typing lab, computer skills & life",
                 actionLabel = "See All",
                 onActionClick = { onExploreClick("all") }
             )
@@ -921,6 +1039,7 @@ fun HomeDashboardScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -1171,7 +1290,7 @@ fun GlobalSearchScreen(
     ) {
         HonoursTopBar(
             title = "Search $appName",
-            subtitle = "200+ AI tools, utilities, books & subjects",
+            subtitle = "220+ AI tools, Keyboard Lab, skills, books & subjects",
             onBackClick = onBackClick
         )
 

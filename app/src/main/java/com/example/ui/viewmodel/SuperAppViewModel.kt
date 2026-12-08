@@ -2,8 +2,11 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.KeyboardLabEngine
+import com.example.core.KeyboardLabProgress
 import com.example.core.PreferencesManager
 import com.example.data.catalog.SuperAppCatalog
+import com.example.data.model.AiResponseStyle
 import com.example.data.model.AttendanceCourse
 import com.example.data.model.CurrencyRatesData
 import com.example.data.model.DistrictLocation
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -93,6 +97,26 @@ class SuperAppViewModel(
 
     val universalWorkspaceStore: StateFlow<Map<String, String>> = prefs.universalWorkspaceStore
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyMap())
+
+    val selectedAiModelId: StateFlow<String> = prefs.selectedAiModelId
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), "gemini-4-hydrogen")
+
+    val aiResponseStyle: StateFlow<AiResponseStyle> = prefs.aiResponseStyle
+        .map { id -> AiResponseStyle.entries.firstOrNull { it.id == id } ?: AiResponseStyle.BALANCED }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), AiResponseStyle.BALANCED)
+
+    val aiCustomInstructions: StateFlow<String> = prefs.aiCustomInstructions
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), "")
+
+    val mutedMemoryConversationIds: StateFlow<Set<String>> = prefs.mutedMemoryConversationIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
+    val keyboardProgress: StateFlow<KeyboardLabProgress> = prefs.keyboardProgressJson
+        .map { raw -> KeyboardLabEngine.parseProgress(raw) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), KeyboardLabProgress())
+
+    val completedComputerSkills: StateFlow<Set<String>> = prefs.completedComputerSkills
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
 
     fun refreshJobCirculars() {
         viewModelScope.launch {
@@ -229,6 +253,30 @@ class SuperAppViewModel(
 
     fun saveUniversalWorkspaceJson(workspaceKey: String, valueJson: String) {
         viewModelScope.launch { prefs.saveUniversalWorkspaceJson(workspaceKey, valueJson) }
+    }
+
+    fun setSelectedAiModelId(modelId: String) {
+        viewModelScope.launch { prefs.setSelectedAiModelId(modelId) }
+    }
+
+    fun setAiResponseStyle(style: AiResponseStyle) {
+        viewModelScope.launch { prefs.setAiResponseStyle(style.id) }
+    }
+
+    fun setAiCustomInstructions(instructions: String) {
+        viewModelScope.launch { prefs.setAiCustomInstructions(instructions) }
+    }
+
+    fun toggleConversationMemoryMuted(conversationId: String, enabled: Boolean) {
+        viewModelScope.launch { prefs.toggleConversationMemoryMuted(conversationId, enabled) }
+    }
+
+    fun saveKeyboardProgress(progress: KeyboardLabProgress) {
+        viewModelScope.launch { prefs.saveKeyboardProgressJson(KeyboardLabEngine.serializeProgress(progress)) }
+    }
+
+    fun toggleComputerSkillCompleted(skillId: String) {
+        viewModelScope.launch { prefs.toggleComputerSkillCompleted(skillId) }
     }
 
     fun clearAllLocalWorkspaceData() {

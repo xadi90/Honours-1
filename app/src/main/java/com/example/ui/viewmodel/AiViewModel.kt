@@ -2,16 +2,21 @@ package com.example.ui.viewmodel
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.DocumentParserUtils
+import com.example.core.ParsedDocumentAttachment
 import com.example.core.PdfUtils
 import com.example.core.toUserFriendlyFirestoreMessage
+import com.example.data.model.AiAssistantMode
 import com.example.data.model.AiConversation
 import com.example.data.model.AiLimitConfig
 import com.example.data.model.AiMessage
 import com.example.data.model.AiQuotaState
 import com.example.data.model.AiRemoteConfig
+import com.example.data.model.AiResponseStyle
 import com.example.data.model.AiTutorMode
 import com.example.data.model.AnswerLength
 import com.example.data.model.GeneratedMcqItem
@@ -22,6 +27,7 @@ import com.example.data.repository.FirestoreRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -97,6 +103,12 @@ class AiViewModel(
     private val _attachedImages = MutableStateFlow<List<Bitmap>>(emptyList())
     val attachedImages: StateFlow<List<Bitmap>> = _attachedImages.asStateFlow()
 
+    private val _attachedDocuments = MutableStateFlow<List<ParsedDocumentAttachment>>(emptyList())
+    val attachedDocuments: StateFlow<List<ParsedDocumentAttachment>> = _attachedDocuments.asStateFlow()
+
+    private val _isParsingDocument = MutableStateFlow(false)
+    val isParsingDocument: StateFlow<Boolean> = _isParsingDocument.asStateFlow()
+
     private val _streamingChatText = MutableStateFlow("")
     val streamingChatText: StateFlow<String> = _streamingChatText.asStateFlow()
 
@@ -105,6 +117,9 @@ class AiViewModel(
 
     private val _chatError = MutableStateFlow<String?>(null)
     val chatError: StateFlow<String?> = _chatError.asStateFlow()
+
+    private var activeChatJob: Job? = null
+    private var activeBrainJob: Job? = null
 
     private val _generatedMcqs = MutableStateFlow<UiState<List<GeneratedMcqItem>>>(UiState.Idle)
     val generatedMcqs: StateFlow<UiState<List<GeneratedMcqItem>>> = _generatedMcqs.asStateFlow()
@@ -171,6 +186,31 @@ class AiViewModel(
 
     fun clearAttachedImages() {
         _attachedImages.value = emptyList()
+    }
+
+    fun attachDocumentUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _isParsingDocument.value = true
+            val res = DocumentParserUtils.parseDocumentUri(context, uri)
+            res.onSuccess { doc ->
+                _attachedDocuments.value = (_attachedDocuments.value + doc).take(3)
+                if (doc.pageBitmaps.isNotEmpty()) {
+                    _attachedImages.value = (_attachedImages.value + doc.pageBitmaps).take(3)
+                }
+                _statusBanner.value = "Attached: ${doc.summaryLabel}"
+            }.onFailure { err ->
+                _statusBanner.value = err.localizedMessage ?: "Failed to read document"
+            }
+            _isParsingDocument.value = false
+        }
+    }
+
+    fun removeAttachedDocument(fileName: String) {
+        _attachedDocuments.value = _attachedDocuments.value.filterNot { it.fileName == fileName }
+    }
+
+    fun clearAttachedDocuments() {
+        _attachedDocuments.value = emptyList()
     }
 
     fun selectAnswer(answer: StructuredAiAnswer) {
@@ -282,10 +322,147 @@ class AiViewModel(
         }
     }
 
-    // --- AI Tutor Multi-Turn Streaming Chat ---
+    // --- Universal ChatGPT / Claude / Gemini Conversational Streaming ---
     fun selectConversation(conversationId: String?) {
         _activeConversationId.value = conversationId
         _chatError.value = null
+    }
+
+    fun stopChatGeneration() {
+        val partial = _streamingChatText.value.trim()
+        val convId = _activeConversationId.value
+        activeChatJob?.cancel()
+        activeChatJob = null
+        _isChatStreaming.value = false
+        _streamingChatText.value = ""
+        if (partial.isNotBlank() && !convId.isNullOrBlank()) {
+            viewModelScope.launch {
+                firestoreRepo.appendConversationMessage(convId, "model", "$partial\n\n*(Stopped)*")
+            }
+        }
+    }
+
+    fun sendConversationalMessage(
+        promptText: String,
+        assistantMode: AiAssistantMode,
+        responseStyle: AiResponseStyle,
+        preferredModelId: String,
+        customInstructions: String,
+        memoryContext: String,
+        remoteConfig: AiRemoteConfig
+    ) {
+        val cleanPrompt = promptText.trim()
+        val bitmaps = _attachedImages.value
+        val docs = _attachedDocuments.value
+        if ((cleanPrompt.isBlank() && bitmaps.isEmpty() && docs.isEmpty()) || _isChatStreaming.value) return
+        if (remoteConfig.maintenanceMode) {
+            _chatError.value = remoteConfig.maintenanceMessage.ifBlank { "AI service is currently under maintenance." }
+            return
+        }
+        val quota = aiQuotaState.value
+        if (quota.remainingCredits <= 0L) {
+            _chatError.value = "আপনার ফ্রী ${quota.freeLimit}টি AI লিমিট শেষ হয়ে গেছে। নতুন লিমিট কিনুন।"
+            _showBuyLimitPrompt.value = true
+            return
+        }
+
+        val docContext = docs.joinToString("\n\n") { d ->
+            "### File: ${d.fileName}\n${d.extractedText}"
+        }
+        val displayUserText = buildString {
+            if (docs.isNotEmpty()) {
+                appendLine(docs.joinToString(" • ") { "📎 ${it.fileName}" })
+            }
+            append(cleanPrompt.ifBlank { "Analyze attached files/images." })
+        }.trim()
+
+        activeChatJob?.cancel()
+        activeChatJob = viewModelScope.launch {
+            _chatError.value = null
+            _isChatStreaming.value = true
+            _streamingChatText.value = ""
+            _attachedImages.value = emptyList()
+            _attachedDocuments.value = emptyList()
+
+            try {
+                val convId = _activeConversationId.value ?: run {
+                    val created = firestoreRepo.createConversation(
+                        title = displayUserText.take(65),
+                        mode = assistantMode.name,
+                        subjectName = assistantMode.titleEn,
+                        yearNumber = 0L
+                    ).getOrThrow()
+                    _activeConversationId.value = created
+                    created
+                }
+
+                val priorHistory = activeMessages.value
+                firestoreRepo.appendConversationMessage(convId, "user", displayUserText)
+
+                var finalReply = ""
+                aiRepo.streamConversationalChatResponse(
+                    userPrompt = cleanPrompt,
+                    history = priorHistory,
+                    assistantMode = assistantMode,
+                    responseStyle = responseStyle,
+                    preferredModelId = preferredModelId,
+                    customInstructions = customInstructions,
+                    memoryContext = memoryContext,
+                    documentContext = docContext,
+                    bitmaps = bitmaps,
+                    remoteConfig = remoteConfig
+                ).collect { accumulated ->
+                    finalReply = accumulated
+                    _streamingChatText.value = accumulated
+                }
+
+                if (finalReply.isNotBlank()) {
+                    firestoreRepo.appendConversationMessage(convId, "model", finalReply)
+                    firestoreRepo.consumeAiCredit(currentUserId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Conversational chat failed", e)
+                _chatError.value = e.localizedMessage ?: "AI response failed. Check internet connection."
+            } finally {
+                _streamingChatText.value = ""
+                _isChatStreaming.value = false
+            }
+        }
+    }
+
+    fun editAndResendMessage(
+        message: AiMessage,
+        newPromptText: String,
+        assistantMode: AiAssistantMode,
+        responseStyle: AiResponseStyle,
+        preferredModelId: String,
+        customInstructions: String,
+        memoryContext: String,
+        remoteConfig: AiRemoteConfig
+    ) {
+        val convId = _activeConversationId.value ?: return
+        val messages = activeMessages.value
+        val idx = messages.indexOfFirst { it.id == message.id }
+        viewModelScope.launch {
+            if (idx >= 0) {
+                messages.drop(idx).forEach { msg ->
+                    if (msg.id.isNotBlank()) {
+                        firestoreRepo.deleteConversationMessage(currentUserId, convId, msg.id)
+                    }
+                }
+            }
+            sendConversationalMessage(
+                promptText = newPromptText,
+                assistantMode = assistantMode,
+                responseStyle = responseStyle,
+                preferredModelId = preferredModelId,
+                customInstructions = customInstructions,
+                memoryContext = memoryContext,
+                remoteConfig = remoteConfig
+            )
+        }
     }
 
     fun sendTutorMessage(
@@ -309,7 +486,8 @@ class AiViewModel(
             return
         }
 
-        viewModelScope.launch {
+        activeChatJob?.cancel()
+        activeChatJob = viewModelScope.launch {
             _chatError.value = null
             _isChatStreaming.value = true
             _streamingChatText.value = ""
@@ -355,6 +533,14 @@ class AiViewModel(
                 _streamingChatText.value = ""
                 _isChatStreaming.value = false
             }
+        }
+    }
+
+    fun renameConversation(conversationId: String, newTitle: String) {
+        viewModelScope.launch {
+            firestoreRepo.renameConversation(currentUserId, conversationId, newTitle)
+                .onSuccess { _statusBanner.value = "Chat renamed." }
+                .onFailure { _statusBanner.value = it.toUserFriendlyFirestoreMessage("Failed to rename chat.") }
         }
     }
 

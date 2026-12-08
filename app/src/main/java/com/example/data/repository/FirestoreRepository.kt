@@ -486,6 +486,43 @@ class FirestoreRepository(
         }
     }
 
+    suspend fun renameConversation(userId: String, conversationId: String, newTitle: String): Result<Unit> {
+        val cleanTitle = newTitle.trim().take(200)
+        if (cleanTitle.isBlank()) return Result.failure(IllegalArgumentException("Title cannot be empty"))
+        val convRef = db.collection("users").document(userId).collection("ai_conversations").document(conversationId)
+        return try {
+            requireUserId()
+            convRef.update(
+                mapOf(
+                    "title" to cleanTitle,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, convRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteConversationMessage(userId: String, conversationId: String, messageId: String): Result<Unit> {
+        val msgRef = db.collection("users").document(userId)
+            .collection("ai_conversations").document(conversationId)
+            .collection("messages").document(messageId)
+        return try {
+            requireUserId()
+            msgRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, msgRef.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteConversation(userId: String, conversationId: String): Result<Unit> {
         val convRef = db.collection("users").document(userId).collection("ai_conversations").document(conversationId)
         return try {
@@ -660,7 +697,11 @@ class FirestoreRepository(
                     modelName = snap.getString("modelName")?.takeIf { it.isNotBlank() } ?: "gemini-3.8-flash",
                     systemInstructions = snap.getString("systemInstructions").orEmpty(),
                     maintenanceMode = snap.getBoolean("maintenanceMode") ?: false,
-                    maintenanceMessage = snap.getString("maintenanceMessage").orEmpty()
+                    maintenanceMessage = snap.getString("maintenanceMessage").orEmpty(),
+                    allowUserModelSwitch = snap.getBoolean("allowUserModelSwitch") ?: true,
+                    externalGatewayUrl = snap.getString("externalGatewayUrl").orEmpty(),
+                    externalGatewayLabel = snap.getString("externalGatewayLabel").orEmpty(),
+                    externalGatewayModel = snap.getString("externalGatewayModel").orEmpty()
                 )
             }
 
@@ -1407,6 +1448,10 @@ class FirestoreRepository(
                     "systemInstructions" to config.systemInstructions.take(4000),
                     "maintenanceMode" to config.maintenanceMode,
                     "maintenanceMessage" to config.maintenanceMessage.take(500),
+                    "allowUserModelSwitch" to config.allowUserModelSwitch,
+                    "externalGatewayUrl" to config.externalGatewayUrl.trim().take(400),
+                    "externalGatewayLabel" to config.externalGatewayLabel.trim().take(80),
+                    "externalGatewayModel" to config.externalGatewayModel.trim().take(80),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ),
                 SetOptions.merge()

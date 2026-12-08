@@ -3,8 +3,10 @@ package com.example.data.repository
 import android.graphics.Bitmap
 import android.util.Log
 import com.example.core.diagnoseAppCheckFailure
+import com.example.data.model.AiAssistantMode
 import com.example.data.model.AiMessage
 import com.example.data.model.AiRemoteConfig
+import com.example.data.model.AiResponseStyle
 import com.example.data.model.AiTutorMode
 import com.example.data.model.AnswerLength
 import com.example.data.model.GeneratedMcqItem
@@ -12,6 +14,14 @@ import com.example.data.model.StructuredAiAnswer
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import java.util.concurrent.TimeUnit
 import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
@@ -489,6 +499,232 @@ class AiRepository {
             Exception("${error.localizedMessage}\n[$diag]", error)
         } else {
             Exception(formatFriendlyAiError(error), error)
+        }
+    }
+
+    private val gatewayHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(55, TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun streamConversationalChatResponse(
+        userPrompt: String,
+        history: List<AiMessage>,
+        assistantMode: AiAssistantMode,
+        responseStyle: AiResponseStyle,
+        preferredModelId: String,
+        customInstructions: String,
+        memoryContext: String,
+        documentContext: String,
+        bitmaps: List<Bitmap>,
+        remoteConfig: AiRemoteConfig
+    ): Flow<String> = flow {
+        val safeBitmaps = downscaleBitmapsUnderLimit(bitmaps)
+        val systemText = buildString {
+            appendLine("You are Solución AI — a universal conversational AI assistant (comparable to Gemini, ChatGPT, and Claude).")
+            appendLine("Active Assistant Role: ${assistantMode.titleEn} (${assistantMode.titleBn})")
+            appendLine("Role Guidance: ${assistantMode.systemGuidance}")
+            appendLine("Response Style: ${responseStyle.label} — ${responseStyle.instruction}")
+            appendLine("Formatting Rules:")
+            appendLine("- Respond naturally in clean Markdown: headings (##), concise paragraphs, bullet/numbered lists, Markdown tables when comparing, and fenced code blocks (```lang) for code.")
+            appendLine("- NEVER output rigid exam-card labels like 'প্রশ্ন / ভূমিকা / মূল আলোচনা / উপসংহার' unless the user explicitly asks for an academic exam essay.")
+            appendLine("- Automatically match the user's language (English or fluent natural Bengali বাংলা).")
+            appendLine("- Be honest when uncertain; never fabricate citations, statistics, or URLs.")
+            if (memoryContext.isNotBlank()) {
+                appendLine()
+                appendLine("USER MEMORY CONTEXT:")
+                appendLine(memoryContext.take(1500))
+            }
+            if (customInstructions.isNotBlank()) {
+                appendLine()
+                appendLine("USER CUSTOM INSTRUCTIONS:")
+                appendLine(customInstructions.take(1500))
+            }
+            if (remoteConfig.systemInstructions.isNotBlank()) {
+                appendLine()
+                appendLine("GLOBAL ADMIN INSTRUCTIONS:")
+                appendLine(remoteConfig.systemInstructions.take(1500))
+            }
+        }
+
+        val isExternalSelected = preferredModelId.startsWith("gpt-") ||
+            preferredModelId.startsWith("claude-") ||
+            (remoteConfig.externalGatewayModel.isNotBlank() && preferredModelId == remoteConfig.externalGatewayModel)
+        if (isExternalSelected && remoteConfig.externalGatewayUrl.startsWith("https://")) {
+            val reply = executeExternalGatewayChat(
+                gatewayUrl = remoteConfig.externalGatewayUrl,
+                modelId = preferredModelId,
+                systemInstruction = systemText,
+                history = history,
+                userPrompt = buildUserPromptWithDocument(userPrompt, documentContext)
+            )
+            emit(reply)
+            return@flow
+        }
+
+        val chatHistory = history.takeLast(14).map { msg ->
+            content(if (msg.role == "model") "model" else "user") {
+                text(msg.text)
+            }
+        }
+        val finalUserText = buildUserPromptWithDocument(
+            userPrompt.ifBlank { "Please analyze the attached file(s) and image(s) thoroughly." },
+            documentContext
+        )
+        val inputContent = content("user") {
+            text(finalUserText)
+            safeBitmaps.forEach { image(it) }
+        }
+
+        val chosenModel = preferredModelId.takeIf {
+            it == "gemini-4-hydrogen" ||
+                it == "gemini-3.5-flash-lite" ||
+                it == "gemini-3.8-flash" ||
+                it == "gemini-4-argon"
+        } ?: "gemini-4-hydrogen"
+
+        val primaryThinking = if (chosenModel == "gemini-3.5-flash-lite") {
+            ThinkingLevel.MINIMAL
+        } else {
+            ThinkingLevel.LOW
+        }
+
+        val primaryModel = Firebase.ai.generativeModel(
+            modelName = chosenModel,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = primaryThinking
+                }
+            },
+            systemInstruction = content { text(systemText) }
+        )
+        val fallbackModel = Firebase.ai.generativeModel(
+            modelName = FALLBACK_LITE_MODEL,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = ThinkingLevel.MINIMAL
+                }
+            },
+            systemInstruction = content { text(systemText) }
+        )
+
+        val accumulated = StringBuilder()
+        var succeeded = false
+        var primaryError: Throwable? = null
+        try {
+            withTimeout(28_000L) {
+                val streamFlow = if (safeBitmaps.isEmpty()) {
+                    primaryModel.startChat(history = chatHistory).sendMessageStream(finalUserText)
+                } else {
+                    val mergedContents = chatHistory + listOf(inputContent)
+                    primaryModel.generateContentStream(mergedContents)
+                }
+                streamFlow.collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        accumulated.append(delta)
+                        emit(accumulated.toString())
+                    }
+                }
+            }
+            if (accumulated.isNotBlank()) succeeded = true
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            primaryError = e
+            Log.w(TAG, "Primary conversational model '$chosenModel' timed out; falling back", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val transient = e is RequestTimeoutException || e is QuotaExceededException || isTransientCapacityError(e)
+            if (!transient || accumulated.isNotBlank() || chosenModel == FALLBACK_LITE_MODEL) throw e
+            primaryError = e
+            Log.w(TAG, "Primary conversational model '$chosenModel' transient error; failing over to $FALLBACK_LITE_MODEL", e)
+        }
+
+        if (!succeeded && chosenModel != FALLBACK_LITE_MODEL) {
+            withTimeout(35_000L) {
+                val streamFlow = if (safeBitmaps.isEmpty()) {
+                    fallbackModel.startChat(history = chatHistory).sendMessageStream(finalUserText)
+                } else {
+                    val mergedContents = chatHistory + listOf(inputContent)
+                    fallbackModel.generateContentStream(mergedContents)
+                }
+                streamFlow.collect { chunk ->
+                    val delta = chunk.text
+                    if (!delta.isNullOrEmpty()) {
+                        accumulated.append(delta)
+                        emit(accumulated.toString())
+                    }
+                }
+            }
+            if (accumulated.isBlank()) {
+                throw (primaryError ?: IllegalStateException("AI returned an empty response."))
+            }
+        }
+    }.catch { error ->
+        if (error is CancellationException && error !is TimeoutCancellationException) throw error
+        Log.e(TAG, "Conversational chat stream failed", error)
+        throw if (error is TimeoutCancellationException) {
+            Exception("AI request timed out. Please try again.", error)
+        } else if ((error.localizedMessage ?: "").contains("App Check", ignoreCase = true)) {
+            val diag = diagnoseAppCheckFailure()
+            Exception("${error.localizedMessage}\n[$diag]", error)
+        } else {
+            Exception(formatFriendlyAiError(error), error)
+        }
+    }
+
+    private fun buildUserPromptWithDocument(userPrompt: String, documentContext: String): String {
+        if (documentContext.isBlank()) return userPrompt
+        return buildString {
+            appendLine("[ATTACHED DOCUMENT CONTENT]")
+            appendLine(documentContext.take(15_000))
+            appendLine("[END OF DOCUMENT]")
+            appendLine()
+            append(userPrompt)
+        }
+    }
+
+    private suspend fun executeExternalGatewayChat(
+        gatewayUrl: String,
+        modelId: String,
+        systemInstruction: String,
+        history: List<AiMessage>,
+        userPrompt: String
+    ): String = withContext(Dispatchers.IO) {
+        val messagesJson = JSONArray().apply {
+            put(JSONObject().put("role", "system").put("content", systemInstruction))
+            history.takeLast(10).forEach { msg ->
+                val role = if (msg.role == "model") "assistant" else "user"
+                put(JSONObject().put("role", role).put("content", msg.text))
+            }
+            put(JSONObject().put("role", "user").put("content", userPrompt))
+        }
+        val payload = JSONObject()
+            .put("model", modelId)
+            .put("messages", messagesJson)
+            .toString()
+        val request = Request.Builder()
+            .url(gatewayUrl)
+            .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        gatewayHttpClient.newCall(request).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("Gateway error (${resp.code}): ${body.take(180)}")
+            }
+            val json = JSONObject(body)
+            val replyText = json.optJSONArray("choices")
+                ?.optJSONObject(0)
+                ?.optJSONObject("message")
+                ?.optString("content")
+                ?.takeIf { it.isNotBlank() }
+                ?: json.optString("reply").takeIf { it.isNotBlank() }
+                ?: json.optString("text").takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Gateway returned empty content.")
+            replyText
         }
     }
 

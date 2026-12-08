@@ -65,6 +65,18 @@ enum class SuperBrainCategory(
         title = "Learning & Education",
         subtitle = "Universal tutor, flashcards, quizzes, exams & PDF library",
         rangeLabel = "181–200"
+    ),
+    PC_KEYBOARD_LAB(
+        key = "pc_keyboard_lab",
+        title = "PC Keyboard Learning Lab",
+        subtitle = "104-key simulator, touch typing courses, speed tests & shortcuts",
+        rangeLabel = "201–210"
+    ),
+    COMPUTER_SKILLS(
+        key = "computer_skills",
+        title = "Computer Skills Center",
+        subtitle = "Windows, Word, Excel, PowerPoint, PDF workflow & cyber safety",
+        rangeLabel = "211–220"
     )
 }
 
@@ -328,7 +340,35 @@ object UniversalSuperBrainCatalog {
         UniversalFeatureSpec(197, "science_learning", SuperBrainCategory.LEARNING_EDU, "Science Learning Assistant", "Periodic table, formulas & concept breakdowns", "science chemistry physics biology", FeatureExecutionType.TOOL_WORKSPACE, "periodic_table"),
         UniversalFeatureSpec(198, "language_learning", SuperBrainCategory.LEARNING_EDU, "Language Learning Assistant", "Grammar drills, vocabulary flashcards & translation practice", "english bangla language learn", FeatureExecutionType.TOOL_WORKSPACE, "vocab_daily"),
         UniversalFeatureSpec(199, "history_geography", SuperBrainCategory.LEARNING_EDU, "History & Geography Explorer", "Interactive timelines, world time zones & GK explorer", "history geography world gk", FeatureExecutionType.AI_BRAIN_MODE, "history_geography", "Provide rich, verified historical context and geographical significance cleanly.", true),
-        UniversalFeatureSpec(200, "personal_learning_companion", SuperBrainCategory.LEARNING_EDU, "Personal Learning Companion", "NU CGPA/GPA calculators, campus club & study group chat", "cgpa gpa companion study", FeatureExecutionType.TOOL_WORKSPACE, "nu_cgpa")
+        UniversalFeatureSpec(200, "personal_learning_companion", SuperBrainCategory.LEARNING_EDU, "Personal Learning Companion", "NU CGPA/GPA calculators, campus club & study group chat", "cgpa gpa companion study", FeatureExecutionType.TOOL_WORKSPACE, "nu_cgpa"),
+
+        // ============================================================
+        // CATEGORY 11: PC KEYBOARD LEARNING LAB (201–210)
+        // ============================================================
+        UniversalFeatureSpec(201, "pc_keyboard_simulator", SuperBrainCategory.PC_KEYBOARD_LAB, "Interactive PC Keyboard Simulator", "Practice on a real Compact or 104-key desktop keyboard on your phone", "pc keyboard simulator 104 key typing", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(202, "touch_typing_courses", SuperBrainCategory.PC_KEYBOARD_LAB, "Guided Touch Typing Courses", "Step-by-step Home Row, Top Row, Bottom Row & full-sentence mastery", "touch typing lessons home row", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(203, "typing_speed_test_30s", SuperBrainCategory.PC_KEYBOARD_LAB, "Timed Typing Speed Test", "Measure real WPM, CPM & accuracy across 15s to 5-minute tests", "wpm cpm typing speed test", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(204, "shortcut_trainer_lab", SuperBrainCategory.PC_KEYBOARD_LAB, "PC Shortcut Key Trainer", "Interactive Ctrl+C/V/Z, Alt+Tab, Win+D, Word & Excel drills", "keyboard shortcuts ctrl alt win", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(205, "typing_arcade_games", SuperBrainCategory.PC_KEYBOARD_LAB, "8 Interactive Typing Games", "Falling Words, Word Race, Accuracy & Error-Free Streak games", "typing games falling words speed", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(206, "typing_weak_keys_heatmap", SuperBrainCategory.PC_KEYBOARD_LAB, "Weak Keys & Speed Analytics", "Spot high-error keys and track daily typing progress streaks", "analytics weak keys heatmap wpm", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(207, "avro_bengali_typing_guide", SuperBrainCategory.PC_KEYBOARD_LAB, "Avro Phonetic Bangla Guide", "Master Bengali PC phonetic rules (k->ক, kh->খ, o->অ) rapidly", "avro bangla phonetic keyboard", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(208, "mobile_to_pc_transition", SuperBrainCategory.PC_KEYBOARD_LAB, "Mobile-to-PC Transition Lab", "Finger placement zones & physical desk posture guide without a PC", "mobile to pc transition finger zones", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(209, "numpad_data_entry_drill", SuperBrainCategory.PC_KEYBOARD_LAB, "Numeric Keypad Drill", "Practice rapid accounting and spreadsheet number entry on 104-key numpad", "numpad data entry spreadsheet numbers", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+        UniversalFeatureSpec(210, "coding_syntax_typing", SuperBrainCategory.PC_KEYBOARD_LAB, "Programming Symbols Typing", "Drill brackets, braces, arrows, and symbols cleanly for coding", "coding symbols brackets typing", FeatureExecutionType.DEDICATED_ROUTE, "pc_keyboard_lab"),
+
+        // ============================================================
+        // CATEGORY 12: COMPUTER SKILLS CENTER (211–220)
+        // ============================================================
+        UniversalFeatureSpec(211, "computer_basics_mod", SuperBrainCategory.COMPUTER_SKILLS, "Computer Basics & Hardware", "Understand CPU, RAM, SSD storage, peripherals & safe power handling", "computer basics hardware ram cpu ssd", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(212, "windows_os_mastery", SuperBrainCategory.COMPUTER_SKILLS, "Windows OS Mastery", "Desktop shortcuts, Start menu search, snapping windows & settings", "windows operating system desktop", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(213, "ms_word_essentials", SuperBrainCategory.COMPUTER_SKILLS, "MS Word & Document Styling", "Margins, headings, styles, tables, page numbers & PDF export", "ms word document formatting styles", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(214, "excel_formulas_lab", SuperBrainCategory.COMPUTER_SKILLS, "Excel Basics & Formulas", "SUM, AVERAGE, IF, VLOOKUP, Freeze Panes & chart creation", "excel spreadsheet formulas vlookup", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(215, "powerpoint_design_lab", SuperBrainCategory.COMPUTER_SKILLS, "PowerPoint Slide Craft", "Minimal slide layouts, Slide Master, transitions & presenter view", "powerpoint slides presentation design", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(216, "pdf_workflow_pro", SuperBrainCategory.COMPUTER_SKILLS, "PDF Workflow Mastery", "Create, merge, split, compress, and convert documents reliably", "pdf workflow convert merge split", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(217, "file_folder_management", SuperBrainCategory.COMPUTER_SKILLS, "File & Folder Organization", "Clean naming conventions, ZIP archives, cloud backup & search", "files folders zip backup organization", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(218, "system_troubleshooting_lab", SuperBrainCategory.COMPUTER_SKILLS, "Troubleshooting & Maintenance", "Fix frozen apps via Task Manager, Wi-Fi resets & storage cleanup", "troubleshooting task manager fix pc", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(219, "cyber_safety_antivirus", SuperBrainCategory.COMPUTER_SKILLS, "Cyber Safety & Antivirus", "Spot phishing links, manage passwords & enable 2FA security", "cybersecurity phishing antivirus 2fa", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills"),
+        UniversalFeatureSpec(220, "office_productivity_workflow", SuperBrainCategory.COMPUTER_SKILLS, "Modern Office Productivity", "Email etiquette, cloud drive sharing, video calls & backup routines", "office productivity remote work cloud", FeatureExecutionType.DEDICATED_ROUTE, "computer_skills")
     )
 
     fun searchFeatures(query: String, category: SuperBrainCategory? = null): List<UniversalFeatureSpec> {

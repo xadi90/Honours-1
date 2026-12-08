@@ -59,6 +59,12 @@ class PreferencesManager(private val context: Context) {
         val RECENT_UNIVERSAL_FEATURES = stringPreferencesKey("recent_universal_features")
         val FAVORITE_UNIVERSAL_FEATURES = stringSetPreferencesKey("favorite_universal_features")
         val UNIVERSAL_WORKSPACE_STORE_JSON = stringPreferencesKey("universal_workspace_store_json")
+        val SELECTED_AI_MODEL_ID = stringPreferencesKey("selected_ai_model_id")
+        val AI_RESPONSE_STYLE = stringPreferencesKey("ai_response_style")
+        val AI_CUSTOM_INSTRUCTIONS = stringPreferencesKey("ai_custom_instructions")
+        val AI_MUTED_MEMORY_CONVS = stringSetPreferencesKey("ai_muted_memory_convs")
+        val KEYBOARD_PROGRESS_JSON = stringPreferencesKey("keyboard_progress_json")
+        val COMPLETED_COMPUTER_SKILLS = stringSetPreferencesKey("completed_computer_skills")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -161,6 +167,30 @@ class PreferencesManager(private val context: Context) {
                 }
             }
         }.getOrDefault(emptyMap())
+    }
+
+    val selectedAiModelId: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.SELECTED_AI_MODEL_ID]?.takeIf { it.isNotBlank() } ?: "gemini-4-hydrogen"
+    }
+
+    val aiResponseStyle: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AI_RESPONSE_STYLE]?.takeIf { it.isNotBlank() } ?: "balanced"
+    }
+
+    val aiCustomInstructions: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AI_CUSTOM_INSTRUCTIONS] ?: ""
+    }
+
+    val mutedMemoryConversationIds: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.AI_MUTED_MEMORY_CONVS] ?: emptySet()
+    }
+
+    val keyboardProgressJson: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.KEYBOARD_PROGRESS_JSON] ?: ""
+    }
+
+    val completedComputerSkills: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[Keys.COMPLETED_COMPUTER_SKILLS] ?: emptySet()
     }
 
     val adminLockoutState: Flow<AdminLockoutState> = context.dataStore.data.map { prefs ->
@@ -499,6 +529,43 @@ class PreferencesManager(private val context: Context) {
             }.getOrDefault(JSONObject())
             obj.put(cleanKey, valueJson.take(32000))
             prefs[Keys.UNIVERSAL_WORKSPACE_STORE_JSON] = obj.toString()
+        }
+    }
+
+    suspend fun setSelectedAiModelId(modelId: String) {
+        context.dataStore.edit { it[Keys.SELECTED_AI_MODEL_ID] = modelId.trim().ifBlank { "gemini-4-hydrogen" } }
+    }
+
+    suspend fun setAiResponseStyle(styleId: String) {
+        context.dataStore.edit { it[Keys.AI_RESPONSE_STYLE] = styleId.trim().ifBlank { "balanced" } }
+    }
+
+    suspend fun setAiCustomInstructions(instructions: String) {
+        context.dataStore.edit { it[Keys.AI_CUSTOM_INSTRUCTIONS] = instructions.take(2000) }
+    }
+
+    suspend fun toggleConversationMemoryMuted(conversationId: String, enabled: Boolean) {
+        val cleanId = conversationId.trim()
+        if (cleanId.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.AI_MUTED_MEMORY_CONVS] ?: emptySet()).toMutableSet()
+            if (enabled) current.remove(cleanId) else current.add(cleanId)
+            prefs[Keys.AI_MUTED_MEMORY_CONVS] = current
+        }
+    }
+
+    suspend fun saveKeyboardProgressJson(json: String) {
+        context.dataStore.edit { it[Keys.KEYBOARD_PROGRESS_JSON] = json.take(32000) }
+    }
+
+    suspend fun toggleComputerSkillCompleted(skillId: String, completed: Boolean? = null) {
+        val clean = skillId.trim()
+        if (clean.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.COMPLETED_COMPUTER_SKILLS] ?: emptySet()).toMutableSet()
+            val shouldAdd = completed ?: !current.contains(clean)
+            if (shouldAdd) current.add(clean) else current.remove(clean)
+            prefs[Keys.COMPLETED_COMPUTER_SKILLS] = current
         }
     }
 

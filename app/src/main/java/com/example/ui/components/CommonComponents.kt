@@ -49,16 +49,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.Gold500
 import com.example.ui.theme.Navy700
 import com.example.ui.theme.Navy900
+import com.example.ui.theme.SolucionGlassBorderBottomDark
+import com.example.ui.theme.SolucionGlassBorderBottomLight
+import com.example.ui.theme.SolucionGlassBorderTopDark
+import com.example.ui.theme.SolucionGlassBorderTopLight
+import com.example.ui.theme.SolucionGlassSurfaceDark
+import com.example.ui.theme.SolucionGlassSurfaceLight
+import com.example.ui.theme.SolucionGlassTintDark
+import com.example.ui.theme.SolucionGlassTintLight
 
 @Composable
 fun OfflineStatusBanner(isOnline: Boolean, modifier: Modifier = Modifier) {
@@ -159,7 +171,7 @@ fun HonoursTopBar(
         },
         actions = { actions() },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
             titleContentColor = MaterialTheme.colorScheme.onSurface
         )
     )
@@ -460,36 +472,107 @@ fun ReportIssueDialog(
 }
 
 @Composable
-fun MinimalSurfaceCard(
+fun SoftGlassSurface(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    shape: Shape = RoundedCornerShape(18.dp),
+    containerColor: Color = Color.Unspecified,
+    tinted: Boolean = false,
+    elevation: Dp = 2.dp,
     content: @Composable () -> Unit
 ) {
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-    val shape = RoundedCornerShape(12.dp)
-    if (onClick != null) {
-        Card(
-            onClick = onClick,
-            modifier = modifier,
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val resolvedBg = when {
+        containerColor != Color.Unspecified -> containerColor
+        tinted && isDark -> SolucionGlassTintDark
+        tinted -> SolucionGlassTintLight
+        isDark -> SolucionGlassSurfaceDark
+        else -> SolucionGlassSurfaceLight
+    }
+    val borderBrush = Brush.linearGradient(
+        colors = if (isDark) {
+            listOf(SolucionGlassBorderTopDark, SolucionGlassBorderBottomDark)
+        } else {
+            listOf(SolucionGlassBorderTopLight, SolucionGlassBorderBottomLight)
+        }
+    )
+    val shadowMod = if (elevation > 0.dp) {
+        Modifier.shadow(
+            elevation = elevation,
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = border,
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        )
+    } else {
+        Modifier
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier.then(shadowMod),
+            shape = shape,
+            color = resolvedBg,
+            border = BorderStroke(1.dp, borderBrush)
         ) {
             content()
         }
     } else {
-        Card(
-            modifier = modifier,
+        Surface(
+            modifier = modifier.then(shadowMod),
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = border,
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            color = resolvedBg,
+            border = BorderStroke(1.dp, borderBrush)
         ) {
             content()
         }
     }
+}
+
+@Composable
+fun SoftGlassBackdrop(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val bgBrush = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                MaterialTheme.colorScheme.background,
+                Color(0xFF101725),
+                MaterialTheme.colorScheme.background
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFF6F8FD),
+                Color(0xFFEEF3FC),
+                Color(0xFFF8FAFE)
+            )
+        )
+    }
+    Box(
+        modifier = modifier.background(bgBrush)
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun MinimalSurfaceCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    containerColor: Color = Color.Unspecified,
+    content: @Composable () -> Unit
+) {
+    SoftGlassSurface(
+        modifier = modifier,
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = containerColor,
+        elevation = 1.dp,
+        content = content
+    )
 }
 
 @Composable
@@ -500,11 +583,11 @@ fun MinimalSearchTrigger(
     modifier: Modifier = Modifier,
     trailingBadge: String? = null
 ) {
-    Surface(
+    SoftGlassSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(16.dp),
+        tinted = true,
+        elevation = 2.dp,
         modifier = modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -541,12 +624,13 @@ fun MinimalSearchTrigger(
 fun MinimalBadgeChip(
     text: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
     contentColor: Color = MaterialTheme.colorScheme.primary
 ) {
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(10.dp),
         color = containerColor,
+        border = BorderStroke(0.75.dp, contentColor.copy(alpha = 0.2f)),
         modifier = modifier
     ) {
         Text(
@@ -554,7 +638,7 @@ fun MinimalBadgeChip(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = contentColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
     }
 }
