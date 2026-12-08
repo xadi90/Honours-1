@@ -8,7 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,9 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
@@ -28,9 +33,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -71,6 +78,12 @@ import com.example.ui.theme.SolucionGlassSurfaceDark
 import com.example.ui.theme.SolucionGlassSurfaceLight
 import com.example.ui.theme.SolucionGlassTintDark
 import com.example.ui.theme.SolucionGlassTintLight
+import com.example.ui.theme.SolucionOrbBlueDark
+import com.example.ui.theme.SolucionOrbBlueLight
+import com.example.ui.theme.SolucionOrbTealDark
+import com.example.ui.theme.SolucionOrbTealLight
+import com.example.ui.theme.SolucionOrbVioletDark
+import com.example.ui.theme.SolucionOrbVioletLight
 
 @Composable
 fun OfflineStatusBanner(isOnline: Boolean, modifier: Modifier = Modifier) {
@@ -118,63 +131,70 @@ fun HonoursTopBar(
     onMenuClick: (() -> Unit)? = null,
     actions: @Composable () -> Unit = {}
 ) {
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TopAppBar(
+            title = {
+                Column {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-        },
-        navigationIcon = {
-            when {
-                onBackClick != null -> {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("top_bar_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Navigate back"
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                onMenuClick != null -> {
-                    IconButton(
-                        onClick = onMenuClick,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("top_bar_menu_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "Open navigation menu"
-                        )
+            },
+            navigationIcon = {
+                when {
+                    onBackClick != null -> {
+                        IconButton(
+                            onClick = onBackClick,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_bar_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Navigate back"
+                            )
+                        }
+                    }
+                    onMenuClick != null -> {
+                        IconButton(
+                            onClick = onMenuClick,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("top_bar_menu_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Open navigation menu"
+                            )
+                        }
                     }
                 }
-            }
-        },
-        actions = { actions() },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-            titleContentColor = MaterialTheme.colorScheme.onSurface
+            },
+            actions = { actions() },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = if (isDark) SolucionGlassSurfaceDark else SolucionGlassSurfaceLight,
+                titleContentColor = MaterialTheme.colorScheme.onSurface
+            )
         )
-    )
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = if (isDark) SolucionGlassBorderTopDark else SolucionGlassBorderBottomLight
+        )
+    }
 }
 
 @Composable
@@ -301,10 +321,11 @@ fun EmptyStateView(
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    SoftGlassSurface(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(20.dp),
+        tinted = true,
+        elevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -313,8 +334,9 @@ fun EmptyStateView(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
                 modifier = Modifier.size(56.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -475,10 +497,11 @@ fun ReportIssueDialog(
 fun SoftGlassSurface(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(18.dp),
+    shape: Shape = RoundedCornerShape(20.dp),
     containerColor: Color = Color.Unspecified,
     tinted: Boolean = false,
-    elevation: Dp = 2.dp,
+    accentGlow: Color = Color.Unspecified,
+    elevation: Dp = 3.dp,
     content: @Composable () -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
@@ -489,41 +512,67 @@ fun SoftGlassSurface(
         isDark -> SolucionGlassSurfaceDark
         else -> SolucionGlassSurfaceLight
     }
-    val borderBrush = Brush.linearGradient(
-        colors = if (isDark) {
-            listOf(SolucionGlassBorderTopDark, SolucionGlassBorderBottomDark)
-        } else {
-            listOf(SolucionGlassBorderTopLight, SolucionGlassBorderBottomLight)
-        }
-    )
+    val topEdge = when {
+        accentGlow != Color.Unspecified && isDark -> accentGlow.copy(alpha = 0.42f)
+        accentGlow != Color.Unspecified -> Color.White.copy(alpha = 0.96f)
+        isDark -> SolucionGlassBorderTopDark
+        else -> SolucionGlassBorderTopLight
+    }
+    val bottomEdge = when {
+        accentGlow != Color.Unspecified -> accentGlow.copy(alpha = if (isDark) 0.24f else 0.28f)
+        isDark -> SolucionGlassBorderBottomDark
+        else -> SolucionGlassBorderBottomLight
+    }
+    val borderBrush = Brush.linearGradient(colors = listOf(topEdge, bottomEdge))
+    val shadowGlowColor = if (accentGlow != Color.Unspecified) accentGlow else MaterialTheme.colorScheme.primary
     val shadowMod = if (elevation > 0.dp) {
         Modifier.shadow(
             elevation = elevation,
             shape = shape,
-            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            ambientColor = shadowGlowColor.copy(alpha = if (isDark) 0.22f else 0.14f),
+            spotColor = shadowGlowColor.copy(alpha = if (isDark) 0.28f else 0.18f)
         )
     } else {
         Modifier
     }
+    val sheenBrush = Brush.verticalGradient(
+        colors = if (isDark) {
+            listOf(
+                Color.White.copy(alpha = 0.08f),
+                Color.Transparent,
+                Color.Black.copy(alpha = 0.06f)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = 0.36f),
+                Color.Transparent,
+                (if (accentGlow != Color.Unspecified) accentGlow else MaterialTheme.colorScheme.primary).copy(alpha = 0.03f)
+            )
+        }
+    )
+
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier.then(shadowMod),
             shape = shape,
             color = resolvedBg,
-            border = BorderStroke(1.dp, borderBrush)
+            border = BorderStroke(1.15.dp, borderBrush)
         ) {
-            content()
+            Box(modifier = Modifier.background(sheenBrush)) {
+                content()
+            }
         }
     } else {
         Surface(
             modifier = modifier.then(shadowMod),
             shape = shape,
             color = resolvedBg,
-            border = BorderStroke(1.dp, borderBrush)
+            border = BorderStroke(1.15.dp, borderBrush)
         ) {
-            content()
+            Box(modifier = Modifier.background(sheenBrush)) {
+                content()
+            }
         }
     }
 }
@@ -531,30 +580,203 @@ fun SoftGlassSurface(
 @Composable
 fun SoftGlassBackdrop(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
     val bgBrush = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                MaterialTheme.colorScheme.background,
-                Color(0xFF101725),
-                MaterialTheme.colorScheme.background
+                Color(0xFF0A101D),
+                Color(0xFF0E172A),
+                Color(0xFF0B111E)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFF6F8FD),
-                Color(0xFFEEF3FC),
-                Color(0xFFF8FAFE)
+                Color(0xFFEDF2FC),
+                Color(0xFFE4EEFB),
+                Color(0xFFF1F5FC)
             )
         )
     }
+    val blueOrb = if (isDark) SolucionOrbBlueDark else SolucionOrbBlueLight
+    val tealOrb = if (isDark) SolucionOrbTealDark else SolucionOrbTealLight
+    val violetOrb = if (isDark) SolucionOrbVioletDark else SolucionOrbVioletLight
+
     Box(
-        modifier = modifier.background(bgBrush)
+        modifier = modifier
+            .background(bgBrush)
+            .drawBehind {
+                val minDim = size.minDimension.coerceAtLeast(300f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(blueOrb, Color.Transparent),
+                        center = Offset(size.width * 0.14f, size.height * 0.10f),
+                        radius = minDim * 0.85f
+                    ),
+                    radius = minDim * 0.85f,
+                    center = Offset(size.width * 0.14f, size.height * 0.10f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(tealOrb, Color.Transparent),
+                        center = Offset(size.width * 0.90f, size.height * 0.38f),
+                        radius = minDim * 0.80f
+                    ),
+                    radius = minDim * 0.80f,
+                    center = Offset(size.width * 0.90f, size.height * 0.38f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(violetOrb, Color.Transparent),
+                        center = Offset(size.width * 0.22f, size.height * 0.78f),
+                        radius = minDim * 0.92f
+                    ),
+                    radius = minDim * 0.92f,
+                    center = Offset(size.width * 0.22f, size.height * 0.78f)
+                )
+            }
     ) {
         content()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FlagshipSpotlightCard(
+    eyebrow: String,
+    title: String,
+    description: String,
+    icon: ImageVector,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    statusContent: (@Composable () -> Unit)? = null,
+    highlights: List<Pair<String, (() -> Unit)?>> = emptyList(),
+    ctaLabel: String = "Open"
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    SoftGlassSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        tinted = true,
+        accentGlow = accentColor,
+        elevation = 4.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MinimalBadgeChip(
+                    text = eyebrow,
+                    containerColor = accentColor.copy(alpha = if (isDark) 0.24f else 0.13f),
+                    contentColor = if (isDark) accentColor.copy(alpha = 0.95f) else accentColor
+                )
+                if (statusContent != null) {
+                    statusContent()
+                } else if (!badge.isNullOrBlank()) {
+                    MinimalBadgeChip(
+                        text = badge,
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = accentColor.copy(alpha = if (isDark) 0.22f else 0.12f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = accentColor,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = accentColor.copy(alpha = if (isDark) 0.24f else 0.12f),
+                    border = BorderStroke(0.85.dp, accentColor.copy(alpha = 0.26f)),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "$ctaLabel $title",
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (highlights.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    highlights.forEach { (label, chipClick) ->
+                        Surface(
+                            onClick = chipClick ?: onClick,
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.42f else 0.72f),
+                            border = BorderStroke(
+                                0.85.dp,
+                                if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.9f)
+                            )
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -563,14 +785,18 @@ fun MinimalSurfaceCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     containerColor: Color = Color.Unspecified,
+    tinted: Boolean = false,
+    accentGlow: Color = Color.Unspecified,
     content: @Composable () -> Unit
 ) {
     SoftGlassSurface(
         modifier = modifier,
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         containerColor = containerColor,
-        elevation = 1.dp,
+        tinted = tinted,
+        accentGlow = accentGlow,
+        elevation = 2.dp,
         content = content
     )
 }
@@ -585,9 +811,9 @@ fun MinimalSearchTrigger(
 ) {
     SoftGlassSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         tinted = true,
-        elevation = 2.dp,
+        elevation = 3.dp,
         modifier = modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
@@ -630,16 +856,17 @@ fun MinimalBadgeChip(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = containerColor,
-        border = BorderStroke(0.75.dp, contentColor.copy(alpha = 0.2f)),
+        border = BorderStroke(0.75.dp, contentColor.copy(alpha = 0.24f)),
         modifier = modifier
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = contentColor,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
         )
     }
 }
+
 

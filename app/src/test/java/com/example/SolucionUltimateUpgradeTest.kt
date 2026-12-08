@@ -264,4 +264,64 @@ class SolucionUltimateUpgradeTest {
         assertEquals("", sentPrompt)
         assertTrue(sentMode == null)
     }
+
+    @Test
+    fun homeDashboard_spotlightsFlagshipStudiosAndCoreHubsCleanly() {
+        var keyboardOpened = false
+        var skillsOpened = false
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                com.example.ui.screens.home.HomeDashboardScreen(
+                    profile = null,
+                    subjects = emptyList(),
+                    pdfs = emptyList(),
+                    announcements = emptyList(),
+                    recentPdfIds = emptyList(),
+                    recentSubjectIds = emptyList(),
+                    bookmarksCount = 0,
+                    onOpenDrawer = {},
+                    onSearchClick = {},
+                    onAiSolverClick = {},
+                    onPoliticalScienceClick = {},
+                    onYearClick = {},
+                    onPdfLibraryClick = {},
+                    onPreviousQuestionsClick = {},
+                    onSuggestionsClick = {},
+                    onMcqPracticeClick = {},
+                    onModelTestClick = {},
+                    onBookmarksClick = {},
+                    onDownloadsClick = {},
+                    onSubjectClick = {},
+                    onPdfClick = {},
+                    onAboutDeveloperClick = {},
+                    onKeyboardLabClick = { keyboardOpened = true },
+                    onComputerSkillsClick = { skillsOpened = true }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_search_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_ai_solver_banner").assertIsDisplayed()
+
+        composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
+            .performScrollToNode(hasTestTag("home_keyboard_lab_card"))
+        composeRule.onNodeWithTag("home_keyboard_lab_card").assertIsDisplayed().performClick()
+        assertTrue(keyboardOpened)
+
+        composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
+            .performScrollToNode(hasTestTag("home_computer_skills_card"))
+        composeRule.onNodeWithTag("home_computer_skills_card").assertIsDisplayed().performClick()
+        assertTrue(skillsOpened)
+
+        composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
+            .performScrollToNode(hasTestTag("home_100_super_hub_card"))
+        composeRule.onNodeWithTag("home_100_super_hub_card").assertIsDisplayed()
+
+        composeRule.onNode(androidx.compose.ui.test.hasScrollAction())
+            .performScrollToNode(hasTestTag("home_all_dept_pdf_card"))
+        composeRule.onNodeWithTag("home_all_dept_pdf_card").assertIsDisplayed()
+    }
 }
+

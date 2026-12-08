@@ -90,10 +90,13 @@ import com.example.data.model.ModelTestResult
 import com.example.data.model.StructuredAiAnswer
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import androidx.compose.ui.graphics.Color
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HonoursTopBar
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.SoftGlassBackdrop
+import com.example.ui.components.SoftGlassSurface
 import com.example.ui.screens.ai.AiQuotaBannerCard
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.Emerald600
@@ -110,54 +113,50 @@ fun BookmarkScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("AI উত্তর", "PDF", "অধ্যায় ও অন্যান্য")
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        HonoursTopBar(
-            title = "বুকমার্ক ও সংরক্ষিত নোট",
-            subtitle = "${savedAnswers.size} AI উত্তর • ${bookmarks.size} বুকমার্ক"
-        )
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HonoursTopBar(
+                title = "বুকমার্ক ও সংরক্ষিত নোট",
+                subtitle = "${savedAnswers.size} AI উত্তর • ${bookmarks.size} বুকমার্ক"
+            )
 
-        TabRow(selectedTabIndex = selectedTab) {
-            tabs.forEachIndexed { index, title ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
-                    text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                )
+            TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                }
             }
-        }
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp)
-                .align(Alignment.CenterHorizontally),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            when (selectedTab) {
-                0 -> {
-                    val displayed = savedAnswers
-                    if (displayed.isEmpty()) {
-                        item {
-                            EmptyStateView(
-                                icon = Icons.Default.AutoAwesome,
-                                title = "কোনো AI উত্তর সংরক্ষিত নেই",
-                                message = "AI প্রশ্ন সমাধান ব্যবহার করে যেকোনো প্রশ্নের উত্তর এখানে সংরক্ষণ ও বুকমার্ক করতে পারবেন।"
-                            )
-                        }
-                    } else {
-                        items(displayed, key = { it.id }) { ans ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenSavedAnswer(ans) },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (selectedTab) {
+                    0 -> {
+                        val displayed = savedAnswers
+                        if (displayed.isEmpty()) {
+                            item {
+                                EmptyStateView(
+                                    icon = Icons.Default.AutoAwesome,
+                                    title = "কোনো AI উত্তর সংরক্ষিত নেই",
+                                    message = "AI প্রশ্ন সমাধান ব্যবহার করে যেকোনো প্রশ্নের উত্তর এখানে সংরক্ষণ ও বুকমার্ক করতে পারবেন।"
+                                )
+                            }
+                        } else {
+                            items(displayed, key = { it.id }) { ans ->
+                                SoftGlassSurface(
+                                    onClick = { onOpenSavedAnswer(ans) },
+                                    shape = RoundedCornerShape(18.dp),
+                                    elevation = 2.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -239,6 +238,7 @@ fun BookmarkScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -248,12 +248,11 @@ private fun BookmarkRowCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    SoftGlassSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        elevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -313,24 +312,26 @@ fun ProfileScreen(
         ?: profile?.selectedDepartmentName
         ?: "রাষ্ট্রবিজ্ঞান (Political Science)"
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .widthIn(max = 680.dp),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            HonoursTopBar(title = "শিক্ষার্থী প্রোফাইল", subtitle = "National University • $resolvedAppName")
-        }
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+                .align(Alignment.TopCenter),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                HonoursTopBar(title = "শিক্ষার্থী প্রোফাইল", subtitle = "National University • $resolvedAppName")
+            }
 
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            item {
+                SoftGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    tinted = true,
+                    elevation = 3.dp
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -405,10 +406,10 @@ fun ProfileScreen(
         }
 
         item {
-            Card(
+            SoftGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(20.dp),
+                elevation = 2.dp
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(title = "একাডেমিক তথ্য সম্পাদনা")
@@ -465,10 +466,10 @@ fun ProfileScreen(
         }
 
         item {
-            Card(
+            SoftGlassSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(20.dp),
+                elevation = 2.dp
             ) {
                 Column(modifier = Modifier.padding(8.dp)) {
                     ProfileActionRow(
@@ -528,15 +529,17 @@ fun ProfileScreen(
                 Text("Sign Out (লগ আউট করুন)")
             }
         }
+        }
     }
 }
 
 @Composable
 private fun ProfileStatBox(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(
+    SoftGlassSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        shape = RoundedCornerShape(18.dp),
+        tinted = true,
+        elevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -603,98 +606,96 @@ fun SettingsScreen(
         String.format("%.2f MB", bytes / (1024.0 * 1024.0))
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        HonoursTopBar(title = "সেটিংস ও আপডেট", subtitle = "Preferences & App Updates", onBackClick = onBack)
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HonoursTopBar(title = "সেটিংস ও আপডেট", subtitle = "Preferences & App Updates", onBackClick = onBack)
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp)
-                .align(Alignment.CenterHorizontally),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(title = "অ্যাপ থিম (Theme Mode)")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AppThemeMode.entries.forEach { mode ->
-                                FilterChip(
-                                    selected = themeMode == mode,
-                                    onClick = { onThemeModeChange(mode) },
-                                    label = { Text(mode.label) }
-                                )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    SoftGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = 2.dp
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SectionHeader(title = "অ্যাপ থিম (Theme Mode)")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppThemeMode.entries.forEach { mode ->
+                                    FilterChip(
+                                        selected = themeMode == mode,
+                                        onClick = { onThemeModeChange(mode) },
+                                        label = { Text(mode.label) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(title = "ভাষার পছন্দ (Language)")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = languagePref == "bn_en", onClick = { onLanguageChange("bn_en") }, label = { Text("বাংলা + English") })
-                            FilterChip(selected = languagePref == "bn", onClick = { onLanguageChange("bn") }, label = { Text("বাংলা") })
-                            FilterChip(selected = languagePref == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
+                item {
+                    SoftGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = 2.dp
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SectionHeader(title = "ভাষার পছন্দ (Language)")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(selected = languagePref == "bn_en", onClick = { onLanguageChange("bn_en") }, label = { Text("বাংলা + English") })
+                                FilterChip(selected = languagePref == "bn", onClick = { onLanguageChange("bn") }, label = { Text("বাংলা") })
+                                FilterChip(selected = languagePref == "en", onClick = { onLanguageChange("en") }, label = { Text("English") })
+                            }
                         }
                     }
                 }
-            }
 
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    ProfileActionRow(
-                        icon = Icons.Default.Shield,
-                        title = "Privacy & Data Center",
-                        subtitle = "Manage AI Memory, export JSON backup, clear cache & delete account",
-                        testTag = "settings_privacy_row",
-                        onClick = onOpenPrivacyCenter
-                    )
-                }
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader(title = "অফলাইন PDF ক্যাশ")
-                        Text(
-                            text = "${offlineFiles.size}টি PDF অফলাইনে সংরক্ষিত ($totalMb)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                item {
+                    SoftGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = 2.dp
+                    ) {
+                        ProfileActionRow(
+                            icon = Icons.Default.Shield,
+                            title = "Privacy & Data Center",
+                            subtitle = "Manage AI Memory, export JSON backup, clear cache & delete account",
+                            testTag = "settings_privacy_row",
+                            onClick = onOpenPrivacyCenter
                         )
                     }
                 }
-            }
 
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+                item {
+                    SoftGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = 2.dp
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionHeader(title = "অফলাইন PDF ক্যাশ")
+                            Text(
+                                text = "${offlineFiles.size}টি PDF অফলাইনে সংরক্ষিত ($totalMb)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    SoftGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        tinted = true,
+                        elevation = 2.dp
+                    ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader(
                             title = "অ্যাপ আপডেট চেকার",
@@ -808,6 +809,7 @@ fun SettingsScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -821,27 +823,25 @@ fun AboutDeveloperScreen(
     val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
     val resolvedTagline = appBranding.appTagline.ifBlank { "Learn • Solve • Excel" }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        HonoursTopBar(title = "ডেভেলপার ও অ্যাপ পরিচিতি", subtitle = resolvedAppName, onBackClick = onBack)
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HonoursTopBar(title = "ডেভেলপার ও অ্যাপ পরিচিতি", subtitle = resolvedAppName, onBackClick = onBack)
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 680.dp)
-                .align(Alignment.CenterHorizontally),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 680.dp)
+                    .align(Alignment.CenterHorizontally),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    SoftGlassSurface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        tinted = true,
+                        elevation = 3.dp
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -880,10 +880,10 @@ fun AboutDeveloperScreen(
             }
 
             item {
-                Card(
+                SoftGlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = 2.dp
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionHeader(title = "Developer Information")
@@ -937,10 +937,10 @@ fun AboutDeveloperScreen(
 
             if (developerProfile.websiteUrl.isNotBlank()) {
                 item {
-                    Card(
+                    SoftGlassSurface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = 2.dp
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             SectionHeader(title = "Official Web & Releases")
@@ -963,6 +963,7 @@ fun AboutDeveloperScreen(
                     }
                 }
             }
+        }
         }
     }
 }

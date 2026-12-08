@@ -66,7 +66,10 @@ import com.example.data.catalog.HundredFeaturesCatalog
 import com.example.data.catalog.SuperToolCategory
 import com.example.data.catalog.SuperToolSpec
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.FlagshipSpotlightCard
 import com.example.ui.components.HonoursTopBar
+import com.example.ui.components.SoftGlassBackdrop
+import com.example.ui.components.SoftGlassSurface
 import com.example.ui.theme.Gold500
 import com.example.ui.theme.Navy800
 import com.example.ui.theme.Navy900
@@ -139,63 +142,32 @@ fun HundredFeaturesHubScreen(
         recentIds.mapNotNull { id -> HundredFeaturesCatalog.allTools.firstOrNull { it.id == id } }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        HonoursTopBar(
-            title = "১০০+ সুপার-টুলস হাব",
-            subtitle = "সব কাজের সমাধান এক অ্যাপে • সম্পূর্ণ অফলাইন ও ফাস্ট",
-            onBackClick = onBackClick
-        )
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HonoursTopBar(
+                title = "১০০+ সুপার-টুলস হাব",
+                subtitle = "সব কাজের সমাধান এক অ্যাপে • সম্পূর্ণ অফলাইন ও ফাস্ট",
+                onBackClick = onBackClick
+            )
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("super_hub_list"),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = Navy900),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Brush.horizontalGradient(listOf(Navy900, Navy800)))
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            color = Gold500.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Gold500)
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "১০০টি স্মার্ট ডেইলি ও একাডেমিক টুল",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "পড়াশোনা • মেস হিসাব • জমি মাপ • ব্যাংক/বিকাশ • স্বাস্থ্য • বাংলা ও ICT",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                        }
-                    }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("super_hub_list"),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    FlagshipSpotlightCard(
+                        eyebrow = "SMART UTILITY SUITE",
+                        badge = "100+ OFFLINE TOOLS",
+                        title = "১০০টি স্মার্ট ডেইলি ও একাডেমিক টুল",
+                        description = "পড়াশোনা • মেস হিসাব • জমি মাপ • ব্যাংক/বিকাশ • স্বাস্থ্য • বাংলা ও ICT",
+                        icon = Icons.Default.AutoAwesome,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        onClick = {}
+                    )
                 }
-            }
 
             item {
                 OutlinedTextField(
@@ -301,6 +273,7 @@ fun HundredFeaturesHubScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -313,12 +286,11 @@ private fun SuperToolGridCard(
     modifier: Modifier = Modifier
 ) {
     val accent = Color(spec.category.accentHex)
-    Card(
+    SoftGlassSurface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(18.dp),
+        accentGlow = accent,
+        elevation = 2.dp,
         modifier = modifier.testTag("super_hub_tool_${spec.id}")
     ) {
         Column(

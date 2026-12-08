@@ -58,6 +58,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -77,6 +78,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,6 +87,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.core.CollegeImage
+import com.example.ui.theme.SolucionGlassBorderBottomLight
+import com.example.ui.theme.SolucionGlassBorderTopDark
+import com.example.ui.theme.SolucionGlassSurfaceDark
+import com.example.ui.theme.SolucionGlassSurfaceLight
+import com.example.ui.theme.SolucionGlassTintDark
+import com.example.ui.theme.SolucionGlassTintLight
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -661,11 +670,18 @@ private fun MainAuthenticatedShell(
         }
     }
 
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val glassChromeColor = if (isDarkTheme) SolucionGlassSurfaceDark else SolucionGlassSurfaceLight
+    val glassDrawerColor = if (isDarkTheme) SolucionGlassTintDark.copy(alpha = 0.94f) else SolucionGlassTintLight.copy(alpha = 0.94f)
+    val glassBorderColor = if (isDarkTheme) SolucionGlassBorderTopDark else SolucionGlassBorderBottomLight
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = isTopLevelRoute,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor = glassDrawerColor
+            ) {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
@@ -679,8 +695,8 @@ private fun MainAuthenticatedShell(
                         com.example.core.AppBrandLogoImage(
                             branding = appBranding,
                             contentDescription = appBranding.appName.ifBlank { "Solución" },
-                            cornerRadius = 10.dp,
-                            modifier = Modifier.size(44.dp)
+                            cornerRadius = 12.dp,
+                            modifier = Modifier.size(46.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -696,8 +712,15 @@ private fun MainAuthenticatedShell(
                             )
                         }
                     }
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = glassBorderColor)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "FLAGSHIP STUDIOS & AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                    )
 
                     NavigationDrawerItem(
                         label = { Text("Home") },
@@ -898,17 +921,29 @@ private fun MainAuthenticatedShell(
         Scaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             contentWindowInsets = WindowInsets.navigationBars,
+            containerColor = Color.Transparent,
             bottomBar = {
                 if (isTopLevelRoute) {
-                    NavigationBar {
-                        bottomTabs.forEach { tab ->
-                            NavigationBarItem(
-                                selected = currentRoute == tab.route,
-                                onClick = { navigateTopTab(tab.route) },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label, maxLines = 1) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(thickness = 0.85.dp, color = glassBorderColor)
+                        NavigationBar(
+                            containerColor = glassChromeColor,
+                            tonalElevation = 0.dp
+                        ) {
+                            bottomTabs.forEach { tab ->
+                                NavigationBarItem(
+                                    selected = currentRoute == tab.route,
+                                    onClick = { navigateTopTab(tab.route) },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = { Text(tab.label, maxLines = 1) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.24f else 0.14f)
+                                    ),
+                                    modifier = Modifier.testTag(tab.testTag)
+                                )
+                            }
                         }
                     }
                 }

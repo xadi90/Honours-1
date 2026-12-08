@@ -105,6 +105,8 @@ import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HonoursTopBar
 import com.example.ui.components.MinimalBadgeChip
 import com.example.ui.components.MinimalSurfaceCard
+import com.example.ui.components.SoftGlassBackdrop
+import com.example.ui.components.SoftGlassSurface
 import java.io.File
 
 @Composable
@@ -163,43 +165,40 @@ fun AllDepartmentsPdfLibraryScreen(
         listOf("211501", "211901", "211903", "211905", "221109", "221901", "231901", "241901", "212501", "212201", "211001")
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        HonoursTopBar(
-            title = "Solución Library",
-            subtitle = "Books, Exports, Saved AI Notes & Offline PDFs",
-            actions = {
-                IconButton(
-                    onClick = onOpenExamResults,
-                    modifier = Modifier.testTag("library_exam_results_button")
-                ) {
-                    Icon(Icons.Default.Assessment, contentDescription = "সকল পরীক্ষার রেজাল্ট")
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HonoursTopBar(
+                title = "Solución Library",
+                subtitle = "Books, Exports, Saved AI Notes & Offline PDFs",
+                actions = {
+                    IconButton(
+                        onClick = onOpenExamResults,
+                        modifier = Modifier.testTag("library_exam_results_button")
+                    ) {
+                        Icon(Icons.Default.Assessment, contentDescription = "সকল পরীক্ষার রেজাল্ট")
+                    }
+                    IconButton(
+                        onClick = onOpenDownloads,
+                        modifier = Modifier.testTag("library_downloads_button")
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = "Download Manager")
+                    }
                 }
-                IconButton(
-                    onClick = onOpenDownloads,
-                    modifier = Modifier.testTag("library_downloads_button")
-                ) {
-                    Icon(Icons.Default.Download, contentDescription = "Download Manager")
-                }
-            }
-        )
-
-        val libraryTabs = remember {
-            listOf(
-                "Educational Library (NU)",
-                "Saved Docs & Exports",
-                "Bookmarks & AI Notes",
-                "Downloads"
             )
-        }
-        ScrollableTabRow(
-            selectedTabIndex = selectedTab,
-            edgePadding = 12.dp,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) {
+
+            val libraryTabs = remember {
+                listOf(
+                    "Educational Library (NU)",
+                    "Saved Docs & Exports",
+                    "Bookmarks & AI Notes",
+                    "Downloads"
+                )
+            }
+            ScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                edgePadding = 12.dp,
+                containerColor = Color.Transparent
+            ) {
             libraryTabs.forEachIndexed { index, title ->
                 Tab(
                     selected = selectedTab == index,
@@ -554,10 +553,11 @@ fun AllDepartmentsPdfLibraryScreen(
                     )
                 }
                 items(matchingPdfs, key = { "search_pdf_${it.id}" }) { pdf ->
-                    Card(
+                    SoftGlassSurface(
                         onClick = { onOpenFullBook(pdf.id) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        tinted = false,
+                        elevation = 2.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -600,12 +600,12 @@ fun AllDepartmentsPdfLibraryScreen(
                     pdfs.count { it.departmentId == dept.id }
                 }
 
-                Card(
+                SoftGlassSurface(
                     onClick = { onDepartmentYearClick(dept.id, 1) },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(20.dp),
+                    tinted = false,
+                    accentGlow = accentColor,
+                    elevation = 3.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("dept_card_${dept.id}")
@@ -675,6 +675,7 @@ fun AllDepartmentsPdfLibraryScreen(
                     }
                 }
             }
+        }
         }
         }
     }

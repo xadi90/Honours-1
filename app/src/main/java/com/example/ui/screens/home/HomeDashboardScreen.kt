@@ -86,6 +86,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -113,6 +115,7 @@ import com.example.data.model.StudyQuestion
 import com.example.data.model.Subject
 import com.example.data.model.UserProfile
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.FlagshipSpotlightCard
 import com.example.ui.components.HonoursTopBar
 import com.example.ui.components.MinimalBadgeChip
 import com.example.ui.components.MinimalSearchTrigger
@@ -123,6 +126,9 @@ import com.example.ui.components.SoftGlassSurface
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold500
+import com.example.ui.theme.KeyFingerIndexLeft
+import com.example.ui.theme.KeyFingerIndexRight
+import com.example.ui.theme.Teal600
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -186,119 +192,223 @@ fun HomeDashboardScreen(
         recentSubjectIds.mapNotNull { id -> subjects.firstOrNull { it.id == id } }
     }
 
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+
     SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-        // 1. Minimal Top Header
+        // 1. Floating Frosted Glass Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            SoftGlassSurface(
+                shape = RoundedCornerShape(22.dp),
+                tinted = false,
+                elevation = 3.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    if (appBranding.appLogoUrl.isNotBlank()) {
-                        CollegeImage(
-                            imageSource = appBranding.appLogoUrl,
-                            contentDescription = "$resolvedAppName Logo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .testTag("home_app_logo")
-                        )
-                    } else {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_solucion_logo),
-                            contentDescription = "$resolvedAppName Logo",
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .testTag("home_app_logo")
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = resolvedAppName,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("home_app_name")
-                        )
-                        Text(
-                            text = "Hello, $userName • $resolvedTagline",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onUserChatClick,
-                        modifier = Modifier.testTag("home_chat_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        BadgedBox(
-                            badge = {
-                                if (unreadChatCount > 0) {
-                                    Badge {
-                                        Text(if (unreadChatCount > 99) "99+" else "$unreadChatCount")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Forum,
-                                contentDescription = "Community Messages",
-                                tint = MaterialTheme.colorScheme.primary
+                        if (appBranding.appLogoUrl.isNotBlank()) {
+                            CollegeImage(
+                                imageSource = appBranding.appLogoUrl,
+                                contentDescription = "$resolvedAppName Logo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .testTag("home_app_logo")
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_solucion_logo),
+                                contentDescription = "$resolvedAppName Logo",
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .testTag("home_app_logo")
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = resolvedAppName,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("home_app_name")
+                            )
+                            Text(
+                                text = "Hello, $userName • $resolvedTagline",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onOpenDrawer,
-                        modifier = Modifier.testTag("home_menu_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = "Open menu",
-                            tint = MaterialTheme.colorScheme.onBackground
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onUserChatClick,
+                            modifier = Modifier.testTag("home_chat_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadChatCount > 0) {
+                                        Badge {
+                                            Text(if (unreadChatCount > 99) "99+" else "$unreadChatCount")
+                                        }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Forum,
+                                    contentDescription = "Community Messages",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onOpenDrawer,
+                            modifier = Modifier.testTag("home_menu_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Menu,
+                                contentDescription = "Open menu",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 2. Universal Search Trigger
+        // 2. Universal Search Glass Capsule
         item {
             MinimalSearchTrigger(
-                placeholder = "Search 220+ AI tools, Keyboard Lab, skills & PDFs...",
+                placeholder = "Search AI, Keyboard Lab, skills, tools & PDFs...",
                 leadingIcon = Icons.Default.Search,
+                trailingBadge = "220+",
                 onClick = onSearchClick,
                 modifier = Modifier.testTag("home_search_bar")
             )
         }
 
-        // 3. Minimal Premium Ask Solución AI Hero Card
+        // 3. Flagship Tier 1: Solución AI Super Brain Spotlight
         item {
-            MinimalSurfaceCard(
+            val quickAiSpecs = listOfNotNull(
+                UniversalSuperBrainCatalog.findByIdOrTarget("universal_ai"),
+                UniversalSuperBrainCatalog.findByIdOrTarget("deep_thinking"),
+                UniversalSuperBrainCatalog.findByIdOrTarget("coding_assistant"),
+                UniversalSuperBrainCatalog.findByIdOrTarget("summarize_pdf_doc")
+            )
+            FlagshipSpotlightCard(
+                eyebrow = "SOLUCIÓN AI SUPER BRAIN",
+                title = "Ask Solución AI Anything",
+                description = if (aiRemoteConfig.maintenanceMode) {
+                    aiRemoteConfig.maintenanceMessage.ifBlank {
+                        "AI maintenance is in progress — normal tools remain available offline."
+                    }
+                } else {
+                    "ChatGPT & Claude-style streaming studio for deep reasoning, code, docs & vision."
+                },
+                icon = Icons.Default.AutoAwesome,
+                accentColor = MaterialTheme.colorScheme.primary,
+                statusContent = {
+                    HeroSystemStatusBadge(
+                        maintenanceMode = aiRemoteConfig.maintenanceMode,
+                        isOnline = isOnline
+                    )
+                },
+                highlights = quickAiSpecs.map { spec ->
+                    spec.title to { onFeatureClick(spec) }
+                },
                 onClick = onAiSolverClick,
-                containerColor = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.testTag("home_ai_solver_banner")
+            )
+        }
+
+        // 4. Flagship Tier 2: Dedicated Attention for Interactive Studios (Keyboard Lab & Computer Skills)
+        item {
+            SectionHeader(
+                title = "Flagship Studios & Skill Labs",
+                subtitle = "Hands-on desktop typing simulator & interactive computer academy"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlagshipSpotlightCard(
+                    eyebrow = "TOUCH TYPING STUDIO",
+                    badge = "104-KEY + COMPACT",
+                    title = "PC Keyboard Learning Lab",
+                    description = "Interactive desktop keyboard simulator, live WPM/CPM speed tests, 9 courses, 17 shortcuts, 8 games & Avro guide.",
+                    icon = Icons.Default.Keyboard,
+                    accentColor = KeyFingerIndexLeft,
+                    highlights = listOf(
+                        "WPM Speed Test" to onKeyboardLabClick,
+                        "9 Touch Courses" to onKeyboardLabClick,
+                        "17 Shortcuts" to onKeyboardLabClick,
+                        "Avro Bangla" to onKeyboardLabClick
+                    ),
+                    onClick = onKeyboardLabClick,
+                    modifier = Modifier.testTag("home_keyboard_lab_card")
+                )
+
+                FlagshipSpotlightCard(
+                    eyebrow = "PRACTICAL ACADEMY",
+                    badge = "20 MODULES",
+                    title = "Computer Skills Center",
+                    description = "Step-by-step mastery of Windows OS, MS Word, Excel formulas, PowerPoint, PDF workflow & cyber safety.",
+                    icon = Icons.Default.Computer,
+                    accentColor = Teal600,
+                    highlights = listOf(
+                        "Windows & Files" to onComputerSkillsClick,
+                        "MS Word & Docs" to onComputerSkillsClick,
+                        "Excel Formulas" to onComputerSkillsClick,
+                        "Cyber Safety" to onComputerSkillsClick
+                    ),
+                    onClick = onComputerSkillsClick,
+                    modifier = Modifier.testTag("home_computer_skills_card")
+                )
+            }
+        }
+
+        // 5. Flagship Tier 3: 100+ Smart Calculators & Utility Suite
+        item {
+            val quickCats = listOf(
+                "Finance" to "finance_bd",
+                "Land Units" to "land_units",
+                "Math & Bills" to "math_daily",
+                "Health" to "health_fit",
+                "Islamic" to "islamic_life",
+                "Tech & ICT" to "tech_ict",
+                "Academic" to "academic"
+            )
+            SoftGlassSurface(
+                onClick = { onSuperHubClick("all", "") },
+                shape = RoundedCornerShape(24.dp),
+                tinted = true,
+                accentGlow = KeyFingerIndexRight,
+                elevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("home_ai_solver_banner")
+                    .testTag("home_100_super_hub_card")
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -307,49 +417,40 @@ fun HomeDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         MinimalBadgeChip(
-                            text = "SOLUCIÓN AI BRAIN",
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.primary
+                            text = "SMART UTILITY SUITE",
+                            containerColor = KeyFingerIndexRight.copy(alpha = if (isDark) 0.24f else 0.13f),
+                            contentColor = KeyFingerIndexRight
                         )
-                        HeroSystemStatusBadge(
-                            maintenanceMode = aiRemoteConfig.maintenanceMode,
-                            isOnline = isOnline
-                        )
+                        MinimalBadgeChip(text = "100+ OFFLINE TOOLS")
                     }
-
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(48.dp)
+                            color = KeyFingerIndexRight.copy(alpha = if (isDark) 0.24f else 0.12f),
+                            border = BorderStroke(1.dp, KeyFingerIndexRight.copy(alpha = 0.28f)),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.size(50.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(24.dp)
+                                    imageVector = Icons.Default.Apps,
+                                    contentDescription = "Super Utilities Hub",
+                                    tint = KeyFingerIndexRight,
+                                    modifier = Modifier.size(25.dp)
                                 )
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Ask Solución AI Anything",
+                                text = "Smart Calculators & Utility Suite",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = if (aiRemoteConfig.maintenanceMode) {
-                                    aiRemoteConfig.maintenanceMessage.ifBlank {
-                                        "AI maintenance is in progress — normal tools remain available offline."
-                                    }
-                                } else {
-                                    "Think, write, code, analyze documents, solve math & build faster."
-                                },
+                                text = "Finance, land units, health, daily trackers, Islamic & ICT utilities",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -358,34 +459,31 @@ fun HomeDashboardScreen(
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open AI Workspace",
-                            tint = MaterialTheme.colorScheme.primary
+                            contentDescription = "Open Smart Utilities",
+                            tint = KeyFingerIndexRight
                         )
                     }
-
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        val quickAiSpecs = listOfNotNull(
-                            UniversalSuperBrainCatalog.findByIdOrTarget("universal_ai"),
-                            UniversalSuperBrainCatalog.findByIdOrTarget("deep_thinking"),
-                            UniversalSuperBrainCatalog.findByIdOrTarget("coding_assistant"),
-                            UniversalSuperBrainCatalog.findByIdOrTarget("summarize_pdf_doc")
-                        )
-                        quickAiSpecs.forEach { spec ->
+                        quickCats.forEach { (label, key) ->
                             Surface(
-                                onClick = { onFeatureClick(spec) },
+                                onClick = { onSuperHubClick(key, "") },
                                 shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.45f else 0.72f),
+                                border = BorderStroke(
+                                    0.85.dp,
+                                    if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.90f)
+                                ),
+                                modifier = Modifier.testTag("home_hub_chip_$key")
                             ) {
                                 Text(
-                                    text = spec.title,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -394,124 +492,72 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 3B. PC Keyboard Learning Lab & Computer Skills Launchpad
-        item {
-            SectionHeader(
-                title = "PC Keyboard & Computer Skills",
-                subtitle = "Master desktop touch typing, shortcuts & digital literacy on your phone"
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SoftGlassSurface(
-                    onClick = onKeyboardLabClick,
-                    tinted = true,
-                    elevation = 2.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_keyboard_lab_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+        // 6. Recent Activity (if any)
+        if (recentFeatures.isNotEmpty() || recentSubjects.isNotEmpty() || recentPdfs.isNotEmpty()) {
+            item {
+                SectionHeader(title = "Recently Used", subtitle = "Pick up where you left off")
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(recentFeatures, key = { "feat_${it.id}" }) { feat ->
+                        MinimalSurfaceCard(
+                            onClick = { onFeatureClick(feat) },
+                            tinted = true,
+                            modifier = Modifier.width(205.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(38.dp)
+                            Column(
+                                modifier = Modifier.padding(13.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Keyboard,
-                                        contentDescription = "PC Keyboard Learning Lab",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                                Text(
+                                    text = "#${feat.number} • ${feat.category.title}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = feat.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            MinimalBadgeChip(text = "104-KEY")
                         }
-                        Text(
-                            text = "PC Keyboard Lab",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "WPM speed tests, courses, 8 games & Avro guide",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
-                }
-
-                SoftGlassSurface(
-                    onClick = onComputerSkillsClick,
-                    tinted = false,
-                    elevation = 2.dp,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("home_computer_skills_card")
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    items(recentSubjects, key = { "subj_${it.id}" }) { subj ->
+                        MinimalSurfaceCard(
+                            onClick = { onSubjectClick(subj.id) },
+                            modifier = Modifier.width(195.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(38.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Computer,
-                                        contentDescription = "Computer Skills Center",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
+                            Column(modifier = Modifier.padding(13.dp)) {
+                                Text(subj.courseCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(subj.titleBn, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Year ${subj.yearNumber}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            MinimalBadgeChip(text = "20 MODS")
                         }
-                        Text(
-                            text = "Computer Skills",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Windows, Word, Excel, PDF workflow & cyber safety",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    }
+                    items(recentPdfs, key = { "pdf_${it.id}" }) { pdf ->
+                        MinimalSurfaceCard(
+                            onClick = { onPdfClick(pdf.id) },
+                            modifier = Modifier.width(210.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(13.dp)) {
+                                Text(pdf.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(pdf.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(pdf.departmentName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // 4. Frequently Used Smart Tools (Clean 2x2 Minimal Grid)
+        // 7. Everyday Essentials (Clean 2x2 Soft Glass Grid)
         item {
             SectionHeader(
                 title = "Everyday Essentials",
-                subtitle = "Fast tools built for daily work & clarity",
+                subtitle = "Fast glass utilities built for daily work & clarity",
                 actionLabel = "Explore 220+",
                 onActionClick = { onExploreClick("all") }
             )
@@ -542,7 +588,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 5. Explore Categories Grid (Universal Domains)
+        // 8. Super Brain Domains (Symmetrical Glass Cards)
         item {
             SectionHeader(
                 title = "Super Brain Domains",
@@ -566,7 +612,7 @@ fun HomeDashboardScreen(
                         rowCats.forEach { (cat, icon, desc) ->
                             MinimalSurfaceCard(
                                 onClick = { onExploreClick(cat.key) },
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                tinted = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("home_cat_${cat.key}")
@@ -580,23 +626,26 @@ fun HomeDashboardScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = cat.title,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Text(
-                                            text = cat.rangeLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = cat.title,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        MinimalBadgeChip(text = cat.rangeLabel)
                                     }
                                     Text(
                                         text = cat.title,
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -615,151 +664,109 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 6. Recent Tools & Saved Activity (if any)
-        if (recentFeatures.isNotEmpty() || recentSubjects.isNotEmpty() || recentPdfs.isNotEmpty()) {
-            item {
-                SectionHeader(title = "Recently Used", subtitle = "Pick up where you left off")
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(recentFeatures, key = { "feat_${it.id}" }) { feat ->
-                        MinimalSurfaceCard(
-                            onClick = { onFeatureClick(feat) },
-                            modifier = Modifier.width(200.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "#${feat.number} • ${feat.category.title}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = feat.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                    items(recentSubjects, key = { "subj_${it.id}" }) { subj ->
-                        MinimalSurfaceCard(
-                            onClick = { onSubjectClick(subj.id) },
-                            modifier = Modifier.width(190.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(subj.courseCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(subj.titleBn, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("Year ${subj.yearNumber}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    items(recentPdfs, key = { "pdf_${it.id}" }) { pdf ->
-                        MinimalSurfaceCard(
-                            onClick = { onPdfClick(pdf.id) },
-                            modifier = Modifier.width(210.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(pdf.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(pdf.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(pdf.departmentName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 7. 100+ Local Utility & Smart Calculators Hub Card (minimal surface + test-verified chips)
+        // 9. Flagship Tier 4: Digital Library & Honours Books Spotlight
         item {
-            MinimalSurfaceCard(
-                onClick = { onSuperHubClick("all", "") },
-                containerColor = MaterialTheme.colorScheme.surface,
+            SectionHeader(
+                title = "Digital Library & Exam Hub",
+                subtitle = "22+ National University departments, books, results & tests",
+                actionLabel = "Open Library",
+                onActionClick = onPdfLibraryClick
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SoftGlassSurface(
+                onClick = onPdfLibraryClick,
+                shape = RoundedCornerShape(24.dp),
+                tinted = true,
+                accentGlow = Emerald600,
+                elevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("home_100_super_hub_card")
+                    .testTag("home_all_dept_pdf_card")
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MinimalBadgeChip(
+                            text = "DIGITAL BOOK LIBRARY",
+                            containerColor = Emerald600.copy(alpha = if (isDark) 0.24f else 0.13f),
+                            contentColor = Emerald600
+                        )
+                        MinimalBadgeChip(text = "22+ DEPTS")
+                    }
+                    Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(44.dp)
+                            color = Emerald600.copy(alpha = if (isDark) 0.22f else 0.12f),
+                            border = BorderStroke(1.dp, Emerald600.copy(alpha = 0.28f)),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.size(50.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.Apps,
-                                    contentDescription = "Super Utilities Hub",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp)
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = "Library",
+                                    tint = Emerald600,
+                                    modifier = Modifier.size(25.dp)
                                 )
                             }
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Smart Calculators & Utility Suite",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                MinimalBadgeChip(text = "100+")
-                            }
                             Text(
-                                text = "Finance, land units, health, daily trackers, Islamic & ICT utilities",
+                                text = "Digital Library & Honours Books",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = "22+ Departments • Offline PDFs, Notes, Model Tests & Results",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open Smart Utilities",
-                            tint = MaterialTheme.colorScheme.primary
+                            contentDescription = "Open Library",
+                            tint = Emerald600
                         )
                     }
-                    val quickCats = listOf(
-                        "Finance" to "finance_bd",
-                        "Land Units" to "land_units",
-                        "Math & Bills" to "math_daily",
-                        "Health" to "health_fit",
-                        "Islamic" to "islamic_life",
-                        "Tech & ICT" to "tech_ict",
-                        "Academic" to "academic"
-                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        quickCats.forEach { (label, key) ->
+                        listOf(
+                            "Exam Results" to onExamResultsClick,
+                            "MCQ Practice" to onMcqPracticeClick,
+                            "Model Test" to onModelTestClick,
+                            "Question Bank" to onPreviousQuestionsClick,
+                            "Suggestions" to onSuggestionsClick,
+                            "Political Science" to onPoliticalScienceClick,
+                            "Bookmarks ($bookmarksCount)" to onBookmarksClick,
+                            "Downloads" to onDownloadsClick
+                        ).forEach { (label, action) ->
                             Surface(
-                                onClick = { onSuperHubClick(key, "") },
+                                onClick = action,
                                 shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.testTag("home_hub_chip_$key")
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.45f else 0.72f),
+                                border = BorderStroke(
+                                    0.85.dp,
+                                    if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.90f)
+                                )
                             ) {
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -768,7 +775,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 8. Live Portals & Community Grid (Jobs, Football, News, Daily Tools, Social, College, Chat)
+        // 10. Live Portals & Community Grid (Symmetrical Soft Glass Tiles)
         item {
             SectionHeader(
                 title = "Live Portals & Community",
@@ -847,96 +854,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 9. Supporting Category: Learning & Education Library Card
-        item {
-            SectionHeader(
-                title = "Learning & Education",
-                subtitle = "Supporting books, exam prep, results & study resources",
-                actionLabel = "Library",
-                onActionClick = onPdfLibraryClick
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            MinimalSurfaceCard(
-                onClick = onPdfLibraryClick,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_all_dept_pdf_card")
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.PictureAsPdf,
-                                    contentDescription = "Library",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Digital Library & Honours Books",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "22+ Departments • Offline PDFs, Notes, Model Tests & Results",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = "Open Library",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "Exam Results" to onExamResultsClick,
-                            "MCQ Practice" to onMcqPracticeClick,
-                            "Model Test" to onModelTestClick,
-                            "Question Bank" to onPreviousQuestionsClick,
-                            "Suggestions" to onSuggestionsClick,
-                            "Political Science" to onPoliticalScienceClick,
-                            "Bookmarks ($bookmarksCount)" to onBookmarksClick,
-                            "Downloads" to onDownloadsClick
-                        ).forEach { (label, action) ->
-                            Surface(
-                                onClick = action,
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 10. Announcements (Clean minimal row if active)
+        // 11. Announcements (Translucent Soft Glass Notices)
         if (announcements.isNotEmpty()) {
             item {
                 SectionHeader(
@@ -947,8 +865,8 @@ fun HomeDashboardScreen(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(announcements, key = { it.id }) { ann ->
                         MinimalSurfaceCard(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.width(272.dp)
+                            tinted = true,
+                            modifier = Modifier.width(276.dp)
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -992,11 +910,11 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 11. Developer & Privacy Footer
+        // 12. Developer & Privacy Glass Footer
         item {
             MinimalSurfaceCard(
                 onClick = onAboutDeveloperClick,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                tinted = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_developer_card")
@@ -1013,11 +931,20 @@ fun HomeDashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Code,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Code,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                         Column {
                             Text(
                                 text = "Built by ${developerProfile.name}",
@@ -1053,7 +980,7 @@ private fun MinimalToolCard(
 ) {
     MinimalSurfaceCard(
         onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.surface,
+        tinted = false,
         modifier = modifier
     ) {
         Column(
@@ -1063,16 +990,17 @@ private fun MinimalToolCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(36.dp)
+                shape = RoundedCornerShape(11.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
@@ -1105,11 +1033,13 @@ private fun PortalTileCard(
 ) {
     MinimalSurfaceCard(
         onClick = onClick,
-        containerColor = MaterialTheme.colorScheme.surface,
-        modifier = modifier.width(205.dp)
+        tinted = false,
+        modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -1118,16 +1048,17 @@ private fun PortalTileCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(36.dp)
+                    shape = RoundedCornerShape(11.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                    modifier = Modifier.size(38.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = title,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                 }
@@ -1283,16 +1214,13 @@ fun GlobalSearchScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        HonoursTopBar(
-            title = "Search $appName",
-            subtitle = "220+ AI tools, Keyboard Lab, skills, books & subjects",
-            onBackClick = onBackClick
-        )
+    SoftGlassBackdrop(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            HonoursTopBar(
+                title = "Search $appName",
+                subtitle = "220+ AI tools, Keyboard Lab, skills, books & subjects",
+                onBackClick = onBackClick
+            )
 
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             OutlinedTextField(
@@ -1466,6 +1394,7 @@ fun GlobalSearchScreen(
                     }
                 }
             }
+        }
         }
     }
 }

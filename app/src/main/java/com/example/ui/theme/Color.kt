@@ -4,30 +4,40 @@ import androidx.compose.ui.graphics.Color
 
 // Signature Soft Glass UI — Light Mode Palette (Solución Design System)
 val SolucionWhite = Color(0xFFFFFFFF)
-val SolucionCanvasLight = Color(0xFFF4F7FC)
-val SolucionSecondaryBgLight = Color(0xFFF1F5FB)
-val SolucionGlassSurfaceLight = Color(0xE8FFFFFF)
-val SolucionGlassTintLight = Color(0xCCEEF3FC)
-val SolucionGlassBorderTopLight = Color(0xFFFFFFFF)
-val SolucionGlassBorderBottomLight = Color(0xFFDCE4F2)
-val SolucionTextPrimaryLight = Color(0xFF111827)
-val SolucionTextSecondaryLight = Color(0xFF647084)
+val SolucionCanvasLight = Color(0xFFEDF2FB)
+val SolucionSecondaryBgLight = Color(0xFFE7EFFC)
+val SolucionGlassSurfaceLight = Color(0xBAFFFFFF)       // ~73% translucent frosted white
+val SolucionGlassTintLight = Color(0xBAE4EEFF)          // ~73% cool sapphire-tinted glass
+val SolucionGlassBorderTopLight = Color(0xFAFFFFFF)     // Crystalline top-left highlight rim
+val SolucionGlassBorderBottomLight = Color(0x9EC2D3EC)  // Soft refraction lower rim
+val SolucionTextPrimaryLight = Color(0xFF0F172A)
+val SolucionTextSecondaryLight = Color(0xFF56637A)
 val SolucionPrimaryBlue = Color(0xFF2457D6)
-val SolucionLightBlue = Color(0xFFE9F0FF)
-val SolucionBorderLight = Color(0xFFDDE5F2)
+val SolucionLightBlue = Color(0xFFE3ECFF)
+val SolucionBorderLight = Color(0xFFCFE0F5)
+
+// Atmospheric Ambient Glass Mesh Orbs (Light)
+val SolucionOrbBlueLight = Color(0x382457D6)
+val SolucionOrbTealLight = Color(0x2E0D9488)
+val SolucionOrbVioletLight = Color(0x2B6366F1)
 
 // Signature Soft Glass UI — Dark Mode Palette (Solución Design System)
-val SolucionDarkBg = Color(0xFF0D1117)
-val SolucionSecondaryBgDark = Color(0xFF161C27)
-val SolucionGlassSurfaceDark = Color(0xD918202D)
-val SolucionGlassTintDark = Color(0xCC1E283A)
-val SolucionGlassBorderTopDark = Color(0x47FFFFFF)
-val SolucionGlassBorderBottomDark = Color(0xFF283244)
+val SolucionDarkBg = Color(0xFF0A0F1A)
+val SolucionSecondaryBgDark = Color(0xFF131B2B)
+val SolucionGlassSurfaceDark = Color(0xB3161F31)        // ~70% smoked obsidian glass
+val SolucionGlassTintDark = Color(0xBD1B2B4B)           // ~74% deep indigo smoked glass
+val SolucionGlassBorderTopDark = Color(0x52FFFFFF)      // Specular dark-glass edge highlight
+val SolucionGlassBorderBottomDark = Color(0x5E384B6E)   // Soft slate rim
 val SolucionTextPrimaryDark = Color(0xFFF3F6FC)
-val SolucionTextSecondaryDark = Color(0xFF9BA5B7)
-val SolucionAccentBlueDark = Color(0xFF6B91FF)
+val SolucionTextSecondaryDark = Color(0xFF9AA8C0)
+val SolucionAccentBlueDark = Color(0xFF7096FF)
 val SolucionPrimaryContainerDark = Color(0xFF1B2B4E)
-val SolucionBorderDark = Color(0xFF273142)
+val SolucionBorderDark = Color(0xFF2A374F)
+
+// Atmospheric Ambient Glass Mesh Orbs (Dark)
+val SolucionOrbBlueDark = Color(0x422563EB)
+val SolucionOrbTealDark = Color(0x3014B8A6)
+val SolucionOrbVioletDark = Color(0x366366F1)
 
 // Keyboard Lab Finger & State Accents
 val KeyFingerPinkyLeft = Color(0xFFEC4899)
