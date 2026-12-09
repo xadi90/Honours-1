@@ -10,6 +10,29 @@ enum class SportsHubDiscipline(val labelBn: String) {
     OTHER_SPORTS("🎾 টেনিস ও বাস্কেটবল")
 }
 
+enum class ArenaBottomNavTab(val labelEn: String) {
+    HOME("Home"),
+    TV_MODE("TV Mode"),
+    CATEGORIES("Categories"),
+    HIGHLIGHTS("Highlights")
+}
+
+enum class ArenaCategoryFilter(val label: String, val sportCodes: Set<String>) {
+    ALL("All", setOf("football", "cricket", "racing", "mma", "basketball", "tennis")),
+    CRICKET("Cricket", setOf("cricket")),
+    FOOTBALL("Football", setOf("football")),
+    MOTORSPORT("Motor", setOf("racing")),
+    COMBAT("Combat", setOf("mma")),
+    OTHER("NBA/Tennis", setOf("basketball", "tennis"))
+}
+
+enum class ArenaStatusFilter(val label: String) {
+    RECENT("Recent"),
+    LIVE("Live"),
+    UPCOMING("Upcoming"),
+    ALL("All")
+}
+
 @Keep
 @IgnoreExtraProperties
 data class LiveBroadcastChannel(
@@ -21,17 +44,20 @@ data class LiveBroadcastChannel(
     val officialPortalUrl: String = "",
     val badge: String = "LIVE",
     val active: Boolean = true,
-    val sourceKind: String = "official" // "hls" or "official"
+    val sourceKind: String = "official", // "hls", "public_hls", or "official"
+    val logoUrl: String = "",
+    val userAgent: String = "",
+    val referrer: String = ""
 )
 
 data class LiveSportsChannelsConfig(
-    val noticeText: String = "অফিসিয়াল স্পোর্টস চ্যানেল বা এডমিন-যোগকৃত লাইভ HLS (.m3u8) স্ট্রিম এখানে প্লে করুন।",
+    val noticeText: String = "অফিসিয়াল স্পোর্টস চ্যানেল, ফ্রি-টু-এয়ার লাইভ টিভি ও এডমিন-যোগকৃত HLS (.m3u8) স্ট্রিম সরাসরি প্লে করুন।",
     val channels: List<LiveBroadcastChannel> = emptyList()
 )
 
 data class LiveSportEventItem(
     val id: String,
-    val sportCode: String, // "cricket", "basketball", "tennis"
+    val sportCode: String, // "football", "cricket", "racing", "mma", "basketball", "tennis"
     val seriesName: String,
     val formatLabel: String = "",
     val statusDetail: String = "",
@@ -50,7 +76,20 @@ data class LiveSportEventItem(
     val kickoffLabel: String = "",
     val broadcastLabel: String = "",
     val situationNote: String = "",
-    val sortEpochMs: Long = 0L
+    val sortEpochMs: Long = 0L,
+    val rawFootballMatch: FootballMatch? = null
+)
+
+data class LiveHighlightItem(
+    val id: String,
+    val sportLabel: String,
+    val headline: String,
+    val summary: String,
+    val thumbnailUrl: String = "",
+    val videoStreamUrl: String = "",
+    val webArticleUrl: String = "",
+    val durationLabel: String = "",
+    val publishedLabel: String = ""
 )
 
 object OfficialSportsBroadcastCatalog {

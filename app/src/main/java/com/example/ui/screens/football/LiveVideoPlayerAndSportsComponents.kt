@@ -83,6 +83,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
@@ -92,6 +94,7 @@ import com.example.data.model.LiveSportEventItem
 import com.example.data.model.LiveSportsChannelsConfig
 import com.example.data.model.MatchState
 import com.example.data.model.UiState
+import com.example.data.repository.FootballRepository
 import com.example.ui.theme.CrimsonError
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold500
@@ -130,11 +133,21 @@ fun LiveHlsVideoPlayerSheet(
     var isMuted by rememberSaveable { mutableStateOf(false) }
     var isLandscape by rememberSaveable { mutableStateOf(false) }
 
-    val exoPlayer = remember(streamUrl) {
+    val exoPlayer = remember(streamUrl, channel.userAgent, channel.referrer) {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(12_000)
+            .setReadTimeoutMs(15_000)
+            .setUserAgent(channel.userAgent.ifBlank { FootballRepository.BROWSER_USER_AGENT })
+        if (channel.referrer.isNotBlank()) {
+            httpFactory.setDefaultRequestProperties(mapOf("Referer" to channel.referrer))
+        }
+        val mediaSourceFactory = DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(context, httpFactory)
+        ).setLiveTargetOffsetMs(5000)
+
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(
-                DefaultMediaSourceFactory(context).setLiveTargetOffsetMs(5000)
-            )
+            .setMediaSourceFactory(mediaSourceFactory)
             .build().apply {
                 if (streamUrl.isNotBlank()) {
                     val itemBuilder = MediaItem.Builder().setUri(streamUrl)

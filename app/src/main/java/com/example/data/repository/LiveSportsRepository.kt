@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import com.example.core.AppSecurityGuard
+import com.example.data.model.LiveBroadcastChannel
+import com.example.data.model.LiveHighlightItem
 import com.example.data.model.LiveSportEventItem
 import com.example.data.model.MatchState
 import kotlinx.coroutines.Dispatchers
@@ -10,7 +12,6 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -21,10 +22,12 @@ class LiveSportsRepository(
     private val httpClient: OkHttpClient = defaultClient()
 ) {
     companion object {
+        const val IPTV_ORG_SPORTS_M3U_URL = "https://iptv-org.github.io/iptv/categories/sports.m3u"
+
         private fun defaultClient(): OkHttpClient {
             return OkHttpClient.Builder()
                 .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(18, TimeUnit.SECONDS)
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .build()
@@ -41,7 +44,7 @@ class LiveSportsRepository(
             val merged = mutableListOf<LiveSportEventItem>()
             for (url in urls) {
                 val attempt = runCatching {
-                    val body = fetchHttpsJson(url) ?: return@runCatching emptyList()
+                    val body = fetchHttpsText(url) ?: return@runCatching emptyList()
                     parseCricketScoreboardJson(body)
                 }
                 if (attempt.isFailure) {
@@ -63,14 +66,17 @@ class LiveSportsRepository(
             val targets = listOf(
                 "basketball" to "nba",
                 "tennis" to "atp",
-                "tennis" to "wta"
+                "tennis" to "wta",
+                "racing" to "f1",
+                "mma" to "ufc"
             )
             val results = supervisorScope {
                 targets.map { (sport, league) ->
                     async {
                         runCatching {
-                            val url = "https://site.api.espn.com/apis/site/v2/sports/$sport/$league/scoreboard?dates=$apiDate&limit=30"
-                            val body = fetchHttpsJson(url) ?: return@runCatching emptyList()
+                            val dateQuery = if (sport == "racing" || sport == "mma") "" else "?dates=$apiDate&limit=30"
+                            val url = "https://site.api.espn.com/apis/site/v2/sports/$sport/$league/scoreboard$dateQuery"
+                            val body = fetchHttpsText(url) ?: return@runCatching emptyList()
                             parseGenericEspnSportScoreboard(body, sportCode = sport, defaultSeries = league.uppercase())
                         }
                     }
@@ -87,11 +93,215 @@ class LiveSportsRepository(
         }
     }
 
+    suspend fun fetchFreePublicSportsTvChannels(): Result<List<LiveBroadcastChannel>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val m3u = fetchHttpsText(IPTV_ORG_SPORTS_M3U_URL, accept = "text/plain, audio/x-mpegurl, */*")
+                ?: return@runCatching emptyList()
+            parseM3uSportsChannels(m3u)
+        }
+    }
+
+    suspend fun fetchSportsHighlights(): Result<List<LiveHighlightItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val feeds = listOf(
+                Triple("Cricket", "https://site.api.espn.com/apis/site/v2/sports/cricket/news", 15),
+                Triple("Football • EPL", "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news", 15),
+                Triple("Football • UCL", "https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/news", 12),
+                Triple("Motorsport • F1", "https://site.api.espn.com/apis/site/v2/sports/racing/f1/news", 8),
+                Triple("UFC / MMA", "https://site.api.espn.com/apis/site/v2/sports/mma/ufc/news", 8)
+            )
+            val results = supervisorScope {
+                feeds.map { (label, url, limit) ->
+                    async {
+                        runCatching {
+                            val body = fetchHttpsText(url) ?: return@runCatching emptyList()
+                            parseHighlightsNewsJson(body, sportLabel = label).take(limit)
+                        }
+                    }
+                }.awaitAll()
+            }
+            if (results.all { it.isFailure }) {
+                throw (results.firstNotNullOfOrNull { it.exceptionOrNull() }
+                    ?: IllegalStateException("হাইলাইটস লোড করা যায়নি।"))
+            }
+            results.mapNotNull { it.getOrNull() }
+                .flatten()
+                .distinctBy { it.headline.lowercase() }
+                .sortedByDescending { it.videoStreamUrl.isNotBlank() }
+        }
+    }
+
+    internal fun parseM3uSportsChannels(m3uContent: String): List<LiveBroadcastChannel> {
+        val lines = m3uContent.lineSequence().map { it.trim() }.toList()
+        val channels = mutableListOf<LiveBroadcastChannel>()
+        var currentTitle = ""
+        var currentLogo = ""
+        var currentGroup = "Live Sports TV"
+        var currentUserAgent = ""
+        var currentReferrer = ""
+
+        fun attr(meta: String, key: String): String {
+            val regex = Regex("""$key="([^"]*)"""")
+            return regex.find(meta)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+        }
+
+        for (line in lines) {
+            when {
+                line.isEmpty() -> continue
+                line.startsWith("#EXTINF", ignoreCase = true) -> {
+                    val commaIdx = line.lastIndexOf(',')
+                    currentTitle = if (commaIdx >= 0 && commaIdx + 1 < line.length) {
+                        line.substring(commaIdx + 1).trim()
+                    } else {
+                        attr(line, "tvg-name")
+                    }.ifBlank { "Sports TV" }
+                    currentLogo = AppSecurityGuard.sanitizeHttpsUrl(attr(line, "tvg-logo")).orEmpty()
+                    currentGroup = attr(line, "group-title").ifBlank { "Live Sports TV" }
+                    attr(line, "http-user-agent").takeIf { it.isNotBlank() }?.let { currentUserAgent = it }
+                    attr(line, "http-referrer").takeIf { it.isNotBlank() }?.let { currentReferrer = it }
+                }
+                line.startsWith("#EXTVLCOPT:http-user-agent=", ignoreCase = true) -> {
+                    currentUserAgent = line.substringAfter('=').trim()
+                }
+                line.startsWith("#EXTVLCOPT:http-referrer=", ignoreCase = true) -> {
+                    currentReferrer = line.substringAfter('=').trim()
+                }
+                line.startsWith("#") -> continue
+                else -> {
+                    // Android Manifest uses usesCleartextTraffic="false", so only accept HTTPS streams
+                    val safeStream = AppSecurityGuard.sanitizeHttpsUrl(line)
+                    if (safeStream != null && currentTitle.isNotBlank()) {
+                        channels.add(
+                            LiveBroadcastChannel(
+                                id = "pub_${currentTitle.lowercase().replace(Regex("[^a-z0-9]"), "_")}_${channels.size}",
+                                title = currentTitle,
+                                subtitle = "$currentGroup • Free-to-Air Public HLS",
+                                sportType = currentGroup,
+                                hlsStreamUrl = safeStream,
+                                badge = if (safeStream.contains(".m3u8", ignoreCase = true)) "TV LIVE" else "STREAM",
+                                active = true,
+                                sourceKind = "public_hls",
+                                logoUrl = currentLogo,
+                                userAgent = currentUserAgent,
+                                referrer = currentReferrer
+                            )
+                        )
+                    }
+                    currentTitle = ""
+                    currentLogo = ""
+                    currentGroup = "Live Sports TV"
+                    currentUserAgent = ""
+                    currentReferrer = ""
+                }
+            }
+        }
+        return channels.distinctBy { it.hlsStreamUrl }
+            .take(120)
+    }
+
+    internal fun parseHighlightsNewsJson(jsonStr: String, sportLabel: String): List<LiveHighlightItem> {
+        val root = JSONObject(jsonStr)
+        val out = mutableListOf<LiveHighlightItem>()
+
+        // Direct videos array if endpoint returns videos collection
+        val rootVideos = root.optJSONArray("videos")
+        if (rootVideos != null) {
+            for (i in 0 until rootVideos.length()) {
+                val v = rootVideos.optJSONObject(i) ?: continue
+                parseVideoObject(v, sportLabel)?.let { out.add(it) }
+            }
+        }
+
+        val articles = root.optJSONArray("articles")
+        if (articles != null) {
+            for (i in 0 until articles.length()) {
+                val a = articles.optJSONObject(i) ?: continue
+                val headline = a.optString("headline").ifBlank { a.optString("title") }.trim()
+                if (headline.isBlank()) continue
+                val summary = a.optString("description").trim()
+                val thumb = AppSecurityGuard.sanitizeHttpsUrl(
+                    a.optJSONArray("images")?.optJSONObject(0)?.optString("url").orEmpty()
+                ).orEmpty()
+                val webUrl = AppSecurityGuard.sanitizeHttpsUrl(
+                    a.optJSONObject("links")?.optJSONObject("web")?.optString("href").orEmpty()
+                ).orEmpty()
+
+                var streamUrl = ""
+                var durationLabel = ""
+                val videos = a.optJSONArray("video") ?: a.optJSONArray("videos")
+                if (videos != null && videos.length() > 0) {
+                    val v = videos.optJSONObject(0)
+                    streamUrl = extractBestVideoStreamUrl(v)
+                    durationLabel = formatSecondsDuration(v?.optInt("duration", 0) ?: 0)
+                }
+
+                out.add(
+                    LiveHighlightItem(
+                        id = a.optString("id").ifBlank { "hl_${sportLabel.hashCode()}_$i" },
+                        sportLabel = sportLabel,
+                        headline = headline,
+                        summary = summary,
+                        thumbnailUrl = thumb,
+                        videoStreamUrl = streamUrl,
+                        webArticleUrl = webUrl,
+                        durationLabel = durationLabel,
+                        publishedLabel = formatLocalKickoff(parseIsoEpoch(a.optString("published")))
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private fun parseVideoObject(v: JSONObject, sportLabel: String): LiveHighlightItem? {
+        val headline = v.optString("headline").ifBlank { v.optString("title") }.trim()
+        if (headline.isBlank()) return null
+        val streamUrl = extractBestVideoStreamUrl(v)
+        val thumb = AppSecurityGuard.sanitizeHttpsUrl(v.optString("thumbnail")).orEmpty()
+        val webUrl = AppSecurityGuard.sanitizeHttpsUrl(
+            v.optJSONObject("links")?.optJSONObject("web")?.optString("href").orEmpty()
+        ).orEmpty()
+        if (streamUrl.isBlank() && webUrl.isBlank()) return null
+        return LiveHighlightItem(
+            id = v.optString("id").ifBlank { "vid_${headline.hashCode()}" },
+            sportLabel = sportLabel,
+            headline = headline,
+            summary = v.optString("description").trim(),
+            thumbnailUrl = thumb,
+            videoStreamUrl = streamUrl,
+            webArticleUrl = webUrl,
+            durationLabel = formatSecondsDuration(v.optInt("duration", 0)),
+            publishedLabel = formatLocalKickoff(parseIsoEpoch(v.optString("originalPublishDate")))
+        )
+    }
+
+    private fun extractBestVideoStreamUrl(v: JSONObject?): String {
+        if (v == null) return ""
+        val source = v.optJSONObject("links")?.optJSONObject("source")
+        val candidates = listOf(
+            source?.optJSONObject("HLS")?.optString("href"),
+            source?.optJSONObject("HD")?.optString("href"),
+            source?.optJSONObject("mezzanine")?.optString("href"),
+            source?.optJSONObject("full")?.optString("href"),
+            source?.optString("href"),
+            v.optJSONObject("links")?.optJSONObject("mobile")?.optJSONObject("source")?.optString("href")
+        )
+        return candidates.firstNotNullOfOrNull { raw ->
+            AppSecurityGuard.sanitizeHttpsUrl(raw.orEmpty())
+        }.orEmpty()
+    }
+
+    private fun formatSecondsDuration(totalSec: Int): String {
+        if (totalSec <= 0) return ""
+        val min = totalSec / 60
+        val sec = totalSec % 60
+        return String.format(Locale.US, "%d:%02d", min, sec)
+    }
+
     internal fun parseCricketScoreboardJson(jsonStr: String): List<LiveSportEventItem> {
         val root = JSONObject(jsonStr)
         val out = mutableListOf<LiveSportEventItem>()
 
-        // Case A: standard ESPN site/v2 events array
         val events = root.optJSONArray("events")
         if (events != null) {
             for (i in 0 until events.length()) {
@@ -100,7 +310,6 @@ class LiveSportsRepository(
             }
         }
 
-        // Case B: ESPN cricket grouped "leagues" array with events inside each league/series
         val leagues = root.optJSONArray("leagues")
         if (leagues != null) {
             for (l in 0 until leagues.length()) {
@@ -124,9 +333,7 @@ class LiveSportsRepository(
         val competitors = comp?.optJSONArray("competitors") ?: ev.optJSONArray("competitors")
         if (competitors == null || competitors.length() < 2) return null
 
-        val seriesName = ev.optJSONObject("season")?.optString("slug")
-            ?.takeIf { false }
-            ?: comp?.optJSONObject("series")?.optString("title")
+        val seriesName = comp?.optJSONObject("series")?.optString("title")
             ?.ifBlank { ev.optString("leagueName") }
             ?.ifBlank { defaultSeries }
             ?.ifBlank { ev.optString("shortName") }
@@ -257,9 +464,55 @@ class LiveSportsRepository(
             val id = ev.optString("id").trim()
             if (id.isEmpty()) continue
             val comp = ev.optJSONArray("competitions")?.optJSONObject(0) ?: continue
-            val competitors = comp.optJSONArray("competitors") ?: continue
-            if (competitors.length() < 2) continue
+            val statusObj = comp.optJSONObject("status") ?: ev.optJSONObject("status")
+            val statusType = statusObj?.optJSONObject("type")
+            val state = when (statusType?.optString("state")?.lowercase()) {
+                "in" -> MatchState.LIVE
+                "post" -> MatchState.FINISHED
+                else -> MatchState.UPCOMING
+            }
+            val detail = statusType?.optString("shortDetail")
+                ?.ifBlank { statusType.optString("description") }
+                ?.ifBlank { ev.optString("shortName") }
+                .orEmpty()
+            val epochMs = parseIsoEpoch(ev.optString("date").ifBlank { comp.optString("date") })
+            val venue = listOf(
+                comp.optJSONObject("venue")?.optString("fullName").orEmpty(),
+                comp.optJSONObject("circuit")?.optString("fullName").orEmpty()
+            ).firstOrNull { it.isNotBlank() }.orEmpty()
 
+            val competitors = comp.optJSONArray("competitors")
+            if (sportCode == "racing") {
+                val raceTitle = ev.optString("shortName").ifBlank { ev.optString("name") }.ifBlank { seriesTitle }
+                val leader = competitors?.optJSONObject(0)?.optJSONObject("athlete")?.optString("displayName")
+                    ?.ifBlank { "Qualifying / Race Grid" } ?: "F1 Grand Prix"
+                val second = competitors?.optJSONObject(1)?.optJSONObject("athlete")?.optString("displayName")
+                    ?.ifBlank { venue.ifBlank { "Grand Prix Circuit" } } ?: venue.ifBlank { "Circuit" }
+                list.add(
+                    LiveSportEventItem(
+                        id = id,
+                        sportCode = "racing",
+                        seriesName = seriesTitle,
+                        formatLabel = "F1",
+                        statusDetail = detail.ifBlank { raceTitle },
+                        matchState = state,
+                        homeName = leader,
+                        homeShort = leader.take(3).uppercase(),
+                        homeScore = if (competitors != null && competitors.length() > 0) "P1" else "-",
+                        awayName = second,
+                        awayShort = second.take(3).uppercase(),
+                        awayScore = if (competitors != null && competitors.length() > 1) "P2" else "-",
+                        venue = venue,
+                        kickoffLabel = formatLocalKickoff(epochMs),
+                        broadcastLabel = extractBroadcasts(comp),
+                        situationNote = raceTitle,
+                        sortEpochMs = epochMs
+                    )
+                )
+                continue
+            }
+
+            if (competitors == null || competitors.length() < 2) continue
             val c0 = competitors.optJSONObject(0) ?: continue
             val c1 = competitors.optJSONObject(1) ?: continue
             val homeObj = if (c1.optString("homeAway") == "home") c1 else c0
@@ -300,24 +553,13 @@ class LiveSportsRepository(
                 return "-"
             }
 
-            val statusObj = comp.optJSONObject("status")
-            val statusType = statusObj?.optJSONObject("type")
-            val state = when (statusType?.optString("state")?.lowercase()) {
-                "in" -> MatchState.LIVE
-                "post" -> MatchState.FINISHED
-                else -> MatchState.UPCOMING
-            }
-            val detail = statusType?.optString("shortDetail")?.ifBlank { statusType.optString("description") }.orEmpty()
-            val epochMs = parseIsoEpoch(ev.optString("date").ifBlank { comp.optString("date") })
-            val venue = comp.optJSONObject("venue")?.optString("fullName").orEmpty()
-
             val hName = nameOf(homeObj)
             val aName = nameOf(awayObj)
             list.add(
                 LiveSportEventItem(
                     id = id,
                     sportCode = sportCode,
-                    seriesName = seriesTitle,
+                    seriesName = if (sportCode == "mma") ev.optString("name").ifBlank { seriesTitle } else seriesTitle,
                     formatLabel = defaultSeries,
                     statusDetail = detail,
                     matchState = state,
@@ -357,11 +599,11 @@ class LiveSportsRepository(
         MatchState.FINISHED -> 2
     }
 
-    private fun fetchHttpsJson(url: String): String? {
+    private fun fetchHttpsText(url: String, accept: String = "application/json"): String? {
         val safeUrl = AppSecurityGuard.sanitizeHttpsUrl(url) ?: return null
         val req = Request.Builder()
             .url(safeUrl)
-            .header("Accept", "application/json")
+            .header("Accept", accept)
             .header("User-Agent", FootballRepository.BROWSER_USER_AGENT)
             .build()
         httpClient.newCall(req).execute().use { resp ->

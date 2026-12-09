@@ -3,6 +3,9 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.core.PreferencesManager
+import com.example.data.model.ArenaBottomNavTab
+import com.example.data.model.ArenaCategoryFilter
+import com.example.data.model.ArenaStatusFilter
 import com.example.data.model.CompetitionGroup
 import com.example.data.model.FootballDateOption
 import com.example.data.model.FootballMatch
@@ -13,6 +16,7 @@ import com.example.data.model.FootballStandingRow
 import com.example.data.model.FootballTeamDirectoryItem
 import com.example.data.model.FootballTeamRoster
 import com.example.data.model.LiveBroadcastChannel
+import com.example.data.model.LiveHighlightItem
 import com.example.data.model.LiveSportEventItem
 import com.example.data.model.LiveSportsChannelsConfig
 import com.example.data.model.MatchLineupPlayer
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -128,9 +133,18 @@ class FootballViewModel(
         initialValue = emptySet()
     )
 
-    // Multi-Sport Discipline, Cricket, Other Sports & Live Video Stream Channels
+    // Multi-Sport Discipline, Cricket, Other Sports, IPTV-Org Free TV & Video Highlights
     private val _selectedDiscipline = MutableStateFlow(SportsHubDiscipline.FOOTBALL)
     val selectedDiscipline: StateFlow<SportsHubDiscipline> = _selectedDiscipline.asStateFlow()
+
+    private val _arenaBottomTab = MutableStateFlow(ArenaBottomNavTab.HOME)
+    val arenaBottomTab: StateFlow<ArenaBottomNavTab> = _arenaBottomTab.asStateFlow()
+
+    private val _arenaCategory = MutableStateFlow(ArenaCategoryFilter.ALL)
+    val arenaCategory: StateFlow<ArenaCategoryFilter> = _arenaCategory.asStateFlow()
+
+    private val _arenaStatusFilter = MutableStateFlow(ArenaStatusFilter.ALL)
+    val arenaStatusFilter: StateFlow<ArenaStatusFilter> = _arenaStatusFilter.asStateFlow()
 
     private val _cricketMatchesState = MutableStateFlow<UiState<List<LiveSportEventItem>>>(UiState.Idle)
     val cricketMatchesState: StateFlow<UiState<List<LiveSportEventItem>>> = _cricketMatchesState.asStateFlow()
@@ -138,14 +152,21 @@ class FootballViewModel(
     private val _otherSportsState = MutableStateFlow<UiState<List<LiveSportEventItem>>>(UiState.Idle)
     val otherSportsState: StateFlow<UiState<List<LiveSportEventItem>>> = _otherSportsState.asStateFlow()
 
-    val liveChannelsConfig: StateFlow<LiveSportsChannelsConfig> = (
-        firestoreRepo?.observeLiveSportsChannels() ?: flowOf(LiveSportsChannelsConfig())
-    ).map { cfg ->
-        val merged = (cfg.channels + OfficialSportsBroadcastCatalog.defaultChannels)
-            .distinctBy { it.id.ifBlank { it.title } }
+    private val _publicTvChannelsState = MutableStateFlow<UiState<List<LiveBroadcastChannel>>>(UiState.Idle)
+    val publicTvChannelsState: StateFlow<UiState<List<LiveBroadcastChannel>>> = _publicTvChannelsState.asStateFlow()
+
+    private val _highlightsState = MutableStateFlow<UiState<List<LiveHighlightItem>>>(UiState.Idle)
+    val highlightsState: StateFlow<UiState<List<LiveHighlightItem>>> = _highlightsState.asStateFlow()
+
+    val liveChannelsConfig: StateFlow<LiveSportsChannelsConfig> = combine(
+        (firestoreRepo?.observeLiveSportsChannels() ?: flowOf(LiveSportsChannelsConfig()))
+            .catch { emit(LiveSportsChannelsConfig()) },
+        _publicTvChannelsState
+    ) { cfg, publicState ->
+        val publicChannels = (publicState as? UiState.Success)?.data.orEmpty()
+        val merged = (cfg.channels + OfficialSportsBroadcastCatalog.defaultChannels + publicChannels)
+            .distinctBy { ch -> ch.hlsStreamUrl.ifBlank { ch.id.ifBlank { ch.title } } }
         cfg.copy(channels = merged)
-    }.catch {
-        emit(LiveSportsChannelsConfig(channels = OfficialSportsBroadcastCatalog.defaultChannels))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -165,6 +186,8 @@ class FootballViewModel(
     private var playerSearchJob: Job? = null
     private var cricketJob: Job? = null
     private var otherSportsJob: Job? = null
+    private var publicTvJob: Job? = null
+    private var highlightsJob: Job? = null
 
     init {
         loadMatches(showLoading = true)
@@ -172,18 +195,128 @@ class FootballViewModel(
         loadNews(FootballRepository.ALL_LEAGUES_SLUG)
         loadTeamsDirectory(nationalOnly = true, clubLeagueSlug = "eng.1")
         loadCricketMatches(showLoading = true)
+        loadOtherSportsMatches(showLoading = false)
+        loadPublicTvChannels(showLoading = false)
+    }
+
+    fun selectArenaTab(tab: ArenaBottomNavTab) {
+        _arenaBottomTab.value = tab
+        when (tab) {
+            ArenaBottomNavTab.HOME -> {
+                if (_selectedDiscipline.value == SportsHubDiscipline.LIVE_TV) {
+                    _selectedDiscipline.value = SportsHubDiscipline.FOOTBALL
+                }
+            }
+            ArenaBottomNavTab.TV_MODE -> {
+                _selectedDiscipline.value = SportsHubDiscipline.LIVE_TV
+                if (_publicTvChannelsState.value !is UiState.Success) {
+                    loadPublicTvChannels(showLoading = true)
+                }
+            }
+            ArenaBottomNavTab.CATEGORIES -> {
+                _selectedDiscipline.value = SportsHubDiscipline.FOOTBALL
+            }
+            ArenaBottomNavTab.HIGHLIGHTS -> {
+                if (_highlightsState.value !is UiState.Success) {
+                    loadHighlights(showLoading = true)
+                }
+            }
+        }
+    }
+
+    fun selectArenaCategory(category: ArenaCategoryFilter) {
+        _arenaCategory.value = category
+        when (category) {
+            ArenaCategoryFilter.FOOTBALL -> _selectedDiscipline.value = SportsHubDiscipline.FOOTBALL
+            ArenaCategoryFilter.CRICKET -> {
+                _selectedDiscipline.value = SportsHubDiscipline.CRICKET
+                if (_cricketMatchesState.value !is UiState.Success) loadCricketMatches(showLoading = true)
+            }
+            ArenaCategoryFilter.MOTORSPORT, ArenaCategoryFilter.COMBAT, ArenaCategoryFilter.OTHER -> {
+                _selectedDiscipline.value = SportsHubDiscipline.OTHER_SPORTS
+                if (_otherSportsState.value !is UiState.Success) loadOtherSportsMatches(showLoading = true)
+            }
+            ArenaCategoryFilter.ALL -> {
+                _selectedDiscipline.value = SportsHubDiscipline.FOOTBALL
+                if (_cricketMatchesState.value !is UiState.Success) loadCricketMatches(showLoading = false)
+                if (_otherSportsState.value !is UiState.Success) loadOtherSportsMatches(showLoading = false)
+            }
+        }
+    }
+
+    fun selectArenaStatusFilter(filter: ArenaStatusFilter) {
+        _arenaStatusFilter.value = filter
     }
 
     fun selectDiscipline(discipline: SportsHubDiscipline) {
         _selectedDiscipline.value = discipline
         when (discipline) {
-            SportsHubDiscipline.CRICKET -> if (_cricketMatchesState.value !is UiState.Success) {
-                loadCricketMatches(showLoading = true)
+            SportsHubDiscipline.FOOTBALL -> {
+                _arenaBottomTab.value = ArenaBottomNavTab.HOME
+                _arenaCategory.value = ArenaCategoryFilter.FOOTBALL
             }
-            SportsHubDiscipline.OTHER_SPORTS -> if (_otherSportsState.value !is UiState.Success) {
-                loadOtherSportsMatches(showLoading = true)
+            SportsHubDiscipline.CRICKET -> {
+                _arenaBottomTab.value = ArenaBottomNavTab.HOME
+                _arenaCategory.value = ArenaCategoryFilter.CRICKET
+                if (_cricketMatchesState.value !is UiState.Success) {
+                    loadCricketMatches(showLoading = true)
+                }
             }
-            else -> Unit
+            SportsHubDiscipline.OTHER_SPORTS -> {
+                _arenaBottomTab.value = ArenaBottomNavTab.HOME
+                _arenaCategory.value = ArenaCategoryFilter.OTHER
+                if (_otherSportsState.value !is UiState.Success) {
+                    loadOtherSportsMatches(showLoading = true)
+                }
+            }
+            SportsHubDiscipline.LIVE_TV -> {
+                _arenaBottomTab.value = ArenaBottomNavTab.TV_MODE
+                if (_publicTvChannelsState.value !is UiState.Success) {
+                    loadPublicTvChannels(showLoading = true)
+                }
+            }
+        }
+    }
+
+    fun loadPublicTvChannels(showLoading: Boolean = false) {
+        publicTvJob?.cancel()
+        publicTvJob = viewModelScope.launch {
+            if (showLoading || _publicTvChannelsState.value !is UiState.Success) {
+                _publicTvChannelsState.value = UiState.Loading
+            }
+            liveSportsRepo.fetchFreePublicSportsTvChannels().fold(
+                onSuccess = { list ->
+                    _publicTvChannelsState.value = UiState.Success(list)
+                },
+                onFailure = { err ->
+                    if (_publicTvChannelsState.value !is UiState.Success) {
+                        _publicTvChannelsState.value = UiState.Error(
+                            err.localizedMessage ?: "পাবলিক স্পোর্টস চ্যানেল লোড করা যায়নি।"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun loadHighlights(showLoading: Boolean = false) {
+        highlightsJob?.cancel()
+        highlightsJob = viewModelScope.launch {
+            if (showLoading || _highlightsState.value !is UiState.Success) {
+                _highlightsState.value = UiState.Loading
+            }
+            liveSportsRepo.fetchSportsHighlights().fold(
+                onSuccess = { list ->
+                    _highlightsState.value = UiState.Success(list)
+                },
+                onFailure = { err ->
+                    if (_highlightsState.value !is UiState.Success) {
+                        _highlightsState.value = UiState.Error(
+                            err.localizedMessage ?: "ম্যাচ হাইলাইটস লোড করা যায়নি।"
+                        )
+                    }
+                }
+            )
         }
     }
 
