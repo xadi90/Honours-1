@@ -66,6 +66,8 @@ object AppRoutes {
     const val USER_CHAT_LIST = "user_chat_list"
     const val USER_CHAT_ROOM = "user_chat_room/{chatId}"
     fun userChatRoom(chatId: String) = "user_chat_room/$chatId"
+    const val SMS_PLATFORM_HUB = "sms_platform_hub?tab={tab}"
+    fun smsPlatformHub(tab: String = "SEND_SMS") = "sms_platform_hub?tab=$tab"
     const val SETTINGS = "settings"
     const val ABOUT_DEVELOPER = "about_developer"
 
@@ -78,4 +80,5 @@ object AppRoutes {
     const val ADMIN_REPORTS = "admin_reports"
     const val ADMIN_LIMIT_MANAGEMENT = "admin_limit_management"
     const val ADMIN_COLLEGE_EDITOR = "admin_college_editor"
+    const val ADMIN_SMS_MANAGEMENT = "admin_sms_management"
 }

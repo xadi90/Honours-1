@@ -31,14 +31,30 @@
 
 ## 2. Cloud Functions Deployment (`/functions`)
 
-To enable server-side Admin verification and optional 5-digit Email Login OTP (`sendLoginOtp`, `verifyLoginOtp`):
+To enable server-side Admin verification, optional 5-digit Email Login OTP (`sendLoginOtp`, `verifyLoginOtp`), verified SMS Package payments (`verifyAndActivatePayment`, `purchasePackageWithWallet`), consented SMS dispatch (`dispatchConsentedSmsCampaign`, `smsDeliveryWebhook`), and FCM alerts (`sendUserFcmPush`):
 
 ```bash
 cd functions
 npm install
-# Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM in functions/.env or Firebase Secrets
+# Configure secrets in functions/.env or Firebase Secrets (never commit real keys):
+# SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM
+# SMS_GATEWAY_PROVIDER (twilio | bulksmsbd | sslwireless | custom)
+# SMS_GATEWAY_URL, SMS_GATEWAY_API_KEY, SMS_GATEWAY_SID, SMS_GATEWAY_AUTH_TOKEN, SMS_SENDER_ID, SMS_WEBHOOK_SECRET
+# BKASH_APP_KEY, BKASH_APP_SECRET, BKASH_USERNAME, BKASH_PASSWORD, BKASH_TOKEN_URL, BKASH_SEARCH_TRX_URL
+# NAGAD_BASE_URL, NAGAD_MERCHANT_ID, NAGAD_VERIFY_URL, NAGAD_API_KEY
+# SSLCOMMERZ_STORE_ID, SSLCOMMERZ_STORE_PASSWD, SSLCOMMERZ_VALIDATION_URL
 firebase deploy --only functions
 ```
+
+### In-App Admin SMS & Gateway Configuration
+1. Sign in as an authorized Admin and open **Admin Panel -> SMS ও প্যাকেজ প্ল্যাটফর্ম ম্যানেজার** (`ADMIN_SMS_MANAGEMENT`).
+2. Tap **Seed Templates** (if no plans exist) or create/edit **Limited** & **Unlimited** plans (`priceBdt`, `durationDays`, `totalSmsQuota`, `dailyLimit`, `monthlyLimit`, `campaignLimit`). Note: Unlimited plans still enforce recipient opt-in consent, `STOP` suppressions, cooldown interval (`orderIntervalSeconds`), and daily/batch safety limits.
+3. Under **Gateway & Cooldown Config**, set:
+   - `functionsBaseUrl` (e.g. `https://<region>-gen-lang-client-0015527715.cloudfunctions.net`)
+   - `orderIntervalSeconds` (default `60`s cooldown between orders)
+   - Display merchant numbers (`bKashMerchantNumber`, `nagadMerchantNumber`) for checkout prompts.
+4. Configure your SMS provider's delivery report (DLR) webhook to call `smsDeliveryWebhook` with `x-webhook-secret: <SMS_WEBHOOK_SECRET>` header so delivery statuses update live.
+5. **Firebase Cloud Messaging (FCM):** Enable Firebase Cloud Messaging in Firebase Console; the client registers tokens automatically to `/users/{uid}/fcm_tokens/{token}` and handles `POST_NOTIFICATIONS` on Android 13+.
 
 ---
 

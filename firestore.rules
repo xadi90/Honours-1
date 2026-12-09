@@ -102,6 +102,12 @@ service cloud.firestore {
         (!('freeAiLimit' in data) || (data.freeAiLimit is int && data.freeAiLimit >= 0 && data.freeAiLimit <= 1000)) &&
         (!('aiUsageCount' in data) || (data.aiUsageCount is int && data.aiUsageCount >= 0)) &&
         (!('purchasedAiCredits' in data) || (data.purchasedAiCredits is int && data.purchasedAiCredits >= 0)) &&
+        (!('fcmToken' in data) || isBoundedString(data.fcmToken, 0, 500)) &&
+        (!('smsNotifPackage' in data) || data.smsNotifPackage is bool) &&
+        (!('smsNotifExpiry' in data) || data.smsNotifExpiry is bool) &&
+        (!('smsNotifPayment' in data) || data.smsNotifPayment is bool) &&
+        (!('smsNotifCampaign' in data) || data.smsNotifCampaign is bool) &&
+        (!('smsNotifPromo' in data) || data.smsNotifPromo is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt) &&
         (!('lastActiveAt' in data) || isValidTimestamp(data.lastActiveAt));
@@ -648,7 +654,9 @@ service cloud.firestore {
               'displayName', 'email', 'photoUrl', 'selectedDepartmentId',
               'selectedDepartmentName', 'selectedYear', 'languagePreference',
               'savedAnswersCount', 'bookmarksCount', 'testsCompletedCount',
-              'aiUsageCount', 'updatedAt', 'lastActiveAt'
+              'aiUsageCount', 'fcmToken', 'smsNotifPackage', 'smsNotifExpiry',
+              'smsNotifPayment', 'smsNotifCampaign', 'smsNotifPromo',
+              'updatedAt', 'lastActiveAt'
             ]) &&
             (!('aiUsageCount' in incoming().diff(existing()).affectedKeys()) || isValidAiUsageIncrement())
           ) ||
@@ -1292,6 +1300,140 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) &&
         incoming().isRead is bool;
       allow delete: if isSignedIn() && isValidId(notifId) && existing().userId == request.auth.uid;
+    }
+
+    // --- SMS Subscription Platform Collections ---
+    function isValidSmsPackage(data) {
+      return isBoundedString(data.name, 1, 120) &&
+        (!('description' in data) || isBoundedString(data.description, 0, 1000)) &&
+        data.planType in ['limited', 'unlimited'] &&
+        data.priceBdt is int && data.priceBdt >= 0 && data.priceBdt <= 500000 &&
+        data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 3650 &&
+        (!('totalSmsQuota' in data) || (data.totalSmsQuota is int && data.totalSmsQuota >= 0 && data.totalSmsQuota <= 10000000)) &&
+        (!('dailyLimit' in data) || (data.dailyLimit is int && data.dailyLimit >= 1 && data.dailyLimit <= 100000)) &&
+        (!('monthlyLimit' in data) || (data.monthlyLimit is int && data.monthlyLimit >= 0 && data.monthlyLimit <= 10000000)) &&
+        (!('campaignLimit' in data) || (data.campaignLimit is int && data.campaignLimit >= 1 && data.campaignLimit <= 10000)) &&
+        data.active is bool &&
+        (!('badgeText' in data) || isBoundedString(data.badgeText, 0, 40)) &&
+        (!('featured' in data) || data.featured is bool) &&
+        (!('sortOrder' in data) || (data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSmsPaymentOrder(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        (!('packageId' in data) || isBoundedString(data.packageId, 0, 128)) &&
+        (!('packageName' in data) || isBoundedString(data.packageName, 0, 120)) &&
+        data.orderType in ['package', 'wallet_topup'] &&
+        data.amountBdt is number && data.amountBdt > 0 && data.amountBdt <= 500000 &&
+        data.paymentMethod in ['bKash', 'Nagad', 'SSLCommerz', 'Rocket'] &&
+        isBoundedString(data.senderNumber, 6, 30) &&
+        isBoundedString(data.transactionId, 4, 80) &&
+        data.status == 'pending' &&
+        (!('invoiceNumber' in data) || isBoundedString(data.invoiceNumber, 0, 60)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSmsConsent(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        (!('recipientName' in data) || isBoundedString(data.recipientName, 0, 100)) &&
+        isBoundedString(data.phoneNumber, 6, 24) &&
+        data.phoneNormalized is string && data.phoneNormalized.matches('^\\+[1-9][0-9]{7,14}$') &&
+        data.consented is bool &&
+        (!('consentSource' in data) || isBoundedString(data.consentSource, 1, 120)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSmsSuppression(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.phoneNormalized is string && data.phoneNormalized.matches('^\\+[1-9][0-9]{7,14}$') &&
+        isBoundedString(data.reason, 1, 200) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    match /packages/{packageId} {
+      allow get: if isSignedIn() && isValidId(packageId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+      allow create: if isAdmin() && isValidId(packageId) && isValidSmsPackage(incoming());
+      allow update: if isAdmin() && isValidId(packageId) &&
+        incoming().createdAt == existing().createdAt &&
+        isValidSmsPackage(incoming());
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    match /subscriptions/{subId} {
+      allow get: if isSignedIn() && isValidId(subId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /wallets/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /transactions/{trxId} {
+      allow get: if isSignedIn() && isValidId(trxId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /sms_payment_orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().userId == request.auth.uid &&
+        isValidSmsPaymentOrder(incoming());
+      allow update, delete: if false;
+    }
+
+    match /sms_consents/{consentId} {
+      allow get: if isSignedIn() && isValidId(consentId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(consentId) &&
+        incoming().userId == request.auth.uid &&
+        isValidSmsConsent(incoming());
+      allow update: if isSignedIn() &&
+        isValidId(consentId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isValidSmsConsent(incoming());
+      allow delete: if isSignedIn() && isValidId(consentId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /sms_suppressions/{suppressionId} {
+      allow get: if isSignedIn() && isValidId(suppressionId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(suppressionId) &&
+        incoming().userId == request.auth.uid &&
+        isValidSmsSuppression(incoming());
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(suppressionId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /sms_campaigns/{campaignId} {
+      allow get: if isSignedIn() && isValidId(campaignId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /sms_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update, delete: if false;
+    }
+
+    match /admin_settings/{settingId} {
+      allow get, list: if isValidId(settingId) && isAdmin();
+      allow create, update, delete: if isValidId(settingId) && isAdmin();
     }
   }
 }

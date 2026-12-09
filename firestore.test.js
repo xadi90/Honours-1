@@ -2197,3 +2197,215 @@ test("Cloud learning progress sync & extended app version info rules enforce own
     })
   );
 });
+
+test("SMS Subscription Platform: packages admin-only write, wallets/subscriptions/campaigns server-locked, consents/payments isolated", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_sms", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // 1. Admin creates Limited and Unlimited packages; regular users cannot write or spoof packages
+  await assertSucceeds(
+    adminDb.collection("packages").doc("pkg_starter_7d").set({
+      name: "7 Days Starter",
+      description: "Consent-verified starter SMS plan",
+      planType: "limited",
+      priceBdt: 10,
+      durationDays: 7,
+      totalSmsQuota: 200,
+      dailyLimit: 50,
+      monthlyLimit: 200,
+      campaignLimit: 10,
+      active: true,
+      badgeText: "STARTER",
+      featured: false,
+      sortOrder: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("packages").doc("pkg_unlimited_30d").set({
+      name: "30 Days Standard",
+      description: "Unlimited monthly package quota with provider safety controls",
+      planType: "unlimited",
+      priceBdt: 20,
+      durationDays: 30,
+      totalSmsQuota: 0,
+      dailyLimit: 200,
+      monthlyLimit: 0,
+      campaignLimit: 100,
+      active: false,
+      badgeText: "STANDARD",
+      featured: true,
+      sortOrder: 2,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Unauthenticated read fails; Alice reads active packages only
+  await assertFails(unauthDb.collection("packages").where("active", "==", true).get());
+  await assertSucceeds(aliceDb.collection("packages").where("active", "==", true).get());
+  await assertFails(aliceDb.collection("packages").get()); // inactive package hidden from non-admin
+  await assertSucceeds(adminDb.collection("packages").get());
+  await assertFails(
+    aliceDb.collection("packages").doc("pkg_hacked").set({
+      name: "Free Hacked",
+      planType: "unlimited",
+      priceBdt: 0,
+      durationDays: 999,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 2. Wallets, subscriptions, transactions, campaigns, messages cannot be forged by client
+  await assertFails(
+    aliceDb.collection("wallets").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      balanceBdt: 99999,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("subscriptions").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      packageId: "pkg_unlimited_30d",
+      planType: "unlimited",
+      status: "active",
+      startedAt: now,
+      expiresAt: new Date(Date.now() + 86400000),
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("transactions").doc("trx_fake").set({
+      userId: ALICE_UID,
+      type: "deposit",
+      amountBdt: 5000,
+      status: "verified",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("sms_campaigns").doc("camp_fake").set({
+      userId: ALICE_UID,
+      recipientCount: 1,
+      status: "completed",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("sms_messages").doc("msg_fake").set({
+      campaignId: "camp_fake",
+      userId: ALICE_UID,
+      recipientPhone: "+8801711000000",
+      status: "delivered",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Cross-user wallet/transaction read fails
+  await assertFails(bobDb.collection("wallets").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("sms_campaigns").where("userId", "==", ALICE_UID).get());
+  await assertSucceeds(aliceDb.collection("wallets").doc(ALICE_UID).get());
+  await assertSucceeds(aliceDb.collection("sms_campaigns").where("userId", "==", ALICE_UID).get());
+
+  // 3. Payment orders: Alice can create pending order only (cannot mark verified or spoof Bob)
+  await assertSucceeds(
+    aliceDb.collection("sms_payment_orders").doc("ord_1").set({
+      userId: ALICE_UID,
+      packageId: "pkg_starter_7d",
+      packageName: "7 Days Starter",
+      orderType: "package",
+      amountBdt: 10,
+      paymentMethod: "bKash",
+      senderNumber: "01711223344",
+      transactionId: "TRX890123",
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("sms_payment_orders").doc("ord_spoof").set({
+      userId: ALICE_UID,
+      packageId: "pkg_starter_7d",
+      orderType: "package",
+      amountBdt: 10,
+      paymentMethod: "bKash",
+      senderNumber: "01711223344",
+      transactionId: "TRX999999",
+      status: "verified",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("sms_payment_orders").doc("ord_1").update({
+      status: "verified",
+      updatedAt: now,
+    })
+  );
+
+  // 4. Consents & suppressions: owner scoped, E.164 validated
+  await assertSucceeds(
+    aliceDb.collection("sms_consents").doc("cons_1").set({
+      userId: ALICE_UID,
+      recipientName: "Karim Opt-In",
+      phoneNumber: "01711000001",
+      phoneNormalized: "+8801711000001",
+      consented: true,
+      consentSource: "In-app explicit opt-in",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("sms_consents").doc("cons_bad_phone").set({
+      userId: ALICE_UID,
+      phoneNumber: "123",
+      phoneNormalized: "not-e164",
+      consented: true,
+      consentSource: "Form",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(bobDb.collection("sms_consents").doc("cons_1").get());
+  await assertSucceeds(
+    aliceDb.collection("sms_suppressions").doc("sup_1").set({
+      userId: ALICE_UID,
+      phoneNormalized: "+8801711000002",
+      reason: "User replied STOP",
+      createdAt: now,
+    })
+  );
+
+  // 5. admin_settings strictly admin-only
+  await assertFails(aliceDb.collection("admin_settings").doc("sms_gateway_config").get());
+  await assertSucceeds(
+    adminDb.collection("admin_settings").doc("sms_gateway_config").set({
+      orderIntervalSeconds: 60,
+      maxRecipientPer24h: 3,
+      providerCostPerSmsBdt: 0.35,
+      providerName: "SSLWireless",
+      senderId: "SOLUCION",
+      updatedAt: now,
+    })
+  );
+});

@@ -19,6 +19,12 @@
         "freeAiLimit": { "type": "integer" },
         "aiUsageCount": { "type": "integer" },
         "purchasedAiCredits": { "type": "integer" },
+        "fcmToken": { "type": "string" },
+        "smsNotifPackage": { "type": "boolean" },
+        "smsNotifExpiry": { "type": "boolean" },
+        "smsNotifPayment": { "type": "boolean" },
+        "smsNotifCampaign": { "type": "boolean" },
+        "smsNotifPromo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "lastActiveAt": { "type": "string", "format": "date-time" }
@@ -556,6 +562,187 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "updatedAt"]
+    },
+    "SmsPackage": {
+      "title": "SmsPackage",
+      "description": "Dynamic Admin-configured Limited or Unlimited SMS subscription plan",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "planType": { "type": "string", "enum": ["limited", "unlimited"] },
+        "priceBdt": { "type": "integer" },
+        "durationDays": { "type": "integer" },
+        "totalSmsQuota": { "type": "integer" },
+        "dailyLimit": { "type": "integer" },
+        "monthlyLimit": { "type": "integer" },
+        "campaignLimit": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "badgeText": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "planType", "priceBdt", "durationDays", "active", "createdAt", "updatedAt"]
+    },
+    "SmsSubscription": {
+      "title": "SmsSubscription",
+      "description": "Server-managed active/expired SMS subscription per user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "packageId": { "type": "string" },
+        "packageName": { "type": "string" },
+        "planType": { "type": "string", "enum": ["limited", "unlimited"] },
+        "status": { "type": "string", "enum": ["active", "expired", "cancelled"] },
+        "pricePaidBdt": { "type": "integer" },
+        "totalSmsQuota": { "type": "integer" },
+        "remainingSmsQuota": { "type": "integer" },
+        "dailyLimit": { "type": "integer" },
+        "monthlyLimit": { "type": "integer" },
+        "campaignLimit": { "type": "integer" },
+        "dailySentCount": { "type": "integer" },
+        "monthlySentCount": { "type": "integer" },
+        "campaignCount": { "type": "integer" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "packageId", "planType", "status", "startedAt", "expiresAt", "updatedAt"]
+    },
+    "SmsWallet": {
+      "title": "SmsWallet",
+      "description": "Server-controlled user wallet balance and lifetime aggregates",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "balanceBdt": { "type": "number" },
+        "totalDepositedBdt": { "type": "number" },
+        "totalSpentBdt": { "type": "number" },
+        "totalRefundedBdt": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "balanceBdt", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable verified wallet ledger record & invoice metadata",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["deposit", "purchase", "refund"] },
+        "amountBdt": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "invoiceNumber": { "type": "string" },
+        "packageName": { "type": "string" },
+        "status": { "type": "string", "enum": ["verified", "pending", "failed", "refunded"] },
+        "description": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amountBdt", "status", "createdAt"]
+    },
+    "SmsPaymentOrder": {
+      "title": "SmsPaymentOrder",
+      "description": "User-initiated bKash/Nagad/Gateway payment verification request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "packageId": { "type": "string" },
+        "packageName": { "type": "string" },
+        "orderType": { "type": "string", "enum": ["package", "wallet_topup"] },
+        "amountBdt": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["bKash", "Nagad", "SSLCommerz", "Rocket"] },
+        "senderNumber": { "type": "string" },
+        "transactionId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "verified", "failed"] },
+        "invoiceNumber": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "orderType", "amountBdt", "paymentMethod", "senderNumber", "transactionId", "status", "createdAt", "updatedAt"]
+    },
+    "SmsRecipientConsent": {
+      "title": "SmsRecipientConsent",
+      "description": "Verified opt-in consent record for an SMS recipient",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "phoneNormalized": { "type": "string" },
+        "consented": { "type": "boolean" },
+        "consentSource": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "phoneNumber", "phoneNormalized", "consented", "createdAt", "updatedAt"]
+    },
+    "SmsSuppression": {
+      "title": "SmsSuppression",
+      "description": "Opt-out / STOP suppression list blocking future dispatches",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "phoneNormalized": { "type": "string" },
+        "reason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "phoneNormalized", "reason", "createdAt"]
+    },
+    "SmsCampaign": {
+      "title": "SmsCampaign",
+      "description": "Server-dispatched consented SMS campaign record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "mode": { "type": "string" },
+        "recipientCount": { "type": "integer" },
+        "messagePreview": { "type": "string" },
+        "status": { "type": "string", "enum": ["queued", "submitted", "completed", "failed", "partial"] },
+        "submittedCount": { "type": "integer" },
+        "deliveredCount": { "type": "integer" },
+        "failedCount": { "type": "integer" },
+        "providerCostBdt": { "type": "number" },
+        "providerName": { "type": "string" },
+        "errorReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "recipientCount", "status", "createdAt", "updatedAt"]
+    },
+    "SmsMessageLog": {
+      "title": "SmsMessageLog",
+      "description": "Individual recipient delivery report & status entry",
+      "type": "object",
+      "properties": {
+        "campaignId": { "type": "string" },
+        "userId": { "type": "string" },
+        "recipientPhone": { "type": "string" },
+        "status": { "type": "string", "enum": ["queued", "submitted", "delivered", "failed", "suppressed"] },
+        "providerMessageId": { "type": "string" },
+        "providerCostBdt": { "type": "number" },
+        "errorMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campaignId", "userId", "recipientPhone", "status", "createdAt", "updatedAt"]
+    },
+    "SmsAdminSettings": {
+      "title": "SmsAdminSettings",
+      "description": "Admin-only SMS gateway, anti-abuse limits, and merchant settings",
+      "type": "object",
+      "properties": {
+        "orderIntervalSeconds": { "type": "integer" },
+        "maxRecipientPer24h": { "type": "integer" },
+        "providerCostPerSmsBdt": { "type": "number" },
+        "providerName": { "type": "string" },
+        "senderId": { "type": "string" },
+        "functionsBaseUrl": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderIntervalSeconds", "updatedAt"]
     }
   },
   "firestore": {
@@ -674,6 +861,46 @@
     "/campus_notifications/{notifId}": {
       "schema": { "$ref": "#/entities/CampusNotification" },
       "description": "CampusBook activity notifications"
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/SmsPackage" },
+      "description": "Dynamic Admin-managed SMS subscription packages"
+    },
+    "/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/SmsSubscription" },
+      "description": "Server-controlled active user SMS subscriptions"
+    },
+    "/wallets/{userId}": {
+      "schema": { "$ref": "#/entities/SmsWallet" },
+      "description": "Server-controlled user BDT wallet balance"
+    },
+    "/transactions/{trxId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Verified wallet deposits, purchases, and refunds"
+    },
+    "/sms_payment_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/SmsPaymentOrder" },
+      "description": "Pending user payment verification submissions"
+    },
+    "/sms_consents/{consentId}": {
+      "schema": { "$ref": "#/entities/SmsRecipientConsent" },
+      "description": "Per-user opted-in consented SMS recipients"
+    },
+    "/sms_suppressions/{suppressionId}": {
+      "schema": { "$ref": "#/entities/SmsSuppression" },
+      "description": "Unsubscribed or suppressed SMS recipients"
+    },
+    "/sms_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/SmsCampaign" },
+      "description": "Server-dispatched consented SMS campaigns"
+    },
+    "/sms_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SmsMessageLog" },
+      "description": "Per-recipient SMS delivery logs and reports"
+    },
+    "/admin_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SmsAdminSettings" },
+      "description": "Admin-only SMS gateway and anti-abuse configuration"
     }
   }
 }

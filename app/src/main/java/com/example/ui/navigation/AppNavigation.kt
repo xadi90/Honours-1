@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Person
@@ -125,6 +126,7 @@ import com.example.data.catalog.UniversalFeatureSpec
 import com.example.data.catalog.UniversalSuperBrainCatalog
 import com.example.data.model.AnswerLength
 import com.example.data.model.AuthPolicyConfig
+import com.example.data.model.SmsHubTab
 import com.example.data.model.UiState
 import com.example.data.repository.AiRepository
 import com.example.data.repository.FirestoreCampusBookRepository
@@ -132,6 +134,7 @@ import com.example.data.repository.FirestoreChatRepository
 import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.FootballRepository
 import com.example.data.repository.LiveSportsRepository
+import com.example.data.repository.SmsPlatformRepository
 import com.example.data.repository.SuperAppRepository
 import com.example.data.repository.observeAuthPolicy
 import com.example.ui.components.LoadingStateBox
@@ -144,6 +147,7 @@ import com.example.ui.screens.admin.AdminDashboardScreen
 import com.example.ui.screens.admin.AdminPasswordScreen
 import com.example.ui.screens.admin.AdminPdfUploadScreen
 import com.example.ui.screens.admin.AdminReportScreen
+import com.example.ui.screens.admin.AdminSmsManagementScreen
 import com.example.ui.screens.ai.AiChatScreen
 import com.example.ui.screens.ai.AiLimitPurchaseSheet
 import com.example.ui.screens.ai.AiQuestionSolverScreen
@@ -181,6 +185,7 @@ import com.example.ui.screens.profile.BookmarkScreen
 import com.example.ui.screens.profile.PrivacyCenterScreen
 import com.example.ui.screens.profile.ProfileScreen
 import com.example.ui.screens.profile.SettingsScreen
+import com.example.ui.screens.sms.SmsPlatformHubShell
 import com.example.ui.screens.social.CampusBookScreen
 import com.example.ui.screens.career.JobCircularsScreen
 import com.example.ui.screens.tools.DailySuperToolsScreen
@@ -194,6 +199,7 @@ import com.example.ui.viewmodel.CampusBookViewModel
 import com.example.ui.viewmodel.ChatViewModel
 import com.example.ui.viewmodel.FootballViewModel
 import com.example.ui.viewmodel.MainViewModel
+import com.example.ui.viewmodel.SmsPlatformViewModel
 import com.example.ui.viewmodel.SuperAppViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -401,6 +407,17 @@ private fun MainAuthenticatedShell(
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 return SuperAppViewModel(superAppRepo, prefs, firestoreRepo, currentUserId) as T
+            }
+        }
+    )
+
+    val smsRepo = remember(appContext) { SmsPlatformRepository(appContext) }
+    val smsViewModel: SmsPlatformViewModel = viewModel(
+        key = "sms_$currentUserId",
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return SmsPlatformViewModel(smsRepo, currentUserId) as T
             }
         }
     )
@@ -822,6 +839,13 @@ private fun MainAuthenticatedShell(
                         icon = { Icon(Icons.Default.Forum, contentDescription = null) },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
+                    NavigationDrawerItem(
+                        label = { Text("SMS & Plans Hub") },
+                        selected = currentRoute?.startsWith("sms_platform_hub") == true,
+                        onClick = { scope.launch { drawerState.close() }; navController.navigate(AppRoutes.smsPlatformHub()) },
+                        icon = { Icon(Icons.Default.MarkEmailRead, contentDescription = null) },
+                        modifier = Modifier.padding(horizontal = 12.dp).testTag("drawer_sms_platform_item")
+                    )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                     NavigationDrawerItem(
                         label = { Text("Library & Offline Books") },
@@ -1043,7 +1067,8 @@ private fun MainAuthenticatedShell(
                             onFeatureClick = { spec -> dispatchUniversalFeature(spec) },
                             recentFeatureIds = recentUniversalIds,
                             onKeyboardLabClick = { navController.navigate(AppRoutes.PC_KEYBOARD_LAB) },
-                            onComputerSkillsClick = { navController.navigate(AppRoutes.COMPUTER_SKILLS) }
+                            onComputerSkillsClick = { navController.navigate(AppRoutes.COMPUTER_SKILLS) },
+                            onSmsPlatformClick = { navController.navigate(AppRoutes.smsPlatformHub()) }
                         )
                     }
 
@@ -1057,6 +1082,7 @@ private fun MainAuthenticatedShell(
                             onOpenFootballCenter = { navController.navigate(AppRoutes.FOOTBALL_CENTER) },
                             onOpenJobCirculars = { navController.navigate(AppRoutes.JOB_CIRCULARS) },
                             onOpenNewsAndGk = { navController.navigate(AppRoutes.NEWS_AND_GK) },
+                            onOpenSmsPlatform = { navController.navigate(AppRoutes.smsPlatformHub()) },
                             initialCategoryKey = exploreInitialCategory
                         )
                     }
@@ -2253,7 +2279,8 @@ private fun MainAuthenticatedShell(
                                 )
                             },
                             liveChannelsConfig = liveChannelsConfig,
-                            onSaveLiveChannelsConfig = { adminViewModel.saveLiveSportsChannels(it) }
+                            onSaveLiveChannelsConfig = { adminViewModel.saveLiveSportsChannels(it) },
+                            onNavigateSmsManagement = { navController.navigate(AppRoutes.ADMIN_SMS_MANAGEMENT) }
                         )
                     }
 
@@ -2366,6 +2393,40 @@ private fun MainAuthenticatedShell(
                                 },
                                 onDeleteModerator = { email -> adminViewModel.deleteCollegeModerator(email) }
                             )
+                        }
+                    }
+
+                    composable(
+                        route = AppRoutes.SMS_PLATFORM_HUB,
+                        arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = "SEND_SMS" })
+                    ) { backStackEntry ->
+                        val rawTab = backStackEntry.arguments?.getString("tab") ?: "SEND_SMS"
+                        val initialTab = SmsHubTab.entries.firstOrNull { it.name == rawTab } ?: SmsHubTab.SEND_SMS
+                        SmsPlatformHubShell(
+                            viewModel = smsViewModel,
+                            initialTab = initialTab,
+                            onBackClick = { navController.popBackStack() },
+                            onMenuClick = { scope.launch { drawerState.open() } },
+                            onOpenChat = { navController.navigate(AppRoutes.USER_CHAT_LIST) },
+                            onOpenProfile = { navigateTopTab(AppRoutes.PROFILE) }
+                        )
+                    }
+
+                    composable(AppRoutes.ADMIN_SMS_MANAGEMENT) {
+                        LaunchedEffect(isAdminAuthorized) {
+                            if (!isAdminAuthorized) {
+                                navController.popBackStack()
+                            }
+                        }
+                        if (isAdminAuthorized) {
+                            val usageSummary by adminViewModel.adminUsageSummary.collectAsStateWithLifecycle()
+                            AdminSmsManagementScreen(
+                                smsViewModel = smsViewModel,
+                                totalUsersCount = usageSummary.totalUsers,
+                                onBack = { navController.popBackStack() }
+                            )
+                        } else {
+                            LoadingStateBox("অ্যাডমিন অনুমোদন যাচাই হচ্ছে...")
                         }
                     }
                 }

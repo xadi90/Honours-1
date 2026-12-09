@@ -20,4 +20,7 @@
     <string name="system_status_offline">System Status: Offline</string>
     <string name="sujat_ali_college_title">সুজাত আলী অনার্স কলেজ, পিংনা</string>
     <string name="sujat_ali_college_subtitle">Sujat Ali Honours College, Pingna</string>
+    <string name="sms_notif_channel_name">SMS &amp; Subscription Alerts</string>
+    <string name="sms_notif_channel_desc">Package activation, expiry countdowns, verified payments, and campaign delivery reports</string>
+    <string name="sms_hub_title">SMS Hub &amp; Campaigns</string>
 </resources>

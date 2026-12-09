@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PersonAdd
@@ -375,7 +376,8 @@ fun AdminDashboardScreen(
     onSaveAppBranding: (AppBrandingConfig) -> Unit = {},
     onPublishFullAppUpdate: ((Int, String, String, String, Boolean, Boolean, Int, String, String, String) -> Unit)? = null,
     liveChannelsConfig: LiveSportsChannelsConfig = LiveSportsChannelsConfig(),
-    onSaveLiveChannelsConfig: (LiveSportsChannelsConfig) -> Unit = {}
+    onSaveLiveChannelsConfig: (LiveSportsChannelsConfig) -> Unit = {},
+    onNavigateSmsManagement: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -931,6 +933,13 @@ fun AdminDashboardScreen(
                                 "admin_nav_college_editor"
                             )
                         }
+                        AdminActionCard(
+                            "SMS ও প্যাকেজ প্ল্যাটফর্ম ম্যানেজার",
+                            Icons.Default.MarkEmailRead,
+                            onNavigateSmsManagement,
+                            Modifier.fillMaxWidth(),
+                            "admin_nav_sms_management"
+                        )
                         OutlinedButton(
                             onClick = onSeedCatalog,
                             modifier = Modifier

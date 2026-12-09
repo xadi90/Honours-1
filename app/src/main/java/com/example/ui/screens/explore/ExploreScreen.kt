@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
@@ -84,7 +85,8 @@ fun ExploreScreen(
     onOpenFootballCenter: () -> Unit,
     onOpenJobCirculars: () -> Unit,
     onOpenNewsAndGk: () -> Unit,
-    initialCategoryKey: String = "all"
+    initialCategoryKey: String = "all",
+    onOpenSmsPlatform: () -> Unit = {}
 ) {
     var selectedCategoryKey by remember(initialCategoryKey) {
         mutableStateOf(initialCategoryKey.ifBlank { "all" })
@@ -320,6 +322,7 @@ fun ExploreScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PortalActionChip("100+ Local Utility Hub", Icons.Default.Apps, onOpenSuperHub)
+                    PortalActionChip("SMS & Plans Hub", Icons.Default.MarkEmailRead, onOpenSmsPlatform)
                     PortalActionChip("Live Football Scores", Icons.Default.SportsSoccer, onOpenFootballCenter)
                     PortalActionChip("Job Circulars & CV", Icons.Default.Work, onOpenJobCirculars)
                     PortalActionChip("Live News & GK", Icons.Default.AutoAwesome, onOpenNewsAndGk)

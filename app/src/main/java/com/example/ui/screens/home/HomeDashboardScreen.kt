@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Newspaper
@@ -177,7 +178,8 @@ fun HomeDashboardScreen(
     onPrivacyCenterClick: () -> Unit = {},
     recentFeatureIds: List<String> = emptyList(),
     onKeyboardLabClick: () -> Unit = {},
-    onComputerSkillsClick: () -> Unit = {}
+    onComputerSkillsClick: () -> Unit = {},
+    onSmsPlatformClick: () -> Unit = {}
 ) {
     val userName = profile?.displayName?.takeIf { it.isNotBlank() } ?: "Explorer"
     val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
@@ -844,13 +846,26 @@ fun HomeDashboardScreen(
                         modifier = Modifier.weight(1f).testTag("home_user_chat_card")
                     )
                 }
-                PortalTileCard(
-                    title = collegeTitleBn,
-                    subtitle = collegeSubtitleEn,
-                    icon = Icons.Default.AccountBalance,
-                    onClick = onCollegePortalClick,
-                    modifier = Modifier.fillMaxWidth().testTag("home_sujat_ali_college_card")
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PortalTileCard(
+                        title = "SMS & Plans",
+                        subtitle = "Consent SMS campaigns & wallet",
+                        icon = Icons.Default.MarkEmailRead,
+                        badge = "PRO",
+                        onClick = onSmsPlatformClick,
+                        modifier = Modifier.weight(1f).testTag("home_sms_platform_card")
+                    )
+                    PortalTileCard(
+                        title = collegeTitleBn,
+                        subtitle = collegeSubtitleEn,
+                        icon = Icons.Default.AccountBalance,
+                        onClick = onCollegePortalClick,
+                        modifier = Modifier.weight(1f).testTag("home_sujat_ali_college_card")
+                    )
+                }
             }
         }
 
