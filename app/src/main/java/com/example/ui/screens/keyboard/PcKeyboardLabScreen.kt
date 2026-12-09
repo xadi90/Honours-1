@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shortcut
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -48,8 +50,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -142,10 +147,16 @@ fun PcKeyboardLabScreen(
     var lastPressedKeyCode by remember { mutableStateOf("") }
     var lastKeyWasError by remember { mutableStateOf(false) }
 
-    // Timed Speed Test state
-    var speedTestDurationSec by remember { mutableIntStateOf(30) }
-    var speedTestRemainingSec by remember { mutableIntStateOf(30) }
+    // Timed Speed Test state (1m default + 3m, 5m, 10m & Custom presets)
+    var speedTestDurationSec by remember { mutableIntStateOf(60) }
+    var speedTestRemainingSec by remember { mutableIntStateOf(60) }
     var speedTestRunning by remember { mutableStateOf(false) }
+    var showCustomDurationDialog by remember { mutableStateOf(false) }
+    var customDurationInput by remember { mutableStateOf("90") }
+
+    // Interactive Bangla Avro Phonetic Practice Lab state
+    var selectedBanglaDrillIdx by remember { mutableIntStateOf(0) }
+    var banglaRomanInput by remember { mutableStateOf("") }
 
     // Falling words game state
     var fallingWords by remember { mutableStateOf(listOf("code", "kotlin", "focus")) }
@@ -153,8 +164,16 @@ fun PcKeyboardLabScreen(
     var fallingScore by remember { mutableIntStateOf(0) }
 
     // Shortcut trainer state
+    var selectedShortcutCategory by remember { mutableStateOf("All") }
+    val filteredShortcuts = remember(selectedShortcutCategory) {
+        if (selectedShortcutCategory == "All") {
+            KeyboardLabEngine.shortcutChallenges
+        } else {
+            KeyboardLabEngine.shortcutChallenges.filter { it.category == selectedShortcutCategory }
+        }.ifEmpty { KeyboardLabEngine.shortcutChallenges }
+    }
     var shortcutIndex by remember { mutableIntStateOf(0) }
-    val currentShortcut: ShortcutChallenge = KeyboardLabEngine.shortcutChallenges[shortcutIndex % KeyboardLabEngine.shortcutChallenges.size]
+    val currentShortcut: ShortcutChallenge = filteredShortcuts[shortcutIndex % filteredShortcuts.size]
     var shortcutFeedback by remember { mutableStateOf<String?>(null) }
 
     // Speed test countdown loop
@@ -180,10 +199,11 @@ fun PcKeyboardLabScreen(
                     durationSec = speedTestDurationSec,
                     wordsTyped = typedInput.split(" ").count { it.isNotBlank() },
                     modeLabel = "${speedTestDurationSec}s Speed Test",
-                    missedChars = missedKeyMap
+                    missedChars = missedKeyMap,
+                    errorCount = errorKeystrokes
                 )
                 onSaveProgress(updated)
-                sessionCompletedBanner = "Speed Test Finished: $wpm WPM • $acc% Accuracy"
+                sessionCompletedBanner = "Speed Test Finished: $wpm WPM • $acc% Accuracy • $errorKeystrokes errors"
             }
         }
     }
@@ -231,10 +251,11 @@ fun PcKeyboardLabScreen(
             wordsTyped = targetPrompt.split(" ").count { it.isNotBlank() },
             modeLabel = modeLabel,
             missedChars = missedKeyMap,
-            completedLessonId = lessonId
+            completedLessonId = lessonId,
+            errorCount = errorKeystrokes
         )
         onSaveProgress(updated)
-        sessionCompletedBanner = "Completed! $wpm WPM • $cpm CPM • $acc% Accuracy"
+        sessionCompletedBanner = "Completed! $wpm WPM • $cpm CPM • $acc% Accuracy • $errorKeystrokes errors"
     }
 
     fun onVirtualKeyPressed(key: PcKeySpec) {
@@ -299,7 +320,7 @@ fun PcKeyboardLabScreen(
                 altActive = false
                 winActive = false
                 shiftActive = false
-                shortcutIndex = (shortcutIndex + 1) % KeyboardLabEngine.shortcutChallenges.size
+                shortcutIndex = (shortcutIndex + 1) % filteredShortcuts.size
             } else {
                 lastKeyWasError = true
                 shortcutFeedback = "Press ${currentShortcut.displayCombo} — tap ${currentShortcut.requiredModifier} first, then ${currentShortcut.targetKeyCode}"
@@ -531,17 +552,92 @@ fun PcKeyboardLabScreen(
                         }
                         item {
                             Button(onClick = onOpenComputerSkills, modifier = Modifier.fillMaxWidth()) {
-                                Text("Explore 20 Computer Skills Modules →")
+                                Text("Explore ${ComputerSkillsCatalog.modules.size} Computer Skills Modules →")
                             }
                         }
                     }
 
                     KeyboardLabTab.BANGLA -> {
+                        val activeBanglaDrill = KeyboardLabEngine.banglaPracticeDrills[
+                            selectedBanglaDrillIdx % KeyboardLabEngine.banglaPracticeDrills.size
+                        ]
+                        val transliteratedPreview = KeyboardLabEngine.transliterateAvroPhonetic(banglaRomanInput)
+                        val isExactDrillMatch = transliteratedPreview.trim() == activeBanglaDrill.second.trim()
+
                         item {
                             SoftGlassSurface(tinted = true, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        "Interactive Avro Phonetic Practice Lab",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        "Select a Bangla target phrase and type its Roman phonetic spelling below to see live Bangla Unicode conversion:",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(KeyboardLabEngine.banglaPracticeDrills.size) { idx ->
+                                            val drill = KeyboardLabEngine.banglaPracticeDrills[idx]
+                                            FilterChip(
+                                                selected = selectedBanglaDrillIdx == idx,
+                                                onClick = {
+                                                    selectedBanglaDrillIdx = idx
+                                                    banglaRomanInput = ""
+                                                },
+                                                label = { Text(drill.second, maxLines = 1) },
+                                                modifier = Modifier.testTag("bangla_drill_chip_$idx")
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text("Target Bangla: ${activeBanglaDrill.second}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            Text("Phonetic Hint: ${activeBanglaDrill.first}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = banglaRomanInput,
+                                        onValueChange = { banglaRomanInput = it },
+                                        label = { Text("Type phonetic Roman text (e.g. ami bangla)") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("bangla_avro_input")
+                                    )
+                                    Surface(
+                                        color = if (isExactDrillMatch) Emerald600.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, if (isExactDrillMatch) Emerald600 else MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = if (transliteratedPreview.isBlank()) "Live Bangla Preview: ..." else "Live Bangla Preview: $transliteratedPreview",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (isExactDrillMatch) Emerald600 else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.testTag("bangla_avro_preview")
+                                            )
+                                            if (isExactDrillMatch) {
+                                                Text("Perfect phonetic match!", style = MaterialTheme.typography.labelMedium, color = Emerald600, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            SoftGlassSurface(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Avro Phonetic Bengali Typing Guide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text("Type Bengali naturally using English phonetic keys on PC:", style = MaterialTheme.typography.bodySmall)
+                                    Text("Avro Phonetic Bengali Reference", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     KeyboardLabEngine.avroPhoneticExamples.forEach { (roman, bangla, note) ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -578,17 +674,27 @@ fun PcKeyboardLabScreen(
                                     modifier = Modifier.padding(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    // Live WPM/Acc HUD Row
+                                    // Live WPM / Acc / Errors HUD Row
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()).weight(1f)
+                                        ) {
                                             MinimalBadgeChip(text = "$liveWpm WPM")
                                             MinimalBadgeChip(text = "$liveAcc% Acc")
+                                            MinimalBadgeChip(
+                                                text = "$errorKeystrokes Err",
+                                                containerColor = if (errorKeystrokes > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                                contentColor = if (errorKeystrokes > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             if (activeTab == KeyboardLabTab.SPEED_TEST) {
-                                                MinimalBadgeChip(text = "${speedTestRemainingSec}s left")
+                                                val mm = speedTestRemainingSec / 60
+                                                val ss = speedTestRemainingSec % 60
+                                                MinimalBadgeChip(text = "%d:%02d".format(mm, ss))
                                             }
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -628,12 +734,13 @@ fun PcKeyboardLabScreen(
                                             }
                                         }
                                         KeyboardLabTab.SPEED_TEST -> {
-                                            Row(
+                                            LazyRow(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                listOf(15, 30, 60, 120, 300).forEach { sec ->
+                                                val presets = listOf(60, 180, 300, 600)
+                                                items(presets) { sec ->
                                                     FilterChip(
                                                         selected = speedTestDurationSec == sec,
                                                         onClick = {
@@ -642,7 +749,34 @@ fun PcKeyboardLabScreen(
                                                             speedTestRunning = false
                                                             resetDrill(KeyboardLabEngine.speedTestPromptForDuration(sec), null, null)
                                                         },
-                                                        label = { Text(if (sec >= 60) "${sec / 60}m" else "${sec}s") }
+                                                        label = { Text("${sec / 60}m") },
+                                                        modifier = Modifier.testTag("speed_test_duration_$sec")
+                                                    )
+                                                }
+                                                item {
+                                                    val isCustom = !presets.contains(speedTestDurationSec)
+                                                    FilterChip(
+                                                        selected = isCustom,
+                                                        onClick = { showCustomDurationDialog = true },
+                                                        label = {
+                                                            Text(if (isCustom) "Custom (${speedTestDurationSec}s)" else "Custom")
+                                                        },
+                                                        modifier = Modifier.testTag("speed_test_duration_custom")
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        KeyboardLabTab.SHORTCUTS -> {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                items(listOf("All", "Windows", "Browser", "Word", "Excel")) { cat ->
+                                                    FilterChip(
+                                                        selected = selectedShortcutCategory == cat,
+                                                        onClick = {
+                                                            selectedShortcutCategory = cat
+                                                            shortcutIndex = 0
+                                                            shortcutFeedback = null
+                                                        },
+                                                        label = { Text(cat) }
                                                     )
                                                 }
                                             }
@@ -677,7 +811,7 @@ fun PcKeyboardLabScreen(
                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
-                                                    text = "${currentShortcut.category} Shortcut (${shortcutIndex + 1}/${KeyboardLabEngine.shortcutChallenges.size})",
+                                                    text = "${currentShortcut.category} Shortcut (${(shortcutIndex % filteredShortcuts.size) + 1}/${filteredShortcuts.size}) • Mastered: ${progress.completedShortcutIds.size}/${KeyboardLabEngine.shortcutChallenges.size}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -837,6 +971,46 @@ fun PcKeyboardLabScreen(
                 )
             }
         }
+    }
+
+    if (showCustomDurationDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomDurationDialog = false },
+            title = { Text("Custom Speed Test Duration") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter duration in seconds (15 to 1800 seconds):", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = customDurationInput,
+                        onValueChange = { raw -> customDurationInput = raw.filter { it.isDigit() }.take(4) },
+                        label = { Text("Seconds") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth().testTag("custom_speed_duration_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = (customDurationInput.toIntOrNull() ?: 90).coerceIn(15, 1800)
+                        speedTestDurationSec = parsed
+                        speedTestRemainingSec = parsed
+                        speedTestRunning = false
+                        resetDrill(KeyboardLabEngine.speedTestPromptForDuration(parsed), null, null)
+                        showCustomDurationDialog = false
+                    },
+                    modifier = Modifier.testTag("custom_speed_duration_apply")
+                ) {
+                    Text("Start Custom")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDurationDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

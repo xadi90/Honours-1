@@ -24,7 +24,11 @@ data class AppUpdateInfo(
     val downloadUrl: String,
     val updateAvailable: Boolean,
     val sourceLabel: String,
-    val forceUpdate: Boolean = false
+    val forceUpdate: Boolean = false,
+    val minSupportedVersionCode: Int = 1,
+    val websiteApkUrl: String = "",
+    val playStoreUrl: String = "",
+    val sha256Checksum: String = ""
 )
 
 data class ApkLinkVerification(
@@ -38,8 +42,8 @@ object UpdateChecker {
     private const val GITHUB_RELEASES_API =
         "https://api.github.com/repos/xadi90/Honours-1/releases/latest"
     const val DEFAULT_RELEASE_APK_URL =
-        "https://github.com/xadi90/Honours-1/releases/latest/download/HonoursSolution.apk"
-    private const val OFFICIAL_WEBSITE_URL = "https://honours-solution.pages.dev"
+        "https://github.com/xadi90/Honours-1/releases/latest/download/Solucion.apk"
+    const val OFFICIAL_WEBSITE_URL = "https://honourssolution.com"
 
     private val client by lazy {
         OkHttpClient.Builder()
@@ -56,10 +60,24 @@ object UpdateChecker {
         remoteNotes: String? = null,
         remoteDownloadUrl: String? = null,
         remoteForceUpdate: Boolean = false,
-        remoteUpdateEnabled: Boolean = true
+        remoteUpdateEnabled: Boolean = true,
+        remoteMinSupportedVersionCode: Int? = null,
+        remoteWebsiteApkUrl: String? = null,
+        remotePlayStoreUrl: String? = null,
+        remoteSha256Checksum: String? = null
     ): AppUpdateInfo = withContext(Dispatchers.IO) {
         val currentCode = BuildConfig.VERSION_CODE
         val currentName = BuildConfig.VERSION_NAME
+        val safeMinSupported = (remoteMinSupportedVersionCode ?: 1).coerceAtLeast(1)
+        val cleanWebsiteApkUrl = remoteWebsiteApkUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let { AppSecurityGuard.sanitizeHttpsUrl(it) }
+            .orEmpty()
+        val cleanPlayStoreUrl = remotePlayStoreUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let { AppSecurityGuard.sanitizeHttpsUrl(it) }
+            .orEmpty()
+        val cleanChecksum = remoteSha256Checksum?.trim()?.take(128).orEmpty()
 
         if (!remoteUpdateEnabled) {
             return@withContext AppUpdateInfo(
@@ -69,18 +87,24 @@ object UpdateChecker {
                 latestVersionName = remoteVersionName?.takeIf { it.isNotBlank() } ?: currentName,
                 releaseNotes = "অ্যাডমিন প্যানেল থেকে অ্যাপ আপডেট ফিচার সাময়িকভাবে বন্ধ রাখা হয়েছে।",
                 downloadUrl = remoteDownloadUrl?.let { AppSecurityGuard.sanitizeHttpsUrl(it) }
-                    ?: OFFICIAL_WEBSITE_URL,
+                    ?: cleanWebsiteApkUrl.ifBlank { OFFICIAL_WEBSITE_URL },
                 updateAvailable = false,
                 sourceLabel = "Admin Controlled (Disabled)",
-                forceUpdate = false
+                forceUpdate = false,
+                minSupportedVersionCode = safeMinSupported,
+                websiteApkUrl = cleanWebsiteApkUrl,
+                playStoreUrl = cleanPlayStoreUrl,
+                sha256Checksum = cleanChecksum
             )
         }
 
         // 1. Prefer Firestore-managed version_info when populated by Admin (instant push)
         if (remoteVersionCode != null && remoteVersionCode > 0 && !remoteVersionName.isNullOrBlank()) {
             val url = remoteDownloadUrl?.let { AppSecurityGuard.sanitizeHttpsUrl(it) }
-                ?: DEFAULT_RELEASE_APK_URL
-            val isNewer = remoteVersionCode > currentCode ||
+                ?: cleanWebsiteApkUrl.ifBlank { DEFAULT_RELEASE_APK_URL }
+            val belowMinSupported = safeMinSupported > 1 && currentCode < safeMinSupported
+            val isNewer = belowMinSupported ||
+                remoteVersionCode > currentCode ||
                 compareSemanticVersions(remoteVersionName, currentName) > 0
             return@withContext AppUpdateInfo(
                 currentVersionCode = currentCode,
@@ -91,7 +115,11 @@ object UpdateChecker {
                 downloadUrl = url,
                 updateAvailable = isNewer,
                 sourceLabel = "Official Solución Server",
-                forceUpdate = remoteForceUpdate && isNewer
+                forceUpdate = (remoteForceUpdate || belowMinSupported) && isNewer,
+                minSupportedVersionCode = safeMinSupported,
+                websiteApkUrl = cleanWebsiteApkUrl,
+                playStoreUrl = cleanPlayStoreUrl,
+                sha256Checksum = cleanChecksum
             )
         }
 
@@ -120,17 +148,22 @@ object UpdateChecker {
                         }
                     }
                     val notes = json.optString("body", "Latest stable build from GitHub Releases.")
-                    val isNewer = compareSemanticVersions(tagName, currentName) > 0
+                    val belowMinSupported = safeMinSupported > 1 && currentCode < safeMinSupported
+                    val isNewer = belowMinSupported || compareSemanticVersions(tagName, currentName) > 0
                     return@withContext AppUpdateInfo(
                         currentVersionCode = currentCode,
                         currentVersionName = currentName,
                         latestVersionCode = if (isNewer) currentCode + 1 else currentCode,
                         latestVersionName = tagName,
                         releaseNotes = notes,
-                        downloadUrl = directApkUrl.ifBlank { htmlUrl },
+                        downloadUrl = directApkUrl.ifBlank { cleanWebsiteApkUrl.ifBlank { htmlUrl } },
                         updateAvailable = isNewer,
                         sourceLabel = "GitHub Releases",
-                        forceUpdate = false
+                        forceUpdate = (remoteForceUpdate || belowMinSupported) && isNewer,
+                        minSupportedVersionCode = safeMinSupported,
+                        websiteApkUrl = cleanWebsiteApkUrl.ifBlank { OFFICIAL_WEBSITE_URL },
+                        playStoreUrl = cleanPlayStoreUrl,
+                        sha256Checksum = cleanChecksum
                     )
                 }
             }
@@ -143,10 +176,14 @@ object UpdateChecker {
             latestVersionCode = currentCode,
             latestVersionName = currentName,
             releaseNotes = "You are running the latest installed version.",
-            downloadUrl = OFFICIAL_WEBSITE_URL,
+            downloadUrl = cleanWebsiteApkUrl.ifBlank { OFFICIAL_WEBSITE_URL },
             updateAvailable = false,
             sourceLabel = "Installed Build",
-            forceUpdate = false
+            forceUpdate = false,
+            minSupportedVersionCode = safeMinSupported,
+            websiteApkUrl = cleanWebsiteApkUrl.ifBlank { OFFICIAL_WEBSITE_URL },
+            playStoreUrl = cleanPlayStoreUrl,
+            sha256Checksum = cleanChecksum
         )
     }
 

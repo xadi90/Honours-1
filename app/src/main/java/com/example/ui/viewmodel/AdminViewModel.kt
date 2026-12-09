@@ -853,7 +853,11 @@ class AdminViewModel(
         downloadUrl: String,
         releaseNotes: String,
         forceUpdate: Boolean,
-        updateEnabled: Boolean = true
+        updateEnabled: Boolean = true,
+        minSupportedVersionCode: Int = 1,
+        websiteApkUrl: String = "",
+        playStoreUrl: String = "",
+        sha256Checksum: String = ""
     ) {
         viewModelScope.launch {
             firestoreRepo.saveAppVersionInfo(
@@ -862,7 +866,11 @@ class AdminViewModel(
                 downloadUrl = downloadUrl,
                 releaseNotes = releaseNotes,
                 forceUpdate = forceUpdate,
-                updateEnabled = updateEnabled
+                updateEnabled = updateEnabled,
+                minSupportedVersionCode = minSupportedVersionCode,
+                websiteApkUrl = websiteApkUrl,
+                playStoreUrl = playStoreUrl,
+                sha256Checksum = sha256Checksum
             ).onSuccess {
                 _adminToast.value = if (updateEnabled) {
                     "সকল ব্যবহারকারীর কাছে v$versionName অটো-আপডেট পুশ করা হয়েছে!"

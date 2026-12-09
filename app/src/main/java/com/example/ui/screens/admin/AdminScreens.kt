@@ -371,7 +371,8 @@ fun AdminDashboardScreen(
     onSaveAdminMember: (String, String, String, Boolean) -> Unit = { _, _, _, _ -> },
     onDeleteAdminMember: (String) -> Unit = {},
     appBranding: AppBrandingConfig = AppBrandingConfig(),
-    onSaveAppBranding: (AppBrandingConfig) -> Unit = {}
+    onSaveAppBranding: (AppBrandingConfig) -> Unit = {},
+    onPublishFullAppUpdate: ((Int, String, String, String, Boolean, Boolean, Int, String, String, String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -382,6 +383,10 @@ fun AdminDashboardScreen(
     val savedNotes = (appVersionInfo["releaseNotes"] as? String).orEmpty()
     val savedForce = appVersionInfo["forceUpdate"] as? Boolean ?: false
     val savedUpdateEnabled = appVersionInfo["updateEnabled"] as? Boolean ?: true
+    val savedMinSupportedCode = ((appVersionInfo["minSupportedVersionCode"] as? Number)?.toInt() ?: 1).coerceAtLeast(1)
+    val savedWebsiteApkUrl = (appVersionInfo["websiteApkUrl"] as? String).orEmpty()
+    val savedPlayStoreUrl = (appVersionInfo["playStoreUrl"] as? String).orEmpty()
+    val savedSha256Checksum = (appVersionInfo["sha256Checksum"] as? String).orEmpty()
 
     var updateCodeInput by remember(savedCode) { mutableStateOf(savedCode.toString()) }
     var updateNameInput by remember(savedName) { mutableStateOf(savedName) }
@@ -389,6 +394,10 @@ fun AdminDashboardScreen(
     var updateNotesInput by remember(savedNotes) { mutableStateOf(savedNotes) }
     var forceUpdateInput by remember(savedForce) { mutableStateOf(savedForce) }
     var updateEnabledInput by remember(savedUpdateEnabled) { mutableStateOf(savedUpdateEnabled) }
+    var updateMinCodeInput by remember(savedMinSupportedCode) { mutableStateOf(savedMinSupportedCode.toString()) }
+    var updateWebsiteApkInput by remember(savedWebsiteApkUrl) { mutableStateOf(savedWebsiteApkUrl) }
+    var updatePlayStoreInput by remember(savedPlayStoreUrl) { mutableStateOf(savedPlayStoreUrl) }
+    var updateSha256Input by remember(savedSha256Checksum) { mutableStateOf(savedSha256Checksum) }
 
     var modelName by remember(remoteConfig.modelName) { mutableStateOf(remoteConfig.modelName) }
     var sysInstructions by remember(remoteConfig.systemInstructions) { mutableStateOf(remoteConfig.systemInstructions) }
@@ -1388,6 +1397,39 @@ fun AdminDashboardScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("admin_update_url_input")
                         )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = updateMinCodeInput,
+                                onValueChange = { updateMinCodeInput = it.filter(Char::isDigit) },
+                                label = { Text("Min Supported Code") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f).testTag("admin_update_min_supported_input")
+                            )
+                            OutlinedTextField(
+                                value = updateSha256Input,
+                                onValueChange = { updateSha256Input = it },
+                                label = { Text("SHA-256 Checksum (ঐচ্ছিক)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.6f).testTag("admin_update_sha256_input")
+                            )
+                        }
+                        OutlinedTextField(
+                            value = updateWebsiteApkInput,
+                            onValueChange = { updateWebsiteApkInput = it },
+                            label = { Text("Official Website APK URL (honourssolution.com, ঐচ্ছিক)") },
+                            placeholder = { Text("https://honourssolution.com/downloads/Solucion.apk") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_update_website_apk_input")
+                        )
+                        OutlinedTextField(
+                            value = updatePlayStoreInput,
+                            onValueChange = { updatePlayStoreInput = it },
+                            label = { Text("Google Play Store URL (ঐচ্ছিক)") },
+                            placeholder = { Text("https://play.google.com/store/apps/details?id=...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("admin_update_play_store_input")
+                        )
                         OutlinedTextField(
                             value = updateNotesInput,
                             onValueChange = { updateNotesInput = it },
@@ -1403,7 +1445,7 @@ fun AdminDashboardScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("বাধ্যতামূলক আপডেট (Force Update)", style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "চালু করলে আপডেট না করা পর্যন্ত ডায়ালগ বন্ধ করা যাবে না।",
+                                    text = "চালু করলে বা বর্তমান ভার্সন Min Supported-এর নিচে থাকলে ডায়ালগ বন্ধ করা যাবে না।",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1453,14 +1495,31 @@ fun AdminDashboardScreen(
                             Button(
                                 onClick = {
                                     val code = updateCodeInput.toIntOrNull() ?: (currentAppCode + 1)
-                                    onPublishAppUpdate(
-                                        code,
-                                        updateNameInput,
-                                        updateUrlInput,
-                                        updateNotesInput,
-                                        forceUpdateInput,
-                                        updateEnabledInput
-                                    )
+                                    val minCode = (updateMinCodeInput.toIntOrNull() ?: 1).coerceAtLeast(1)
+                                    val fullCallback = onPublishFullAppUpdate
+                                    if (fullCallback != null) {
+                                        fullCallback(
+                                            code,
+                                            updateNameInput,
+                                            updateUrlInput,
+                                            updateNotesInput,
+                                            forceUpdateInput,
+                                            updateEnabledInput,
+                                            minCode,
+                                            updateWebsiteApkInput,
+                                            updatePlayStoreInput,
+                                            updateSha256Input
+                                        )
+                                    } else {
+                                        onPublishAppUpdate(
+                                            code,
+                                            updateNameInput,
+                                            updateUrlInput,
+                                            updateNotesInput,
+                                            forceUpdateInput,
+                                            updateEnabledInput
+                                        )
+                                    }
                                 },
                                 modifier = Modifier
                                     .weight(1.4f)

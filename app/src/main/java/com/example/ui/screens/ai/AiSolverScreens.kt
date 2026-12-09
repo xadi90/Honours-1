@@ -174,7 +174,9 @@ fun AiQuestionSolverScreen(
         onOpenAiChat()
     },
     onStopGeneration: () -> Unit = {},
-    onEditAndResend: (message: AiMessage, newText: String, mode: AiAssistantMode) -> Unit = { _, _, _ -> }
+    onEditAndResend: (message: AiMessage, newText: String, mode: AiAssistantMode) -> Unit = { _, _, _ -> },
+    onDeleteMessage: (AiMessage) -> Unit = {},
+    onRegenerateMessage: ((assistantMessage: AiMessage, userPrompt: String, mode: AiAssistantMode) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -217,7 +219,9 @@ fun AiQuestionSolverScreen(
             onSendMessage = onSendConversationalMessage,
             onStopGeneration = onStopGeneration,
             onEditAndResend = onEditAndResend,
-            onOpenBuyLimit = onOpenBuyLimit
+            onOpenBuyLimit = onOpenBuyLimit,
+            onDeleteMessage = onDeleteMessage,
+            onRegenerateMessage = onRegenerateMessage
         )
         return
     }
@@ -941,7 +945,9 @@ fun AiChatScreen(
     onRemoveDocument: (String) -> Unit = {},
     onSendConversationalMessage: ((prompt: String, mode: AiAssistantMode) -> Unit)? = null,
     onStopGeneration: () -> Unit = {},
-    onEditAndResend: (message: AiMessage, newText: String, mode: AiAssistantMode) -> Unit = { _, _, _ -> }
+    onEditAndResend: (message: AiMessage, newText: String, mode: AiAssistantMode) -> Unit = { _, _, _ -> },
+    onDeleteMessage: (AiMessage) -> Unit = {},
+    onRegenerateMessage: ((assistantMessage: AiMessage, userPrompt: String, mode: AiAssistantMode) -> Unit)? = null
 ) {
     AiConversationalWorkspace(
         conversations = conversations,
@@ -985,7 +991,9 @@ fun AiChatScreen(
         },
         onStopGeneration = onStopGeneration,
         onEditAndResend = onEditAndResend,
-        onOpenBuyLimit = onOpenBuyLimit
+        onOpenBuyLimit = onOpenBuyLimit,
+        onDeleteMessage = onDeleteMessage,
+        onRegenerateMessage = onRegenerateMessage
     )
 }
 

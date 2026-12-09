@@ -1,4 +1,4 @@
-name: Build & Release Android APK
+name: Build & Release Solución APK + AAB
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build-release:
     runs-on: ubuntu-latest
 
     steps:
@@ -42,30 +42,43 @@ jobs:
             "$SDKMANAGER" --sdk_root="$SDK_DIR" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
           fi
 
-      - name: Restore Keystore
+      - name: Restore Keystores (Release Upload Key or Debug Fallback)
         shell: bash
         env:
           DEBUG_KEYSTORE_BASE64_SECRET: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_BASE64_SECRET: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD_SECRET: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD_SECRET: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -s debug.keystore.base64 ]; then
             tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64."
           elif [ -n "$DEBUG_KEYSTORE_BASE64_SECRET" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64_SECRET" | tr -d '[:space:]' | base64 -d > debug.keystore || rm -f debug.keystore
-            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
           else
             PREV_KS_COMMIT=$(git log -n 1 --diff-filter=AM --format=%H -- debug.keystore.base64 || true)
             if [ -n "$PREV_KS_COMMIT" ]; then
               git show "${PREV_KS_COMMIT}:debug.keystore.base64" | tr -d '[:space:]' | base64 -d > debug.keystore || rm -f debug.keystore
-              echo "Restored debug.keystore from git history commit ${PREV_KS_COMMIT}."
-            else
-              echo "::warning::debug.keystore.base64 missing! Generating fallback debug.keystore (Google Sign-In SHA-1 may not match Firebase)."
             fi
           fi
           if [ ! -s debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+
+          if [ -n "$RELEASE_KEYSTORE_BASE64_SECRET" ] && [ -n "$STORE_PASSWORD_SECRET" ] && [ -n "$KEY_PASSWORD_SECRET" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64_SECRET" | tr -d '[:space:]' | base64 -d > upload-ci.jks
+            echo "USING_PRODUCTION_UPLOAD_KEY=true" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD_EFFECTIVE=$STORE_PASSWORD_SECRET" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD_EFFECTIVE=$KEY_PASSWORD_SECRET" >> "$GITHUB_ENV"
+            echo "Restored production upload keystore from RELEASE_KEYSTORE_BASE64 secret."
+          else
+            cp debug.keystore upload-ci.jks
+            keytool -changealias -alias androiddebugkey -destalias upload -keystore upload-ci.jks -storepass android -keypass android
+            echo "USING_PRODUCTION_UPLOAD_KEY=false" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD_EFFECTIVE=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD_EFFECTIVE=android" >> "$GITHUB_ENV"
+            echo "::warning::RELEASE_KEYSTORE_BASE64 not set; signing CI build with debug-derived upload keystore."
+          fi
 
       - name: Verify or Restore google-services.json
         shell: bash
@@ -76,93 +89,102 @@ jobs:
           if [ ! -s app/google-services.json ]; then
             if [ -n "$GOOGLE_SERVICES_JSON" ]; then
               printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
-              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
             elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
               printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
-              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
             else
               PREV_GS_COMMIT=$(git log -n 1 --diff-filter=AM --format=%H -- app/google-services.json || true)
               if [ -n "$PREV_GS_COMMIT" ]; then
                 git show "${PREV_GS_COMMIT}:app/google-services.json" > app/google-services.json || rm -f app/google-services.json
-                echo "Restored app/google-services.json from git history commit ${PREV_GS_COMMIT}."
               fi
             fi
           fi
           if [ ! -s app/google-services.json ]; then
-            echo "::error::Missing app/google-services.json! Upload app/google-services.json to app/ on GitHub OR set GOOGLE_SERVICES_JSON in GitHub Repository Secrets."
+            echo "::error::Missing app/google-services.json! Add it to repo or set GOOGLE_SERVICES_JSON secret."
             exit 1
           fi
-          if ! python3 -m json.tool app/google-services.json > /dev/null 2>&1; then
-            echo "::error::app/google-services.json is not valid JSON. Check GOOGLE_SERVICES_JSON secret formatting."
-            exit 1
-          fi
+          python3 -m json.tool app/google-services.json > /dev/null
           if grep -q "remixed-project-id" app/google-services.json; then
             echo "::error::app/google-services.json contains placeholder remixed-project-id."
             exit 1
           fi
-          echo "Verified app/google-services.json is present and valid."
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
 
-      - name: Build Honours Solution APK
+      - name: Build Solución Release APK & Play Store AAB
         shell: bash
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/upload-ci.jks
-          STORE_PASSWORD: android
-          KEY_PASSWORD: android
+          STORE_PASSWORD: ${{ env.STORE_PASSWORD_EFFECTIVE }}
+          KEY_PASSWORD: ${{ env.KEY_PASSWORD_EFFECTIVE }}
         run: |
           set -euo pipefail
           CI_VERSION_CODE=$((GITHUB_RUN_NUMBER + 10))
           CI_VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
           echo "Building versionCode=${CI_VERSION_CODE}, versionName=${CI_VERSION_NAME}"
-          cp debug.keystore upload-ci.jks
-          keytool -changealias -alias androiddebugkey -destalias upload -keystore upload-ci.jks -storepass android -keypass android
-          gradle assembleRelease -PversionCode="${CI_VERSION_CODE}" -PversionName="${CI_VERSION_NAME}" --no-daemon --stacktrace
-          mkdir -p release-apk
+          gradle assembleRelease bundleRelease -PversionCode="${CI_VERSION_CODE}" -PversionName="${CI_VERSION_NAME}" --no-daemon --stacktrace
+
+          mkdir -p release-artifacts
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS_DIR=$(find "$SDK_DIR/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
           if [ -z "$BUILD_TOOLS_DIR" ] || [ ! -x "$BUILD_TOOLS_DIR/zipalign" ] || [ ! -x "$BUILD_TOOLS_DIR/apksigner" ]; then
             echo "::error::Android build-tools zipalign/apksigner missing; refusing to publish unverified APK."
             exit 1
           fi
-          cp app/build/outputs/apk/release/app-release.apk release-apk/HonoursSolution-unsigned.apk
-          zip -d release-apk/HonoursSolution-unsigned.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" >/dev/null 2>&1 || true
-          "$BUILD_TOOLS_DIR/zipalign" -P 16 -f 4 release-apk/HonoursSolution-unsigned.apk release-apk/HonoursSolution-aligned.apk
+
+          cp app/build/outputs/apk/release/app-release.apk release-artifacts/Solucion-unsigned.apk
+          zip -d release-artifacts/Solucion-unsigned.apk "META-INF/*.SF" "META-INF/*.RSA" "META-INF/*.DSA" "META-INF/*.EC" "META-INF/MANIFEST.MF" >/dev/null 2>&1 || true
+          "$BUILD_TOOLS_DIR/zipalign" -P 16 -f 4 release-artifacts/Solucion-unsigned.apk release-artifacts/Solucion-aligned.apk
           "$BUILD_TOOLS_DIR/apksigner" sign \
             --ks upload-ci.jks \
             --ks-key-alias upload \
-            --ks-pass pass:android \
-            --key-pass pass:android \
+            --ks-pass "pass:${STORE_PASSWORD}" \
+            --key-pass "pass:${KEY_PASSWORD}" \
             --v1-signing-enabled true \
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --min-sdk-version 21 \
-            --out release-apk/HonoursSolution.apk \
-            release-apk/HonoursSolution-aligned.apk
-          rm -f release-apk/HonoursSolution-unsigned.apk release-apk/HonoursSolution-aligned.apk release-apk/HonoursSolution.apk.idsig
-          "$BUILD_TOOLS_DIR/zipalign" -c -P 16 -v 4 release-apk/HonoursSolution.apk | tail -n 5
-          "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 21 --verbose release-apk/HonoursSolution.apk | grep -E "Verifies|Verified using|Signer #1"
-          "$BUILD_TOOLS_DIR/aapt2" dump badging release-apk/HonoursSolution.apk | head -n 5
-          ls -lh release-apk/HonoursSolution.apk
+            --out release-artifacts/Solucion.apk \
+            release-artifacts/Solucion-aligned.apk
+          rm -f release-artifacts/Solucion-unsigned.apk release-artifacts/Solucion-aligned.apk release-artifacts/Solucion.apk.idsig
+
+          "$BUILD_TOOLS_DIR/zipalign" -c -P 16 -v 4 release-artifacts/Solucion.apk | tail -n 5
+          "$BUILD_TOOLS_DIR/apksigner" verify --min-sdk-version 21 --verbose release-artifacts/Solucion.apk | grep -E "Verifies|Verified using|Signer #1"
+          "$BUILD_TOOLS_DIR/aapt2" dump badging release-artifacts/Solucion.apk | head -n 5
+
+          cp app/build/outputs/bundle/release/app-release.aab release-artifacts/Solucion.aab
+          (cd release-artifacts && sha256sum Solucion.apk Solucion.aab > checksums-sha256.txt)
+          APK_SHA=$(awk '/Solucion\.apk/{print $1}' release-artifacts/checksums-sha256.txt)
+          echo "APK_SHA256=$APK_SHA" >> "$GITHUB_ENV"
+          cat release-artifacts/checksums-sha256.txt
+          ls -lh release-artifacts/
           rm -f upload-ci.jks
 
-      - name: Upload APK Artifact
+      - name: Upload APK, AAB & Checksums Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HonoursSolution-APK
-          path: release-apk/HonoursSolution.apk
+          name: Solucion-Release-Artifacts
+          path: |
+            release-artifacts/Solucion.apk
+            release-artifacts/Solucion.aab
+            release-artifacts/checksums-sha256.txt
 
-      - name: Publish APK to GitHub Releases
+      - name: Publish Release to GitHub Releases
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Honours Solution v1.0.${{ github.run_number }}
+          name: Solución v1.0.${{ github.run_number }}
           body: |
-            Automated build of **Honours Solution** (National University, Bangladesh).
-            Direct APK Download: `HonoursSolution.apk`
+            Automated build of **Solución — AI Super Brain** (`com.aistudio.honourssolution.kqxmzn`).
+
+            - **Direct Android APK:** `Solucion.apk`
+            - **Google Play Store App Bundle:** `Solucion.aab`
+            - **APK SHA-256:** `${{ env.APK_SHA256 }}`
+            - **Official Portal:** https://honourssolution.com
           make_latest: true
           files: |
-            release-apk/HonoursSolution.apk
+            release-artifacts/Solucion.apk
+            release-artifacts/Solucion.aab
+            release-artifacts/checksums-sha256.txt

@@ -432,6 +432,126 @@ class AiViewModel(
         }
     }
 
+    fun deleteConversationMessage(message: AiMessage) {
+        val convId = _activeConversationId.value ?: return
+        if (message.id.isBlank()) return
+        viewModelScope.launch {
+            firestoreRepo.deleteConversationMessage(currentUserId, convId, message.id)
+                .onSuccess { _statusBanner.value = "Message deleted." }
+                .onFailure { _statusBanner.value = it.toUserFriendlyFirestoreMessage("Failed to delete message.") }
+        }
+    }
+
+    fun buildConversationMarkdown(title: String, messages: List<AiMessage>): String = buildString {
+        appendLine("# ${title.ifBlank { "Solución AI Conversation" }}")
+        appendLine()
+        messages.forEach { msg ->
+            val speaker = if (msg.role == "user") "## User" else "## Solución AI"
+            appendLine(speaker)
+            appendLine(msg.text)
+            appendLine()
+        }
+    }
+
+    fun exportConversationFile(context: Context, title: String, messages: List<AiMessage>, extension: String = "md"): Result<File> {
+        return try {
+            val exportDir = File(context.cacheDir, "shared_chats").apply { mkdirs() }
+            val safeName = title.lowercase()
+                .replace(Regex("[^a-z0-9]+"), "_")
+                .trim('_')
+                .ifBlank { "solucion_ai_chat" }
+                .take(40)
+            val file = File(exportDir, "${safeName}_${System.currentTimeMillis()}.$extension")
+            val contentText = if (extension == "txt") {
+                messages.joinToString("\n\n---\n\n") { msg ->
+                    val roleLabel = if (msg.role == "user") "USER:" else "SOLUCIÓN AI:"
+                    "$roleLabel\n${msg.text}"
+                }
+            } else {
+                buildConversationMarkdown(title, messages)
+            }
+            file.writeText(contentText, Charsets.UTF_8)
+            Result.success(file)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun regenerateAssistantReply(
+        assistantMessage: AiMessage,
+        userPromptText: String,
+        assistantMode: AiAssistantMode,
+        responseStyle: AiResponseStyle,
+        preferredModelId: String,
+        customInstructions: String,
+        memoryContext: String,
+        remoteConfig: AiRemoteConfig
+    ) {
+        val convId = _activeConversationId.value ?: return
+        val cleanPrompt = userPromptText.trim()
+        if (cleanPrompt.isBlank() || _isChatStreaming.value) return
+        if (remoteConfig.maintenanceMode) {
+            _chatError.value = remoteConfig.maintenanceMessage.ifBlank { "AI service is currently under maintenance." }
+            return
+        }
+        val quota = aiQuotaState.value
+        if (quota.remainingCredits <= 0L) {
+            _chatError.value = "আপনার ফ্রী ${quota.freeLimit}টি AI লিমিট শেষ হয়ে গেছে। নতুন লিমিট কিনুন।"
+            _showBuyLimitPrompt.value = true
+            return
+        }
+
+        val messages = activeMessages.value
+        val targetIndex = messages.indexOfFirst { it.id == assistantMessage.id }
+        val priorHistory = if (targetIndex > 0) {
+            val preceding = messages.take(targetIndex)
+            val lastUserIdx = preceding.indexOfLast { it.role == "user" }
+            if (lastUserIdx >= 0) preceding.take(lastUserIdx) else preceding
+        } else {
+            emptyList()
+        }
+
+        activeChatJob?.cancel()
+        activeChatJob = viewModelScope.launch {
+            _chatError.value = null
+            _isChatStreaming.value = true
+            _streamingChatText.value = ""
+            try {
+                if (assistantMessage.id.isNotBlank()) {
+                    firestoreRepo.deleteConversationMessage(currentUserId, convId, assistantMessage.id)
+                }
+                var finalReply = ""
+                aiRepo.streamConversationalChatResponse(
+                    userPrompt = cleanPrompt,
+                    history = priorHistory,
+                    assistantMode = assistantMode,
+                    responseStyle = responseStyle,
+                    preferredModelId = preferredModelId,
+                    customInstructions = customInstructions,
+                    memoryContext = memoryContext,
+                    documentContext = "",
+                    bitmaps = emptyList(),
+                    remoteConfig = remoteConfig
+                ).collect { accumulated ->
+                    finalReply = accumulated
+                    _streamingChatText.value = accumulated
+                }
+                if (finalReply.isNotBlank()) {
+                    firestoreRepo.appendConversationMessage(convId, "model", finalReply)
+                    firestoreRepo.consumeAiCredit(currentUserId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Regenerate failed", e)
+                _chatError.value = e.localizedMessage ?: "AI response failed. Check internet connection."
+            } finally {
+                _streamingChatText.value = ""
+                _isChatStreaming.value = false
+            }
+        }
+    }
+
     fun editAndResendMessage(
         message: AiMessage,
         newPromptText: String,

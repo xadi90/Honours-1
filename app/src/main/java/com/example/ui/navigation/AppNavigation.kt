@@ -395,11 +395,11 @@ private fun MainAuthenticatedShell(
 
     val superAppRepo = remember { SuperAppRepository() }
     val superAppViewModel: SuperAppViewModel = viewModel(
-        key = "super_app_tools",
+        key = "super_app_tools_$currentUserId",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return SuperAppViewModel(superAppRepo, prefs) as T
+                return SuperAppViewModel(superAppRepo, prefs, firestoreRepo, currentUserId) as T
             }
         }
     )
@@ -469,6 +469,11 @@ private fun MainAuthenticatedShell(
     val mutedMemoryConvIds by superAppViewModel.mutedMemoryConversationIds.collectAsStateWithLifecycle()
     val keyboardProgress by superAppViewModel.keyboardProgress.collectAsStateWithLifecycle()
     val completedComputerSkills by superAppViewModel.completedComputerSkills.collectAsStateWithLifecycle()
+    val notifStudyReminders by superAppViewModel.notifStudyReminders.collectAsStateWithLifecycle()
+    val notifJobAlerts by superAppViewModel.notifJobAlerts.collectAsStateWithLifecycle()
+    val notifAppUpdates by superAppViewModel.notifAppUpdates.collectAsStateWithLifecycle()
+    val cloudLearningSyncEnabled by superAppViewModel.cloudLearningSyncEnabled.collectAsStateWithLifecycle()
+    val cloudSyncStatus by superAppViewModel.cloudSyncStatus.collectAsStateWithLifecycle()
     val favoriteUniversalIds by superAppViewModel.favoriteUniversalFeatureIds.collectAsStateWithLifecycle()
     val recentUniversalIds by superAppViewModel.recentUniversalFeatureIds.collectAsStateWithLifecycle()
 
@@ -1334,6 +1339,19 @@ private fun MainAuthenticatedShell(
                                     memoryContext = memorySnapshot,
                                     remoteConfig = aiRemoteConfig
                                 )
+                            },
+                            onDeleteMessage = { msg -> aiViewModel.deleteConversationMessage(msg) },
+                            onRegenerateMessage = { assistantMsg, userPrompt, mode ->
+                                aiViewModel.regenerateAssistantReply(
+                                    assistantMessage = assistantMsg,
+                                    userPromptText = userPrompt,
+                                    assistantMode = mode,
+                                    responseStyle = aiResponseStyle,
+                                    preferredModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                                    customInstructions = aiCustomInstructions,
+                                    memoryContext = memorySnapshot,
+                                    remoteConfig = aiRemoteConfig
+                                )
                             }
                         )
                     }
@@ -1439,6 +1457,19 @@ private fun MainAuthenticatedShell(
                                 aiViewModel.editAndResendMessage(
                                     message = msg,
                                     newPromptText = newText,
+                                    assistantMode = mode,
+                                    responseStyle = aiResponseStyle,
+                                    preferredModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
+                                    customInstructions = aiCustomInstructions,
+                                    memoryContext = memorySnapshot,
+                                    remoteConfig = aiRemoteConfig
+                                )
+                            },
+                            onDeleteMessage = { msg -> aiViewModel.deleteConversationMessage(msg) },
+                            onRegenerateMessage = { assistantMsg, userPrompt, mode ->
+                                aiViewModel.regenerateAssistantReply(
+                                    assistantMessage = assistantMsg,
+                                    userPromptText = userPrompt,
                                     assistantMode = mode,
                                     responseStyle = aiResponseStyle,
                                     preferredModelId = if (aiRemoteConfig.allowUserModelSwitch) selectedAiModelId else aiRemoteConfig.modelName,
@@ -1707,7 +1738,16 @@ private fun MainAuthenticatedShell(
                             aiQuotaState = aiQuotaState,
                             onOpenBuyLimit = { aiViewModel.requestOpenBuyLimit() },
                             appBranding = appBranding,
-                            onOpenPrivacyCenter = { navController.navigate(AppRoutes.PRIVACY_CENTER) }
+                            onOpenPrivacyCenter = { navController.navigate(AppRoutes.PRIVACY_CENTER) },
+                            keyboardProgress = keyboardProgress,
+                            completedSkillsCount = completedComputerSkills.size,
+                            conversationsCount = conversations.size,
+                            cloudSyncEnabled = cloudLearningSyncEnabled,
+                            cloudSyncStatus = cloudSyncStatus,
+                            onSyncLearningNow = { superAppViewModel.syncLearningProgressNow() },
+                            onOpenAiChats = { navigateTopTab(AppRoutes.AI_SOLVER) },
+                            onOpenKeyboardLab = { navController.navigate(AppRoutes.PC_KEYBOARD_LAB) },
+                            onOpenComputerSkills = { navController.navigate(AppRoutes.COMPUTER_SKILLS) }
                         )
                     }
 
@@ -1720,7 +1760,15 @@ private fun MainAuthenticatedShell(
                             onThemeModeChange = { mainViewModel.setThemeMode(it) },
                             onLanguageChange = { mainViewModel.setLanguagePref(it) },
                             onCheckUpdates = { mainViewModel.checkForAppUpdates() },
-                            onOpenPrivacyCenter = { navController.navigate(AppRoutes.PRIVACY_CENTER) }
+                            onOpenPrivacyCenter = { navController.navigate(AppRoutes.PRIVACY_CENTER) },
+                            notifStudyReminders = notifStudyReminders,
+                            notifJobAlerts = notifJobAlerts,
+                            notifAppUpdates = notifAppUpdates,
+                            cloudSyncEnabled = cloudLearningSyncEnabled,
+                            onToggleNotifStudyReminders = { superAppViewModel.setNotifStudyReminders(it) },
+                            onToggleNotifJobAlerts = { superAppViewModel.setNotifJobAlerts(it) },
+                            onToggleNotifAppUpdates = { superAppViewModel.setNotifAppUpdates(it) },
+                            onToggleCloudSync = { superAppViewModel.setCloudLearningSyncEnabled(it) }
                         )
                     }
 
@@ -1948,7 +1996,9 @@ private fun MainAuthenticatedShell(
                             onToggleComplete = { skillId -> superAppViewModel.toggleComputerSkillCompleted(skillId) },
                             onOpenKeyboardLab = { navController.navigate(AppRoutes.PC_KEYBOARD_LAB) },
                             onAskAiTopic = { prompt -> navigateToAiSolverWithPrompt(prompt) },
-                            onBackClick = { navController.popBackStack() }
+                            onBackClick = { navController.popBackStack() },
+                            learnerName = userProfile?.displayName?.takeIf { it.isNotBlank() } ?: "Solución Learner",
+                            bestWpm = keyboardProgress.bestWpm
                         )
                     }
 
@@ -2179,7 +2229,21 @@ private fun MainAuthenticatedShell(
                                 adminViewModel.deleteAdminMember(email)
                             },
                             appBranding = appBranding,
-                            onSaveAppBranding = { adminViewModel.saveAppBranding(it) }
+                            onSaveAppBranding = { adminViewModel.saveAppBranding(it) },
+                            onPublishFullAppUpdate = { code, name, url, notes, force, enabled, minCode, webUrl, playUrl, sha ->
+                                adminViewModel.publishAppVersionUpdate(
+                                    versionCode = code,
+                                    versionName = name,
+                                    downloadUrl = url,
+                                    releaseNotes = notes,
+                                    forceUpdate = force,
+                                    updateEnabled = enabled,
+                                    minSupportedVersionCode = minCode,
+                                    websiteApkUrl = webUrl,
+                                    playStoreUrl = playUrl,
+                                    sha256Checksum = sha
+                                )
+                            }
                         )
                     }
 
@@ -2348,21 +2412,41 @@ private fun MainAuthenticatedShell(
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        if (liveUpdatePrompt.sha256Checksum.isNotBlank()) {
+                            Text(
+                                text = "SHA-256: ${liveUpdatePrompt.sha256Checksum}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(
                             text = "টিপস: আপডেট বাটনে চাপলে সরাসরি Downloads ফোল্ডারে সেভ হবে। Xiaomi/MIUI ফোনে 'packageInfo is null (33)' দেখালে File Manager > Download থেকে APK ইনস্টল করুন বা Settings > Apps > Package Installer > Clear Data দিন।",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (liveUpdatePrompt.playStoreUrl.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    UpdateChecker.openApkDownloadExternally(
+                                        context = context,
+                                        url = liveUpdatePrompt.playStoreUrl
+                                    )
+                                },
+                                modifier = Modifier.testTag("auto_update_play_store_button")
+                            ) {
+                                Text("Google Play Store দিয়ে আপডেট করুন")
+                            }
+                        }
                         TextButton(
                             onClick = {
                                 UpdateChecker.openApkDownloadExternally(
                                     context = context,
-                                    url = liveUpdatePrompt.downloadUrl
+                                    url = liveUpdatePrompt.websiteApkUrl.ifBlank { liveUpdatePrompt.downloadUrl }
                                 )
                             },
                             modifier = Modifier.testTag("auto_update_chrome_fallback_button")
                         ) {
-                            Text("অথবা Chrome ব্রাউজার দিয়ে খুলুন")
+                            Text("অথবা Chrome / অফিসিয়াল ওয়েবসাইটে খুলুন")
                         }
                     }
                 },

@@ -158,7 +158,9 @@ fun AiConversationalWorkspace(
     onSendMessage: (prompt: String, mode: AiAssistantMode) -> Unit,
     onStopGeneration: () -> Unit,
     onEditAndResend: (message: AiMessage, newText: String, mode: AiAssistantMode) -> Unit,
-    onOpenBuyLimit: () -> Unit
+    onOpenBuyLimit: () -> Unit,
+    onDeleteMessage: (AiMessage) -> Unit = {},
+    onRegenerateMessage: ((assistantMessage: AiMessage, userPrompt: String, mode: AiAssistantMode) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -168,6 +170,7 @@ fun AiConversationalWorkspace(
     var inputText by remember(initialPrompt) { mutableStateOf(initialPrompt) }
     var selectedMode by remember { mutableStateOf(AiAssistantMode.GENERAL_ASSISTANT) }
     var showModelMenu by remember { mutableStateOf(false) }
+    var showExportMenu by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showPreferencesSheet by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<AiMessage?>(null) }
@@ -357,6 +360,75 @@ fun AiConversationalWorkspace(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (activeMessages.isNotEmpty()) {
+                                Box {
+                                    IconButton(
+                                        onClick = { showExportMenu = true },
+                                        modifier = Modifier.testTag("ai_export_chat_button")
+                                    ) {
+                                        Icon(Icons.Default.Share, contentDescription = "Export conversation")
+                                    }
+                                    DropdownMenu(
+                                        expanded = showExportMenu,
+                                        onDismissRequest = { showExportMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Export as Markdown (.md)") },
+                                            onClick = {
+                                                showExportMenu = false
+                                                val title = conversations.firstOrNull { it.id == activeConversationId }?.title
+                                                    ?: "Solución AI Chat"
+                                                val md = buildString {
+                                                    appendLine("# $title")
+                                                    appendLine()
+                                                    activeMessages.forEach { m ->
+                                                        appendLine(if (m.role == "user") "## User" else "## Solución AI")
+                                                        appendLine(m.text)
+                                                        appendLine()
+                                                    }
+                                                }
+                                                runCatching {
+                                                    val dir = File(context.cacheDir, "shared_chats").apply { mkdirs() }
+                                                    val file = File(dir, "solucion_chat_${System.currentTimeMillis()}.md")
+                                                    file.writeText(md, Charsets.UTF_8)
+                                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/markdown"
+                                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                                        putExtra(Intent.EXTRA_SUBJECT, title)
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    context.startActivity(Intent.createChooser(intent, "Export Chat Markdown"))
+                                                }.onFailure {
+                                                    val fallback = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_TEXT, md)
+                                                    }
+                                                    context.startActivity(Intent.createChooser(fallback, "Share Chat"))
+                                                }
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Share as Plain Text (.txt)") },
+                                            onClick = {
+                                                showExportMenu = false
+                                                val title = conversations.firstOrNull { it.id == activeConversationId }?.title
+                                                    ?: "Solución AI Chat"
+                                                val plain = activeMessages.joinToString("\n\n---\n\n") { m ->
+                                                    val who = if (m.role == "user") "USER:" else "SOLUCIÓN AI:"
+                                                    "$who\n${m.text}"
+                                                }
+                                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_SUBJECT, title)
+                                                    putExtra(Intent.EXTRA_TEXT, plain)
+                                                }
+                                                context.startActivity(Intent.createChooser(intent, "Share Chat Text"))
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                             IconButton(
                                 onClick = { onSelectConversation(null) },
                                 modifier = Modifier.testTag("ai_new_chat_button")
@@ -544,16 +616,26 @@ fun AiConversationalWorkspace(
                                 )
                             }
                             if (!isStreaming) {
-                                TextButton(
-                                    onClick = {
-                                        editingMessage = msg
-                                        editingText = msg.text
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit & resend", modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Edit", style = MaterialTheme.typography.labelSmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            editingMessage = msg
+                                            editingText = msg.text
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) {
+                                        Icon(Icons.Default.Edit, contentDescription = "Edit & resend", modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Edit", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    if (msg.id.isNotBlank()) {
+                                        TextButton(
+                                            onClick = { onDeleteMessage(msg) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete message", modifier = Modifier.size(14.dp))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -620,12 +702,26 @@ fun AiConversationalWorkspace(
                                 if (prevUserMsg != null && isOnline && !isStreaming) {
                                     IconButton(
                                         onClick = {
-                                            onSendMessage(prevUserMsg.text, selectedMode)
+                                            if (onRegenerateMessage != null) {
+                                                onRegenerateMessage(msg, prevUserMsg.text, selectedMode)
+                                            } else {
+                                                onSendMessage(prevUserMsg.text, selectedMode)
+                                            }
                                         }
                                     ) {
                                         Icon(
                                             Icons.Default.Refresh,
                                             contentDescription = "Regenerate reply",
+                                            modifier = Modifier.size(17.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (!isStreaming && msg.id.isNotBlank()) {
+                                    IconButton(onClick = { onDeleteMessage(msg) }) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Delete message",
                                             modifier = Modifier.size(17.dp),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

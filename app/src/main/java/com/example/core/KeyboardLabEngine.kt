@@ -87,7 +87,8 @@ data class TypingTestRecord(
     val cpm: Int,
     val accuracyPercent: Int,
     val durationSec: Int,
-    val modeLabel: String
+    val modeLabel: String,
+    val errorCount: Int = 0
 )
 
 data class KeyboardLabProgress(
@@ -341,16 +342,126 @@ object KeyboardLabEngine {
         ShortcutChallenge("sc_close_tab", "Browser", "Close Current Tab", "Hold Ctrl and press W to close the active tab", "CTRL", "W", "Ctrl + W"),
         ShortcutChallenge("sc_bold", "Word", "Bold Selected Text", "Hold Ctrl and press B inside Word or Docs", "CTRL", "B", "Ctrl + B"),
         ShortcutChallenge("sc_italic", "Word", "Italicize Text", "Hold Ctrl and press I in documents", "CTRL", "I", "Ctrl + I"),
-        ShortcutChallenge("sc_underline", "Word", "Underline Text", "Hold Ctrl and press U in Word", "CTRL", "U", "Ctrl + U")
+        ShortcutChallenge("sc_underline", "Word", "Underline Text", "Hold Ctrl and press U in Word", "CTRL", "U", "Ctrl + U"),
+        ShortcutChallenge("sc_excel_date", "Excel", "Insert Today's Date", "Hold Ctrl and press ; in Excel to stamp today's date", "CTRL", ";", "Ctrl + ;"),
+        ShortcutChallenge("sc_excel_fill_down", "Excel", "Fill Formula Down", "Hold Ctrl and press D in Excel to copy top cell down", "CTRL", "D", "Ctrl + D"),
+        ShortcutChallenge("sc_excel_format", "Excel", "Open Format Cells", "Hold Ctrl and press 1 in Excel for number/currency formats", "CTRL", "1", "Ctrl + 1")
     )
 
     val avroPhoneticExamples: List<Triple<String, String, String>> = listOf(
         Triple("ami", "আমি", "Phonetic vowels & consonants map naturally"),
-        Triple("bangladesh", "বাংলাদেশ", "Combined conjuncts (ngl -> ঙ্গ/ংল) automatically form"),
+        Triple("bangla", "বাংলা", "Type 'ng' for ং / ঙ and 'a' for কার"),
         Triple("shikkha", "শিক্ষা", "Double consonant triggers jukto-borno cleanly"),
         Triple("proyojon", "প্রয়োজন", "'pr' blends প + র-ফলা seamlessly"),
         Triple("dhonnobad", "ধন্যবাদ", "'dh' maps to ধ, 'nn' maps to ন্ন")
     )
+
+    val banglaPracticeDrills: List<Pair<String, String>> = listOf(
+        "ami bangla bhalobashi" to "আমি বাংলা ভালোবাসি",
+        "amar shonar bangla" to "আমার সোনার বাংলা",
+        "shikkha jatiyo unnoyon" to "শিক্ষা জাতীয় উন্নয়ন",
+        "dhonnobad bondhu" to "ধন্যবাদ বন্ধু",
+        "solucion ai super app" to "সলিউশন এআই সুপার অ্যাপ"
+    )
+
+    fun transliterateAvroPhonetic(roman: String): String {
+        if (roman.isBlank()) return ""
+        val knownWords = mapOf(
+            "ami" to "আমি",
+            "amar" to "আমার",
+            "tumi" to "তুমি",
+            "tomar" to "তোমার",
+            "bangla" to "বাংলা",
+            "bangladesh" to "বাংলাদেশ",
+            "bhalobashi" to "ভালোবাসি",
+            "valobashi" to "ভালোবাসি",
+            "shonar" to "সোনার",
+            "sonar" to "সোনার",
+            "shikkha" to "শিক্ষা",
+            "jatiyo" to "জাতীয়",
+            "unnoyon" to "উন্নয়ন",
+            "proyojon" to "প্রয়োজন",
+            "dhonnobad" to "ধন্যবাদ",
+            "bondhu" to "বন্ধু",
+            "kemon" to "কেমন",
+            "acho" to "আছো",
+            "aso" to "আছো",
+            "bhalo" to "ভালো",
+            "valo" to "ভালো",
+            "boi" to "বই",
+            "computer" to "কম্পিউটার",
+            "keyboard" to "কীবোর্ড",
+            "solucion" to "সলিউশন",
+            "ai" to "এআই",
+            "super" to "সুপার",
+            "app" to "অ্যাপ"
+        )
+        val exactTokens = roman.split(" ")
+        return exactTokens.joinToString(" ") { rawToken ->
+            val lower = rawToken.lowercase()
+            knownWords[lower] ?: fallbackPhoneticWord(lower)
+        }
+    }
+
+    private fun fallbackPhoneticWord(word: String): String {
+        if (word.isEmpty()) return ""
+        val sb = StringBuilder()
+        var i = 0
+        val multiConsonants = listOf(
+            "sh" to "শ", "ch" to "চ", "kh" to "খ", "gh" to "ঘ",
+            "th" to "থ", "dh" to "ধ", "ph" to "ফ", "bh" to "ভ",
+            "ng" to "ং", "jh" to "ঝ"
+        )
+        val singleConsonants = mapOf(
+            'k' to "ক", 'g' to "গ", 'c' to "চ", 'j' to "জ", 't' to "ত",
+            'd' to "দ", 'n' to "ন", 'p' to "প", 'f' to "ফ", 'b' to "ব",
+            'v' to "ভ", 'm' to "ম", 'y' to "য", 'r' to "র", 'l' to "ল",
+            's' to "স", 'h' to "হ", 'w' to "ও"
+        )
+        val independentVowels = mapOf(
+            'a' to "আ", 'i' to "ই", 'u' to "উ", 'e' to "এ", 'o' to "ও"
+        )
+        val vowelSigns = mapOf(
+            'a' to "া", 'i' to "ি", 'u' to "ু", 'e' to "ে", 'o' to "ো"
+        )
+        var afterConsonant = false
+        while (i < word.length) {
+            val matchedMulti = multiConsonants.firstOrNull { (k, _) ->
+                word.startsWith(k, startIndex = i)
+            }
+            if (matchedMulti != null) {
+                sb.append(matchedMulti.second)
+                i += matchedMulti.first.length
+                afterConsonant = true
+                continue
+            }
+            if (word.startsWith("oo", i)) {
+                sb.append(if (afterConsonant) "ূ" else "ঊ")
+                i += 2
+                afterConsonant = false
+                continue
+            }
+            val ch = word[i]
+            val cons = singleConsonants[ch]
+            if (cons != null) {
+                sb.append(cons)
+                afterConsonant = true
+                i++
+                continue
+            }
+            val vSign = if (afterConsonant) vowelSigns[ch] else independentVowels[ch]
+            if (vSign != null) {
+                sb.append(vSign)
+                afterConsonant = false
+                i++
+                continue
+            }
+            sb.append(ch)
+            afterConsonant = false
+            i++
+        }
+        return sb.toString()
+    }
 
     val mobileVsPcDifferences: List<Pair<String, String>> = listOf(
         "Thumb typing vs 10-finger Home Row" to "On PC, your thumbs only tap Spacebar while index, middle, ring, and pinky fingers stay anchored on ASDF and JKL;.",
@@ -360,10 +471,10 @@ object KeyboardLabEngine {
     )
 
     fun speedTestPromptForDuration(durationSec: Int): String = when {
-        durationSec <= 15 -> "The quick brown fox jumps over the lazy dog while coding clean apps in Kotlin."
         durationSec <= 30 -> "Productivity grows rapidly when you keep your eyes on the screen and let muscle memory guide each finger back to the home row keys."
-        durationSec <= 60 -> "Modern digital work relies on confident computer typing. Whether writing emails, building software, analyzing Excel formulas, or drafting proposals, accurate touch typing saves hours every single week."
-        else -> "Mastering a desktop computer starts with understanding both hardware layout and rhythmic finger placement. Keep your wrists neutral, anchor your index fingers on F and J, and prioritize ninety-eight percent accuracy before chasing raw speed. Consistent ten-minute drills transform beginners into effortless communicators."
+        durationSec <= 90 -> "Modern digital work relies on confident computer typing. Whether writing emails, building software, analyzing Excel formulas, or drafting proposals, accurate touch typing saves hours every single week."
+        durationSec <= 240 -> "Mastering a desktop computer starts with understanding both hardware layout and rhythmic finger placement. Keep your wrists neutral, anchor your index fingers on F and J, and prioritize ninety-eight percent accuracy before chasing raw speed. Consistent practice transforms beginners into calm, fluent digital creators."
+        else -> "Consistent desktop typing skill multiplies your output across every profession: programming, academic writing, office administration, and research. Anchor both hands gently over the home row keys ASDF and JKL;, maintain steady breathing, avoid looking down at the physical keys, and strike each character with even rhythm. Even five to ten minutes of daily structured practice builds lifelong muscle memory, eliminates repetitive backspace corrections, and raises both accuracy and speed sustainably."
     }
 
     fun gamePromptForMode(mode: TypingGameMode): String = when (mode) {
@@ -414,7 +525,8 @@ object KeyboardLabEngine {
         modeLabel: String,
         missedChars: Map<String, Int>,
         completedLessonId: String? = null,
-        completedShortcutId: String? = null
+        completedShortcutId: String? = null,
+        errorCount: Int = missedChars.values.sum()
     ): KeyboardLabProgress {
         val newTotalSessions = current.totalSessions + 1
         val newAvgWpm = if (newTotalSessions == 1) wpm else ((current.avgWpm * current.totalSessions) + wpm) / newTotalSessions
@@ -437,7 +549,8 @@ object KeyboardLabEngine {
                 cpm = cpm,
                 accuracyPercent = accuracyPercent,
                 durationSec = durationSec,
-                modeLabel = modeLabel
+                modeLabel = modeLabel,
+                errorCount = errorCount
             )
         ) + current.history).take(30)
 
@@ -478,6 +591,7 @@ object KeyboardLabEngine {
                         put("accuracyPercent", rec.accuracyPercent)
                         put("durationSec", rec.durationSec)
                         put("modeLabel", rec.modeLabel)
+                        put("errorCount", rec.errorCount)
                     }
                 )
             }
@@ -517,7 +631,8 @@ object KeyboardLabEngine {
                             cpm = item.optInt("cpm", 0),
                             accuracyPercent = item.optInt("accuracyPercent", 0),
                             durationSec = item.optInt("durationSec", 0),
-                            modeLabel = item.optString("modeLabel", "")
+                            modeLabel = item.optString("modeLabel", ""),
+                            errorCount = item.optInt("errorCount", 0)
                         )
                     )
                 }

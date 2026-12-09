@@ -247,8 +247,22 @@ data class DeveloperProfileConfig(
     val bio: String = "Solución — One App. Unlimited Intelligence. A universal AI platform built for everyday productivity, business, creativity, writing, research, career growth, personal life management, and learning.",
     val phone: String = "01878864913",
     val email: String = "xadiahmed23@gmail.com",
-    val websiteUrl: String = "https://honours-solution.pages.dev",
-    val websiteLabel: String = "Official Website (Cloudflare Pages)"
+    val websiteUrl: String = "https://honourssolution.com",
+    val websiteLabel: String = "Official Website (honourssolution.com)"
+)
+
+@Keep
+@IgnoreExtraProperties
+data class LearningProgressSummary(
+    val userId: String = "",
+    val bestWpm: Int = 0,
+    val avgAccuracy: Int = 0,
+    val totalTypingSessions: Int = 0,
+    val totalWordsTyped: Int = 0,
+    val completedLessonCount: Int = 0,
+    val streakDays: Int = 1,
+    val completedSkillIds: List<String> = emptyList(),
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 @Keep

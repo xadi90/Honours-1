@@ -2122,6 +2122,78 @@ test("Mother Admin governance: appoint/toggle/delete admins, immutable Mother Ad
   await assertSucceeds(motherDb.collection("admin_members").doc(CO_ADMIN_EMAIL).delete());
 });
 
+test("Cloud learning progress sync & extended app version info rules enforce owner isolation and HTTPS safety", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_ver_test", {
+    email: ADMIN_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
 
+  // Alice can write & read her own learning_progress summary
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("learning_progress").doc("summary").set({
+      userId: ALICE_UID,
+      bestWpm: 54,
+      avgAccuracy: 96,
+      totalTypingSessions: 8,
+      completedComputerSkillsCount: 15,
+      completedSkillIds: ["cs_basics", "cs_windows_os"],
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("learning_progress").doc("summary").get()
+  );
 
+  // Bob cannot read or overwrite Alice's learning progress, nor spoof userId
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("learning_progress").doc("summary").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("learning_progress").doc("summary").set({
+      userId: ALICE_UID,
+      bestWpm: 999,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("learning_progress").doc("summary").set({
+      userId: BOB_UID,
+      bestWpm: 10,
+      updatedAt: now,
+    })
+  );
 
+  // Admin can write extended version_info fields with HTTPS URLs; http:// is rejected
+  await assertSucceeds(
+    adminDb.collection("app_settings").doc("version_info").set({
+      versionCode: 45,
+      versionName: "1.0.45",
+      downloadUrl: "https://github.com/xadi90/Honours-1/releases/latest/download/Solucion.apk",
+      minSupportedVersionCode: 10,
+      websiteApkUrl: "https://honourssolution.com/downloads/Solucion.apk",
+      playStoreUrl: "https://play.google.com/store/apps/details?id=com.aistudio.honourssolution.kqxmzn",
+      sha256Checksum: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      forceUpdate: false,
+      updateEnabled: true,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    adminDb.collection("app_settings").doc("version_info").set({
+      versionCode: 46,
+      versionName: "1.0.46",
+      downloadUrl: "https://honourssolution.com/Solucion.apk",
+      websiteApkUrl: "http://insecure.example.com/Solucion.apk",
+      updatedAt: now,
+    })
+  );
+});

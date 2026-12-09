@@ -247,6 +247,10 @@ class MainViewModel(
                     val remoteUrl = versionMap["downloadUrl"] as? String
                     val remoteForce = versionMap["forceUpdate"] as? Boolean ?: false
                     val remoteEnabled = versionMap["updateEnabled"] as? Boolean ?: true
+                    val remoteMinCode = (versionMap["minSupportedVersionCode"] as? Number)?.toInt()
+                    val remoteWebsiteApk = versionMap["websiteApkUrl"] as? String
+                    val remotePlayUrl = versionMap["playStoreUrl"] as? String
+                    val remoteSha256 = versionMap["sha256Checksum"] as? String
                     runCatching {
                         UpdateChecker.checkForUpdates(
                             remoteVersionCode = remoteCode,
@@ -254,7 +258,11 @@ class MainViewModel(
                             remoteNotes = remoteNotes,
                             remoteDownloadUrl = remoteUrl,
                             remoteForceUpdate = remoteForce,
-                            remoteUpdateEnabled = remoteEnabled
+                            remoteUpdateEnabled = remoteEnabled,
+                            remoteMinSupportedVersionCode = remoteMinCode,
+                            remoteWebsiteApkUrl = remoteWebsiteApk,
+                            remotePlayStoreUrl = remotePlayUrl,
+                            remoteSha256Checksum = remoteSha256
                         )
                     }.onSuccess { info ->
                         _updateState.value = UiState.Success(info)
@@ -525,13 +533,21 @@ class MainViewModel(
                 val remoteUrl = versionMap["downloadUrl"] as? String
                 val remoteForce = versionMap["forceUpdate"] as? Boolean ?: false
                 val remoteEnabled = versionMap["updateEnabled"] as? Boolean ?: true
+                val remoteMinCode = (versionMap["minSupportedVersionCode"] as? Number)?.toInt()
+                val remoteWebsiteApk = versionMap["websiteApkUrl"] as? String
+                val remotePlayUrl = versionMap["playStoreUrl"] as? String
+                val remoteSha256 = versionMap["sha256Checksum"] as? String
                 val info = UpdateChecker.checkForUpdates(
                     remoteVersionCode = remoteCode,
                     remoteVersionName = remoteName,
                     remoteNotes = remoteNotes,
                     remoteDownloadUrl = remoteUrl,
                     remoteForceUpdate = remoteForce,
-                    remoteUpdateEnabled = remoteEnabled
+                    remoteUpdateEnabled = remoteEnabled,
+                    remoteMinSupportedVersionCode = remoteMinCode,
+                    remoteWebsiteApkUrl = remoteWebsiteApk,
+                    remotePlayStoreUrl = remotePlayUrl,
+                    remoteSha256Checksum = remoteSha256
                 )
                 _updateState.value = UiState.Success(info)
                 if (remoteEnabled && info.updateAvailable) {

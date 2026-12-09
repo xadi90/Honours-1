@@ -65,6 +65,10 @@ class PreferencesManager(private val context: Context) {
         val AI_MUTED_MEMORY_CONVS = stringSetPreferencesKey("ai_muted_memory_convs")
         val KEYBOARD_PROGRESS_JSON = stringPreferencesKey("keyboard_progress_json")
         val COMPLETED_COMPUTER_SKILLS = stringSetPreferencesKey("completed_computer_skills")
+        val NOTIF_STUDY_REMINDERS = booleanPreferencesKey("notif_study_reminders")
+        val NOTIF_JOB_ALERTS = booleanPreferencesKey("notif_job_alerts")
+        val NOTIF_APP_UPDATES = booleanPreferencesKey("notif_app_updates")
+        val CLOUD_LEARNING_SYNC_ENABLED = booleanPreferencesKey("cloud_learning_sync_enabled")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -191,6 +195,22 @@ class PreferencesManager(private val context: Context) {
 
     val completedComputerSkills: Flow<Set<String>> = context.dataStore.data.map { prefs ->
         prefs[Keys.COMPLETED_COMPUTER_SKILLS] ?: emptySet()
+    }
+
+    val notifStudyReminders: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.NOTIF_STUDY_REMINDERS] ?: true
+    }
+
+    val notifJobAlerts: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.NOTIF_JOB_ALERTS] ?: true
+    }
+
+    val notifAppUpdates: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.NOTIF_APP_UPDATES] ?: true
+    }
+
+    val cloudLearningSyncEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.CLOUD_LEARNING_SYNC_ENABLED] ?: true
     }
 
     val adminLockoutState: Flow<AdminLockoutState> = context.dataStore.data.map { prefs ->
@@ -567,6 +587,31 @@ class PreferencesManager(private val context: Context) {
             if (shouldAdd) current.add(clean) else current.remove(clean)
             prefs[Keys.COMPLETED_COMPUTER_SKILLS] = current
         }
+    }
+
+    suspend fun mergeCompletedComputerSkills(extraSkillIds: Collection<String>) {
+        if (extraSkillIds.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.COMPLETED_COMPUTER_SKILLS] ?: emptySet()).toMutableSet()
+            extraSkillIds.map { it.trim() }.filter { it.isNotBlank() }.forEach { current.add(it) }
+            prefs[Keys.COMPLETED_COMPUTER_SKILLS] = current
+        }
+    }
+
+    suspend fun setNotifStudyReminders(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIF_STUDY_REMINDERS] = enabled }
+    }
+
+    suspend fun setNotifJobAlerts(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIF_JOB_ALERTS] = enabled }
+    }
+
+    suspend fun setNotifAppUpdates(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.NOTIF_APP_UPDATES] = enabled }
+    }
+
+    suspend fun setCloudLearningSyncEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.CLOUD_LEARNING_SYNC_ENABLED] = enabled }
     }
 
     suspend fun clearAllLocalWorkspaceData() {

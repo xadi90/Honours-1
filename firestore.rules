@@ -184,6 +184,18 @@ service cloud.firestore {
         isValidTimestamp(data.createdAt);
     }
 
+    function isValidLearningProgress(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+        (!('bestWpm' in data) || (data.bestWpm is int && data.bestWpm >= 0 && data.bestWpm <= 350)) &&
+        (!('avgAccuracy' in data) || (data.avgAccuracy is int && data.avgAccuracy >= 0 && data.avgAccuracy <= 100)) &&
+        (!('totalTypingSessions' in data) || (data.totalTypingSessions is int && data.totalTypingSessions >= 0 && data.totalTypingSessions <= 100000)) &&
+        (!('totalWordsTyped' in data) || (data.totalWordsTyped is int && data.totalWordsTyped >= 0 && data.totalWordsTyped <= 10000000)) &&
+        (!('completedLessonCount' in data) || (data.completedLessonCount is int && data.completedLessonCount >= 0 && data.completedLessonCount <= 200)) &&
+        (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000)) &&
+        (!('completedSkillIds' in data) || (data.completedSkillIds is list && data.completedSkillIds.size() <= 100)) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
     function isValidDepartment(data) {
       return isBoundedString(data.nameBn, 1, 120) &&
         isBoundedString(data.nameEn, 1, 120) &&
@@ -718,6 +730,16 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(resultId) && isOwner(userId);
       }
+
+      match /learning_progress/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          isValidId(userId) && isValidId(docId) &&
+          incoming().userId == request.auth.uid &&
+          isValidLearningProgress(incoming());
+        allow delete: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+      }
     }
 
     // --- Shared Academic Collections (Published read by signed-in students; writes strictly Admin-only) ---
@@ -957,6 +979,10 @@ service cloud.firestore {
           settingId == 'version_info' &&
           isAdmin() &&
           (!('downloadUrl' in incoming()) || (incoming().downloadUrl is string && incoming().downloadUrl.size() <= 500 && incoming().downloadUrl.matches('^https://.*'))) &&
+          (!('websiteApkUrl' in incoming()) || incoming().websiteApkUrl == '' || (incoming().websiteApkUrl is string && incoming().websiteApkUrl.size() <= 500 && incoming().websiteApkUrl.matches('^https://.*'))) &&
+          (!('playStoreUrl' in incoming()) || incoming().playStoreUrl == '' || (incoming().playStoreUrl is string && incoming().playStoreUrl.size() <= 500 && incoming().playStoreUrl.matches('^https://.*'))) &&
+          (!('sha256Checksum' in incoming()) || isBoundedString(incoming().sha256Checksum, 0, 128)) &&
+          (!('minSupportedVersionCode' in incoming()) || (incoming().minSupportedVersionCode is int && incoming().minSupportedVersionCode >= 1)) &&
           (!('versionCode' in incoming()) || (incoming().versionCode is int && incoming().versionCode >= 1))
         ) ||
         (

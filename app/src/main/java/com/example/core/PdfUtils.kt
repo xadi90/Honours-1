@@ -288,6 +288,138 @@ object PdfUtils {
         outFile
     }
 
+    suspend fun exportSkillCertificatePdf(
+        context: Context,
+        learnerName: String,
+        completedModules: Int,
+        totalModules: Int,
+        bestWpm: Int,
+        dateLabel: String
+    ): File = withContext(Dispatchers.IO) {
+        val safeName = learnerName.trim().ifBlank { "Solución Learner" }
+        val fileSlug = safeName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "learner" }
+        val outFile = AppSecurityGuard.resolveConfinedFile(
+            baseDir = getExportDirectory(context),
+            rawFileName = "solucion_skill_certificate_${fileSlug}.pdf",
+            fallbackName = "solucion_skill_certificate.pdf"
+        )
+
+        val pageWidth = 842
+        val pageHeight = 595
+        val document = PdfDocument()
+        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+        val page = document.startPage(pageInfo)
+        val canvas = page.canvas
+
+        val bgPaint = Paint().apply { color = Color.rgb(248, 250, 255) }
+        val outerBorderPaint = Paint().apply {
+            color = Color.rgb(15, 39, 68)
+            style = Paint.Style.STROKE
+            strokeWidth = 6f
+        }
+        val innerGoldPaint = Paint().apply {
+            color = Color.rgb(217, 119, 6)
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+        }
+        val bannerPaint = Paint().apply { color = Color.rgb(15, 39, 68) }
+        val centerAlignPaint = Paint().apply {
+            textAlign = Paint.Align.CENTER
+            isAntiAlias = true
+        }
+
+        canvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), bgPaint)
+        canvas.drawRect(24f, 24f, pageWidth - 24f, pageHeight - 24f, outerBorderPaint)
+        canvas.drawRect(36f, 36f, pageWidth - 36f, pageHeight - 36f, innerGoldPaint)
+        canvas.drawRect(36f, 36f, pageWidth - 36f, 112f, bannerPaint)
+
+        centerAlignPaint.apply {
+            color = Color.WHITE
+            textSize = 24f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        canvas.drawText("SOLUCIÓN AI SUPER BRAIN", pageWidth / 2f, 76f, centerAlignPaint)
+
+        centerAlignPaint.apply {
+            color = Color.rgb(253, 230, 138)
+            textSize = 13f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        canvas.drawText("COMPUTER SKILLS & DIGITAL LITERACY ACADEMY", pageWidth / 2f, 98f, centerAlignPaint)
+
+        centerAlignPaint.apply {
+            color = Color.rgb(15, 39, 68)
+            textSize = 28f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        }
+        canvas.drawText("Certificate of Completion", pageWidth / 2f, 178f, centerAlignPaint)
+
+        centerAlignPaint.apply {
+            color = Color.rgb(71, 85, 105)
+            textSize = 14f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        canvas.drawText("This in-app learning record certifies that", pageWidth / 2f, 224f, centerAlignPaint)
+
+        centerAlignPaint.apply {
+            color = Color.rgb(2, 132, 199)
+            textSize = 32f
+            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        }
+        canvas.drawText(safeName.take(40), pageWidth / 2f, 280f, centerAlignPaint)
+
+        canvas.drawLine(210f, 296f, pageWidth - 210f, 296f, innerGoldPaint)
+
+        centerAlignPaint.apply {
+            color = Color.rgb(30, 41, 59)
+            textSize = 15f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        canvas.drawText(
+            "successfully completed $completedModules of $totalModules Computer Skills modules",
+            pageWidth / 2f,
+            344f,
+            centerAlignPaint
+        )
+        canvas.drawText(
+            "covering OS Mastery, Office Productivity, Security, Networking, HTML/CSS & Python.",
+            pageWidth / 2f,
+            370f,
+            centerAlignPaint
+        )
+
+        val metricsLine = if (bestWpm > 0) {
+            "Verified Touch Typing Best Speed: $bestWpm WPM   •   Issued: $dateLabel"
+        } else {
+            "Issued on: $dateLabel"
+        }
+        centerAlignPaint.apply {
+            color = Color.rgb(5, 150, 105)
+            textSize = 14f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(metricsLine, pageWidth / 2f, 422f, centerAlignPaint)
+
+        centerAlignPaint.apply {
+            color = Color.rgb(100, 116, 139)
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.ITALIC)
+        }
+        canvas.drawText(
+            "Issued by Solución Learning Lab (honourssolution.com) as a personal progress record — not an accredited academic diploma.",
+            pageWidth / 2f,
+            516f,
+            centerAlignPaint
+        )
+
+        document.finishPage(page)
+        FileOutputStream(outFile).use { fos ->
+            document.writeTo(fos)
+        }
+        document.close()
+        outFile
+    }
+
     private fun writeFormattedPdf(
         outFile: File,
         headerTitle: String,

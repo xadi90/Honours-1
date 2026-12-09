@@ -20,19 +20,23 @@ import com.example.data.model.QuickNoteItem
 import com.example.data.model.StudyPlannerTask
 import com.example.data.model.UiState
 import com.example.data.model.WeatherForecastData
+import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.SuperAppRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class SuperAppViewModel(
     private val repo: SuperAppRepository,
-    private val prefs: PreferencesManager
+    private val prefs: PreferencesManager,
+    private val firestoreRepo: FirestoreRepository? = null,
+    private val currentUserId: String = ""
 ) : ViewModel() {
 
     private val _liveJobs = MutableStateFlow<UiState<List<JobCircularItem>>>(UiState.Loading)
@@ -117,6 +121,32 @@ class SuperAppViewModel(
 
     val completedComputerSkills: StateFlow<Set<String>> = prefs.completedComputerSkills
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
+    val notifStudyReminders: StateFlow<Boolean> = prefs.notifStudyReminders
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
+
+    val notifJobAlerts: StateFlow<Boolean> = prefs.notifJobAlerts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
+
+    val notifAppUpdates: StateFlow<Boolean> = prefs.notifAppUpdates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
+
+    val cloudLearningSyncEnabled: StateFlow<Boolean> = prefs.cloudLearningSyncEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
+
+    private val _cloudSyncStatus = MutableStateFlow("")
+    val cloudSyncStatus: StateFlow<String> = _cloudSyncStatus.asStateFlow()
+
+    init {
+        if (firestoreRepo != null && currentUserId.isNotBlank()) {
+            viewModelScope.launch {
+                val syncOn = runCatching { prefs.cloudLearningSyncEnabled.first() }.getOrDefault(true)
+                if (syncOn) {
+                    syncLearningProgressNow(silent = true)
+                }
+            }
+        }
+    }
 
     fun refreshJobCirculars() {
         viewModelScope.launch {
@@ -272,11 +302,80 @@ class SuperAppViewModel(
     }
 
     fun saveKeyboardProgress(progress: KeyboardLabProgress) {
-        viewModelScope.launch { prefs.saveKeyboardProgressJson(KeyboardLabEngine.serializeProgress(progress)) }
+        viewModelScope.launch {
+            prefs.saveKeyboardProgressJson(KeyboardLabEngine.serializeProgress(progress))
+            if (cloudLearningSyncEnabled.value && firestoreRepo != null && currentUserId.isNotBlank()) {
+                firestoreRepo.saveLearningProgressSummary(currentUserId, progress, completedComputerSkills.value)
+            }
+        }
     }
 
     fun toggleComputerSkillCompleted(skillId: String) {
-        viewModelScope.launch { prefs.toggleComputerSkillCompleted(skillId) }
+        viewModelScope.launch {
+            prefs.toggleComputerSkillCompleted(skillId)
+            val updatedSkills = prefs.completedComputerSkills.first()
+            if (cloudLearningSyncEnabled.value && firestoreRepo != null && currentUserId.isNotBlank()) {
+                firestoreRepo.saveLearningProgressSummary(currentUserId, keyboardProgress.value, updatedSkills)
+            }
+        }
+    }
+
+    fun setNotifStudyReminders(enabled: Boolean) {
+        viewModelScope.launch { prefs.setNotifStudyReminders(enabled) }
+    }
+
+    fun setNotifJobAlerts(enabled: Boolean) {
+        viewModelScope.launch { prefs.setNotifJobAlerts(enabled) }
+    }
+
+    fun setNotifAppUpdates(enabled: Boolean) {
+        viewModelScope.launch { prefs.setNotifAppUpdates(enabled) }
+    }
+
+    fun setCloudLearningSyncEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setCloudLearningSyncEnabled(enabled)
+            if (enabled) syncLearningProgressNow(silent = true)
+        }
+    }
+
+    fun syncLearningProgressNow(silent: Boolean = false) {
+        val repoRef = firestoreRepo ?: return
+        if (currentUserId.isBlank()) return
+        viewModelScope.launch {
+            if (!silent) _cloudSyncStatus.value = "Syncing..."
+            val remote = repoRef.loadLearningProgressSummary(currentUserId).getOrNull()
+            val localProg = KeyboardLabEngine.parseProgress(prefs.keyboardProgressJson.first())
+            val localSkills = prefs.completedComputerSkills.first()
+
+            val mergedSkills = localSkills + (remote?.completedSkillIds ?: emptyList())
+            if (mergedSkills.size > localSkills.size) {
+                prefs.mergeCompletedComputerSkills(mergedSkills)
+            }
+            val mergedProg = if (remote != null) {
+                localProg.copy(
+                    bestWpm = maxOf(localProg.bestWpm, remote.bestWpm),
+                    avgAccuracy = maxOf(localProg.avgAccuracy, remote.avgAccuracy),
+                    totalSessions = maxOf(localProg.totalSessions, remote.totalTypingSessions),
+                    totalWordsTyped = maxOf(localProg.totalWordsTyped, remote.totalWordsTyped),
+                    streakDays = maxOf(localProg.streakDays, remote.streakDays)
+                )
+            } else {
+                localProg
+            }
+            if (mergedProg != localProg) {
+                prefs.saveKeyboardProgressJson(KeyboardLabEngine.serializeProgress(mergedProg))
+            }
+            repoRef.saveLearningProgressSummary(currentUserId, mergedProg, mergedSkills)
+                .onSuccess {
+                    _cloudSyncStatus.value = if (silent) "" else "Synced to your private cloud account"
+                }
+                .onFailure { err ->
+                    if (!silent) {
+                        _cloudSyncStatus.value = err.localizedMessage ?: "Cloud sync unavailable offline"
+                    }
+                }
+        }
     }
 
     fun clearAllLocalWorkspaceData() {

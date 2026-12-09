@@ -43,20 +43,33 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
+interface AiProvider {
+    val providerId: String
+    fun supportsModel(modelId: String, remoteConfig: AiRemoteConfig): Boolean
+}
+
 class AiRepository {
 
     companion object {
         private const val TAG = "AiRepository"
-        private const val DEFAULT_MODEL = "gemini-3.8-flash"
+        private const val DEFAULT_MODEL = "gemini-4-hydrogen"
         private const val FALLBACK_LITE_MODEL = "gemini-3.5-flash-lite"
         private const val TIMEOUT_MS = 60_000L
         private const val RETRY_DELAY_MS = 900L
         private const val SWITCH_DELAY_MS = 250L
         private const val MAX_INLINE_IMAGE_BYTES = 18 * 1024 * 1024 // Stay safely under 20MB limit
 
+        internal fun thinkingLevelForModel(modelId: String): ThinkingLevel {
+            return if (modelId.trim().equals(FALLBACK_LITE_MODEL, ignoreCase = true)) {
+                ThinkingLevel.MINIMAL
+            } else {
+                ThinkingLevel.LOW
+            }
+        }
+
         internal fun buildCandidateModels(configuredModel: String): List<String> {
             val primary = configuredModel.trim().ifBlank { DEFAULT_MODEL }
-            return listOf(primary, FALLBACK_LITE_MODEL, DEFAULT_MODEL).distinct()
+            return listOf(primary, FALLBACK_LITE_MODEL, "gemini-3.8-flash").distinct()
         }
 
         internal fun isTransientCapacityError(error: Throwable): Boolean {
@@ -121,6 +134,11 @@ class AiRepository {
     private val defaultChatModel by lazy {
         Firebase.ai.generativeModel(
             modelName = DEFAULT_MODEL,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = thinkingLevelForModel(DEFAULT_MODEL)
+                }
+            },
             systemInstruction = content {
                 text(buildSystemInstruction(null))
             }
@@ -134,6 +152,10 @@ class AiRepository {
                 responseMimeType = "application/json"
                 responseSchema = structuredAnswerSchema
                 temperature = 0.35f
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = thinkingLevelForModel(modelId)
+                }
             },
             systemInstruction = content {
                 text(buildSystemInstruction(remoteConfig.systemInstructions))
@@ -147,6 +169,11 @@ class AiRepository {
         } else {
             Firebase.ai.generativeModel(
                 modelName = modelId,
+                generationConfig = generationConfig {
+                    thinkingConfig = thinkingConfig {
+                        thinkingLevel = thinkingLevelForModel(modelId)
+                    }
+                },
                 systemInstruction = content {
                     text(buildSystemInstruction(remoteConfig.systemInstructions))
                 }
@@ -161,6 +188,10 @@ class AiRepository {
                 responseMimeType = "application/json"
                 responseSchema = mcqArraySchema
                 temperature = 0.4f
+                maxOutputTokens = 6144
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = thinkingLevelForModel(modelId)
+                }
             },
             systemInstruction = content {
                 text(buildSystemInstruction(remoteConfig.systemInstructions))
@@ -258,18 +289,23 @@ class AiRepository {
                 appendLine(questionText.ifBlank { "Please read and solve the question shown in the attached image(s)." })
             }
 
-            val response = executeWithModelFallback(remoteConfig.modelName) { modelId ->
+            val rawJson = executeWithModelFallback(remoteConfig.modelName) { modelId ->
                 val model = createStructuredAnswerModel(modelId, remoteConfig)
-                model.generateContent(
+                val buffer = StringBuilder()
+                model.generateContentStream(
                     content {
                         text(promptText)
                         safeBitmaps.forEach { bmp -> image(bmp) }
                     }
-                )
+                ).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
             }
 
-            val rawJson = response.text
-                ?: return Result.failure(IllegalStateException("AI returned an empty response."))
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalStateException("AI returned an empty response."))
+            }
 
             val json = JSONObject(rawJson)
             val pointsJson = json.optJSONArray("importantPoints")
@@ -739,12 +775,17 @@ class AiRepository {
             val langLabel = if (language == "en") "English" else "Bengali (বাংলা)"
             val contextDesc = if (isGeneralScope(yearLabel)) "exam-standard" else "National University Honours ($yearLabel)"
             val prompt = "Generate $count accurate $contextDesc practice MCQs on '$topicOrSubject' in $langLabel. Each MCQ must have exactly 4 distinct options, accurate correctIndex (0-3), and a concise explanation."
-            val response = executeWithModelFallback(remoteConfig.modelName) { modelId ->
+            val jsonText = executeWithModelFallback(remoteConfig.modelName) { modelId ->
                 val model = createMcqModel(modelId, remoteConfig)
-                model.generateContent(prompt)
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
             }
-            val jsonText = response.text
-                ?: return Result.failure(IllegalStateException("Empty MCQ response from AI."))
+            if (jsonText.isBlank()) {
+                return Result.failure(IllegalStateException("Empty MCQ response from AI."))
+            }
             val root = JSONObject(jsonText)
             val arr = root.getJSONArray("items")
             val list = (0 until arr.length()).map { i ->

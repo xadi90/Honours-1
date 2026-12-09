@@ -869,4 +869,56 @@ fun MinimalBadgeChip(
     }
 }
 
+@Composable
+fun SoftGlassSkeletonCard(
+    modifier: Modifier = Modifier,
+    lines: Int = 3
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val shimmerBase = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFD8E3F2)
+    SoftGlassSurface(
+        shape = RoundedCornerShape(18.dp),
+        elevation = 1.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(shimmerBase)
+            )
+            repeat((lines - 1).coerceAtLeast(1)) { idx ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (idx % 2 == 0) 0.92f else 0.72f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmerBase.copy(alpha = 0.75f))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SoftGlassListSkeleton(
+    count: Int = 3,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        repeat(count.coerceIn(1, 6)) {
+            SoftGlassSkeletonCard()
+        }
+    }
+}
+
+
 

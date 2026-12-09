@@ -1532,16 +1532,37 @@ class FirestoreRepository(
         downloadUrl: String,
         releaseNotes: String,
         forceUpdate: Boolean,
-        updateEnabled: Boolean = true
+        updateEnabled: Boolean = true,
+        minSupportedVersionCode: Int = 1,
+        websiteApkUrl: String = "",
+        playStoreUrl: String = "",
+        sha256Checksum: String = ""
     ): Result<Unit> {
         val path = "app_settings/version_info"
         return try {
             requireUserId()
             val cleanCode = versionCode.coerceAtLeast(1)
+            val cleanMinSupported = minSupportedVersionCode.coerceAtLeast(1)
             val cleanName = versionName.trim().take(40).ifBlank { "1.0.$cleanCode" }
             val cleanUrl = AppSecurityGuard.sanitizeHttpsUrl(
                 downloadUrl.trim().ifBlank { com.example.core.UpdateChecker.DEFAULT_RELEASE_APK_URL }
             ) ?: throw IllegalArgumentException("ডাউনলোড লিংকটি অবশ্যই নিরাপদ https:// পাবলিক ডোমেইন হতে হবে।")
+            val trimmedWebUrl = websiteApkUrl.trim()
+            val cleanWebUrl = if (trimmedWebUrl.isBlank()) {
+                ""
+            } else {
+                AppSecurityGuard.sanitizeHttpsUrl(trimmedWebUrl)
+                    ?: throw IllegalArgumentException("ওয়েবসাইট APK লিংকটি অবশ্যই নিরাপদ https:// হতে হবে।")
+            }
+            val trimmedPlayUrl = playStoreUrl.trim()
+            val cleanPlayUrl = if (trimmedPlayUrl.isBlank()) {
+                ""
+            } else {
+                AppSecurityGuard.sanitizeHttpsUrl(trimmedPlayUrl)
+                    ?: throw IllegalArgumentException("Google Play Store লিংকটি অবশ্যই নিরাপদ https:// হতে হবে।")
+            }
+            val cleanSha256 = sha256Checksum.trim().filter { it.isLetterOrDigit() || it == '-' || it == ':' }.take(128)
+
             db.document(path).set(
                 mapOf(
                     "versionCode" to cleanCode.toLong(),
@@ -1550,13 +1571,17 @@ class FirestoreRepository(
                     "releaseNotes" to releaseNotes.trim().take(1500),
                     "forceUpdate" to forceUpdate,
                     "updateEnabled" to updateEnabled,
+                    "minSupportedVersionCode" to cleanMinSupported.toLong(),
+                    "websiteApkUrl" to cleanWebUrl,
+                    "playStoreUrl" to cleanPlayUrl,
+                    "sha256Checksum" to cleanSha256,
                     "updatedAt" to FieldValue.serverTimestamp()
                 ),
                 SetOptions.merge()
             ).await()
             logAdminAction(
                 "PUBLISH_APP_UPDATE",
-                "v$cleanName (code=$cleanCode, force=$forceUpdate, enabled=$updateEnabled)"
+                "v$cleanName (code=$cleanCode, min=$cleanMinSupported, force=$forceUpdate, enabled=$updateEnabled)"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1841,6 +1866,62 @@ class FirestoreRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "college_sections/seed")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveLearningProgressSummary(
+        userId: String,
+        progress: com.example.core.KeyboardLabProgress,
+        completedSkills: Set<String>
+    ): Result<Unit> {
+        val path = "users/$userId/learning_progress/summary"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "User mismatch" }
+            db.document(path).set(
+                mapOf(
+                    "userId" to uid,
+                    "bestWpm" to progress.bestWpm.coerceIn(0, 350),
+                    "avgAccuracy" to progress.avgAccuracy.coerceIn(0, 100),
+                    "totalTypingSessions" to progress.totalSessions.coerceIn(0, 100000),
+                    "totalWordsTyped" to progress.totalWordsTyped.coerceIn(0, 10000000),
+                    "completedLessonCount" to progress.completedLessonIds.size.coerceIn(0, 200),
+                    "streakDays" to progress.streakDays.coerceIn(0, 10000),
+                    "completedSkillIds" to completedSkills.take(100),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun loadLearningProgressSummary(userId: String): Result<com.example.data.model.LearningProgressSummary?> {
+        val path = "users/$userId/learning_progress/summary"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "User mismatch" }
+            val snap = db.document(path).get().await()
+            if (!snap.exists()) {
+                Result.success(null)
+            } else {
+                Result.success(
+                    snap.toObject(
+                        com.example.data.model.LearningProgressSummary::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
             Result.failure(e)
         }
     }

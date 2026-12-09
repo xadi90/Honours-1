@@ -1,9 +1,12 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -168,9 +171,12 @@ class SolucionUltimateUpgradeTest {
     }
 
     @Test
-    fun computerSkillsCenterScreen_displays20ModulesAndTogglesCompletion() {
+    fun computerSkillsCenterScreen_displays23ModulesWithProgrammingAndGatedCertificate() {
         var toggledId = ""
-        assertEquals(20, ComputerSkillsCatalog.modules.size)
+        assertEquals(23, ComputerSkillsCatalog.modules.size)
+        assertTrue(ComputerSkillsCatalog.modules.any { it.id == "cs_programming_basics" })
+        assertTrue(ComputerSkillsCatalog.modules.any { it.id == "cs_html_css" })
+        assertTrue(ComputerSkillsCatalog.modules.any { it.id == "cs_python_basics" })
         composeRule.setContent {
             HonoursSolutionTheme {
                 ComputerSkillsCenterScreen(
@@ -389,5 +395,176 @@ class SolucionUltimateUpgradeTest {
         composeRule.onNodeWithTag("campus_tab_notifications").assertIsDisplayed()
         composeRule.onNodeWithTag("campus_tab_profile").assertIsDisplayed()
     }
+
+    @Test
+    fun keyboardLab_avroBanglaTransliterationAndExcelShortcutsAndSpeedDurationsWork() {
+        assertEquals("আমি বাংলা", KeyboardLabEngine.transliterateAvroPhonetic("ami bangla"))
+        assertTrue(KeyboardLabEngine.shortcutChallenges.any { it.category == "Excel" && it.id == "sc_excel_format" })
+        assertTrue(KeyboardLabEngine.speedTestPromptForDuration(600).isNotBlank())
+
+        val recorded = KeyboardLabEngine.recordSession(
+            current = KeyboardLabProgress(),
+            wpm = 45,
+            cpm = 230,
+            accuracyPercent = 94,
+            durationSec = 180,
+            wordsTyped = 135,
+            modeLabel = "3m Test",
+            missedChars = mapOf("k" to 2),
+            errorCount = 7
+        )
+        val parsed = KeyboardLabEngine.parseProgress(KeyboardLabEngine.serializeProgress(recorded))
+        assertEquals(7, parsed.history.first().errorCount)
+    }
+
+    @Test
+    fun pcKeyboardLabScreen_speedTestDurationsAndBanglaAvroLabInteractive() {
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                PcKeyboardLabScreen(
+                    progress = KeyboardLabProgress(bestWpm = 38, avgAccuracy = 93),
+                    onSaveProgress = {},
+                    onBackClick = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("keyboard_tabs_row")
+            .performScrollToNode(hasTestTag("keyboard_tab_speed"))
+        composeRule.onNodeWithTag("keyboard_tab_speed").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("speed_test_duration_60").assertExists()
+        composeRule.onNodeWithTag("speed_test_duration_180").assertExists()
+        composeRule.onNodeWithTag("speed_test_duration_300").assertExists()
+        composeRule.onNodeWithTag("speed_test_duration_600").assertExists()
+        composeRule.onNodeWithTag("speed_test_duration_custom").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("custom_speed_duration_input").performTextReplacement("90")
+        composeRule.onNodeWithTag("custom_speed_duration_apply").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("keyboard_tabs_row")
+            .performScrollToNode(hasTestTag("keyboard_tab_bangla"))
+        composeRule.onNodeWithTag("keyboard_tab_bangla").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bangla_avro_input").performTextReplacement("ami bangla")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("bangla_avro_preview").assertTextContains("আমি বাংলা", substring = true)
+    }
+
+    @Test
+    fun computerSkillsCenter_certificateLockedUntilAll23ModulesCompleted() {
+        val allIds = ComputerSkillsCatalog.modules.map { it.id }.toSet()
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                ComputerSkillsCenterScreen(
+                    completedSkillIds = allIds,
+                    onToggleComplete = {},
+                    onOpenKeyboardLab = {},
+                    onAskAiTopic = {},
+                    onBackClick = {},
+                    learnerName = "Test Learner",
+                    bestWpm = 52
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("computer_skills_list")
+            .performScrollToNode(hasTestTag("computer_skills_certificate_card"))
+        composeRule.onNodeWithTag("computer_skills_certificate_button").assertExists()
+        composeRule.onNodeWithText("23/23", substring = true).assertExists()
+    }
+
+    @Test
+    fun aiCatalog_andUpdateChecker_andPrivacyCenter_andSmartProfileVerifyCleanly() {
+        assertEquals("gemini-4-hydrogen", com.example.data.model.AiModelCatalog.geminiModels.first().id)
+        assertTrue(AiAssistantMode.entries.contains(AiAssistantMode.TRANSLATION_ASSISTANT))
+        assertTrue(com.example.data.model.AiModelCatalog.externalProviderSlots(AiRemoteConfig()).isEmpty())
+
+        val forcedByMin = kotlinx.coroutines.runBlocking {
+            com.example.core.UpdateChecker.checkForUpdates(
+                remoteVersionCode = 999,
+                remoteVersionName = "2.5.0",
+                remoteNotes = "Security upgrade",
+                remoteDownloadUrl = "https://honourssolution.com/downloads/Solucion.apk",
+                remoteForceUpdate = false,
+                remoteUpdateEnabled = true,
+                remoteMinSupportedVersionCode = 999,
+                remotePlayStoreUrl = "https://play.google.com/store/apps/details?id=com.aistudio.honourssolution.kqxmzn",
+                remoteSha256Checksum = "abc123def456"
+            )
+        }
+        assertTrue(forcedByMin.updateAvailable)
+        assertTrue(forcedByMin.forceUpdate)
+        assertEquals("abc123def456", forcedByMin.sha256Checksum)
+        assertTrue(forcedByMin.playStoreUrl.startsWith("https://play.google.com/"))
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                com.example.ui.screens.profile.PrivacyCenterScreen(
+                    aiMemoryEnabled = true,
+                    aiMemoryNotes = "",
+                    userEmail = "learner@example.com",
+                    onToggleAiMemory = {},
+                    onSaveAiMemoryNotes = {},
+                    onBuildBackupJson = { "{}" },
+                    onClearLocalWorkspaces = {},
+                    onDeleteAccount = { _, _ -> },
+                    onAccountDeletedSignOut = {},
+                    onBackClick = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val privacyList = composeRule.onAllNodes(hasScrollAction()).onFirst()
+        privacyList.performScrollToNode(hasTestTag("ai_data_disclosure_card"))
+        composeRule.onNodeWithTag("ai_data_disclosure_card").assertExists()
+        privacyList.performScrollToNode(hasTestTag("permissions_disclosure_card"))
+        composeRule.onNodeWithTag("permissions_disclosure_card").assertExists()
+        privacyList.performScrollToNode(hasTestTag("privacy_policy_card"))
+        composeRule.onNodeWithTag("privacy_policy_card").assertExists()
+        privacyList.performScrollToNode(hasTestTag("terms_of_service_card"))
+        composeRule.onNodeWithTag("terms_of_service_card").assertExists()
+    }
+
+    @Test
+    fun smartDashboard_rendersLearningProgressAndAchievementsCleanly() {
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                com.example.ui.screens.profile.ProfileScreen(
+                    profile = com.example.data.model.UserProfile(
+                        userId = "u1",
+                        displayName = "Xadi Learner",
+                        email = "learner@example.com"
+                    ),
+                    departments = emptyList(),
+                    bookmarksCount = 3,
+                    savedAnswersCount = 4,
+                    testResults = emptyList(),
+                    isBackendAdmin = false,
+                    onSavePreferences = { _, _, _, _, _ -> },
+                    onOpenDownloads = {},
+                    onOpenSettings = {},
+                    onOpenAdminPanel = {},
+                    onOpenAboutDeveloper = {},
+                    onSignOut = {},
+                    keyboardProgress = KeyboardLabProgress(bestWpm = 48, avgAccuracy = 95, totalSessions = 4),
+                    completedSkillsCount = 12,
+                    totalSkillsCount = 23,
+                    conversationsCount = 5,
+                    cloudSyncEnabled = true
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val profileList = composeRule.onAllNodes(hasScrollAction()).onFirst()
+        profileList.performScrollToNode(hasTestTag("profile_learning_progress_card"))
+        composeRule.onNodeWithTag("profile_learning_progress_card").assertExists()
+        composeRule.onNodeWithTag("profile_sync_learning_button").assertExists()
+        profileList.performScrollToNode(hasTestTag("profile_achievements_card"))
+        composeRule.onNodeWithTag("profile_achievements_card").assertExists()
+    }
 }
+
 

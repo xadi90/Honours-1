@@ -47,11 +47,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.example.core.PdfUtils
 import com.example.ui.components.HonoursTopBar
 import com.example.ui.components.MinimalBadgeChip
 import com.example.ui.components.SoftGlassBackdrop
 import com.example.ui.components.SoftGlassSurface
 import com.example.ui.theme.Emerald600
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class ComputerSkillModule(
     val id: String,
@@ -387,6 +398,54 @@ object ComputerSkillsCatalog {
             checkQuestion = "Which file naming format keeps reports sorted automatically in chronological order?",
             checkOptions = listOf("2026-12-08_Monthly_Report_v1", "final_final_NEW_report", "doc1"),
             correctOptionIndex = 0
+        ),
+        ComputerSkillModule(
+            id = "cs_programming_basics",
+            number = 21,
+            category = "Programming & Web",
+            title = "Basic Programming Concepts",
+            summary = "Understand variables, data types, if/else conditions, loops, functions, and reading error tracebacks.",
+            keySteps = listOf(
+                "Variables store labeled values (numbers, text strings, booleans true/false).",
+                "Conditionals (if/else) branch logic; loops (for/while) repeat steps cleanly.",
+                "Break problems into small reusable functions instead of duplicating code."
+            ),
+            essentialShortcutsOrCommands = listOf("if / else", "for / while loop", "function(param) -> return"),
+            checkQuestion = "Which programming construct repeats a block of code multiple times cleanly?",
+            checkOptions = listOf("A Loop (for / while)", "A Comment", "A Margin"),
+            correctOptionIndex = 0
+        ),
+        ComputerSkillModule(
+            id = "cs_html_css",
+            number = 22,
+            category = "Programming & Web",
+            title = "HTML & CSS Web Fundamentals",
+            summary = "Build semantic web pages using HTML5 tags and style responsive layouts with CSS Flexbox.",
+            keySteps = listOf(
+                "Use semantic HTML elements (<header>, <main>, <article>, <a href>) for structure.",
+                "Style typography, spacing, and colors with CSS classes and variables.",
+                "Use display: flex; and gap: 16px; to align responsive cards across screens."
+            ),
+            essentialShortcutsOrCommands = listOf("<h1>, <p>, <a href>", "display: flex;", "@media (max-width: 768px)"),
+            checkQuestion = "Which technology controls visual styling, colors, spacing, and Flexbox layout on a webpage?",
+            checkOptions = listOf("CSS", "USB", "BIOS"),
+            correctOptionIndex = 0
+        ),
+        ComputerSkillModule(
+            id = "cs_python_basics",
+            number = 23,
+            category = "Programming & Web",
+            title = "Python Programming Basics",
+            summary = "Write readable Python scripts with indentation, lists, dictionaries, loops, and def functions.",
+            keySteps = listOf(
+                "Python uses clean 4-space indentation instead of curly braces to define code blocks.",
+                "Use lists [1, 2, 3] for ordered data and dicts {'name': 'Xadi'} for key-value pairs.",
+                "Define reusable functions with `def greet(name): return f'Hello {name}'`."
+            ),
+            essentialShortcutsOrCommands = listOf("print(value)", "for item in items:", "def solve(x):"),
+            checkQuestion = "How does Python group statements inside an if-block or function?",
+            checkOptions = listOf("Consistent indentation", "HTML closing tags", "Excel formulas"),
+            correctOptionIndex = 0
         )
     )
 }
@@ -398,15 +457,31 @@ fun ComputerSkillsCenterScreen(
     onToggleComplete: (String) -> Unit,
     onOpenKeyboardLab: () -> Unit,
     onAskAiTopic: (String) -> Unit,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    learnerName: String = "Solución Learner",
+    bestWpm: Int = 0
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var expandedModuleId by remember { mutableStateOf<String?>(ComputerSkillsCatalog.modules.first().id) }
     val selectedQuizAnswers = remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var isExportingCertificate by remember { mutableStateOf(false) }
 
     val categories = remember {
-        listOf("All", "Fundamentals", "Operating System", "Office Suite", "Productivity", "System", "Security", "Cloud & Web", "Web & Email")
+        listOf(
+            "All",
+            "Fundamentals",
+            "Operating System",
+            "Office Suite",
+            "Productivity",
+            "Programming & Web",
+            "System",
+            "Security",
+            "Cloud & Web",
+            "Web & Email"
+        )
     }
 
     val filtered = remember(searchQuery, selectedCategory) {
@@ -630,6 +705,89 @@ fun ComputerSkillsCenterScreen(
                                         Text("Ask AI", maxLines = 1)
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    val allDone = completedSkillIds.size >= ComputerSkillsCatalog.modules.size
+                    SoftGlassSurface(
+                        tinted = allDone,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("computer_skills_certificate_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = if (allDone) Emerald600 else MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Completion Certificate (PDF)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = if (allDone) {
+                                    "Congratulations! All ${ComputerSkillsCatalog.modules.size} Computer Skills modules are completed. Generate your personalized Solución Completion Certificate PDF."
+                                } else {
+                                    "Complete all ${ComputerSkillsCatalog.modules.size} modules to unlock your PDF Certificate (${completedSkillIds.size}/${ComputerSkillsCatalog.modules.size} completed)."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = {
+                                    isExportingCertificate = true
+                                    scope.launch {
+                                        runCatching {
+                                            val dateStr = SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(Date())
+                                            val file = PdfUtils.exportSkillCertificatePdf(
+                                                context = context,
+                                                learnerName = learnerName,
+                                                completedModules = completedSkillIds.size,
+                                                totalModules = ComputerSkillsCatalog.modules.size,
+                                                bestWpm = bestWpm,
+                                                dateLabel = dateStr
+                                            )
+                                            val uri = PdfUtils.getShareUri(context, file)
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "application/pdf"
+                                                putExtra(Intent.EXTRA_STREAM, uri)
+                                                putExtra(Intent.EXTRA_SUBJECT, "Solución Computer Skills Certificate")
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(Intent.createChooser(shareIntent, "Save or Share Certificate PDF"))
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, err.localizedMessage ?: "Could not generate certificate PDF", Toast.LENGTH_LONG).show()
+                                        }
+                                        isExportingCertificate = false
+                                    }
+                                },
+                                enabled = allDone && !isExportingCertificate,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("computer_skills_certificate_button")
+                            ) {
+                                Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    when {
+                                        isExportingCertificate -> "Generating Certificate..."
+                                        allDone -> "Export Completion Certificate PDF"
+                                        else -> "Locked (${completedSkillIds.size}/${ComputerSkillsCatalog.modules.size})"
+                                    }
+                                )
                             }
                         }
                     }

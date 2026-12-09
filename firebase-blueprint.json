@@ -539,6 +539,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "actorId", "type", "message", "isRead", "createdAt"]
+    },
+    "LearningProgressSummary": {
+      "title": "LearningProgressSummary",
+      "description": "Synced typing lab and computer skills progress summary per user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "bestWpm": { "type": "integer" },
+        "avgAccuracy": { "type": "integer" },
+        "totalTypingSessions": { "type": "integer" },
+        "totalWordsTyped": { "type": "integer" },
+        "completedLessonCount": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "completedSkillIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "updatedAt"]
     }
   },
   "firestore": {
@@ -565,6 +582,10 @@
     "/users/{userId}/model_test_results/{resultId}": {
       "schema": { "$ref": "#/entities/ModelTestResult" },
       "description": "User model test score history"
+    },
+    "/users/{userId}/learning_progress/{docId}": {
+      "schema": { "$ref": "#/entities/LearningProgressSummary" },
+      "description": "Owner-only synced typing lab and computer skills progress"
     },
     "/departments/{departmentId}": {
       "schema": { "$ref": "#/entities/Department" },

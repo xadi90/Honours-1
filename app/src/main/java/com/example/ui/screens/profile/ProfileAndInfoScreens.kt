@@ -91,13 +91,25 @@ import com.example.data.model.StructuredAiAnswer
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
+import com.example.core.KeyboardLabProgress
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.ErrorStateCard
 import com.example.ui.components.HonoursTopBar
+import com.example.ui.components.MinimalBadgeChip
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SoftGlassBackdrop
 import com.example.ui.components.SoftGlassSurface
 import com.example.ui.screens.ai.AiQuotaBannerCard
+import com.example.ui.screens.keyboard.ComputerSkillsCatalog
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.Emerald600
 
@@ -281,6 +293,7 @@ private fun BookmarkRowCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     profile: UserProfile?,
@@ -299,7 +312,17 @@ fun ProfileScreen(
     aiQuotaState: AiQuotaState = AiQuotaState(),
     onOpenBuyLimit: () -> Unit = {},
     appBranding: AppBrandingConfig = AppBrandingConfig(),
-    onOpenPrivacyCenter: () -> Unit = {}
+    onOpenPrivacyCenter: () -> Unit = {},
+    keyboardProgress: KeyboardLabProgress = KeyboardLabProgress(),
+    completedSkillsCount: Int = 0,
+    totalSkillsCount: Int = ComputerSkillsCatalog.modules.size,
+    conversationsCount: Int = 0,
+    cloudSyncEnabled: Boolean = true,
+    cloudSyncStatus: String = "",
+    onSyncLearningNow: () -> Unit = {},
+    onOpenAiChats: () -> Unit = {},
+    onOpenKeyboardLab: () -> Unit = {},
+    onOpenComputerSkills: () -> Unit = {}
 ) {
     val resolvedAppName = appBranding.appName.ifBlank { "Solución" }
     var nameInput by remember(profile?.displayName) { mutableStateOf(profile?.displayName ?: "") }
@@ -322,7 +345,7 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                HonoursTopBar(title = "শিক্ষার্থী প্রোফাইল", subtitle = "National University • $resolvedAppName")
+                HonoursTopBar(title = "Smart User Dashboard", subtitle = "Profile, Learning Analytics & Cloud • $resolvedAppName")
             }
 
             item {
@@ -361,7 +384,7 @@ fun ProfileScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = profile?.displayName?.ifBlank { "NU Student" } ?: "NU Student",
+                            text = profile?.displayName?.ifBlank { "Solución Learner" } ?: "Solución Learner",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -390,11 +413,163 @@ fun ProfileScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                ProfileStatBox("AI Chats", conversationsCount.toString(), Modifier.weight(1f))
                 ProfileStatBox("AI উত্তর", savedAnswersCount.toString(), Modifier.weight(1f))
                 ProfileStatBox("বুকমার্ক", bookmarksCount.toString(), Modifier.weight(1f))
                 ProfileStatBox("মডেল টেস্ট", testResults.size.toString(), Modifier.weight(1f))
+            }
+        }
+
+        item {
+            val skillsRatio = if (totalSkillsCount > 0) {
+                (completedSkillsCount.toFloat() / totalSkillsCount.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+            SoftGlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_learning_progress_card"),
+                shape = RoundedCornerShape(20.dp),
+                tinted = true,
+                elevation = 2.dp
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionHeader(title = "Typing & Computer Skills Progress")
+                        MinimalBadgeChip(text = "${keyboardProgress.streakDays}d Streak")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ProfileStatBox("Best WPM", "${keyboardProgress.bestWpm}", Modifier.weight(1f))
+                        ProfileStatBox("Avg Acc", "${keyboardProgress.avgAccuracy}%", Modifier.weight(1f))
+                        ProfileStatBox("Sessions", "${keyboardProgress.totalSessions}", Modifier.weight(1f))
+                    }
+                    Text(
+                        text = "Computer Skills Academy: $completedSkillsCount/$totalSkillsCount modules (${(skillsRatio * 100).toInt()}%)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    LinearProgressIndicator(progress = { skillsRatio }, modifier = Modifier.fillMaxWidth())
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenKeyboardLab,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Keyboard, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Typing Lab", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenComputerSkills,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Skills Track", maxLines = 1)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (cloudSyncEnabled) "Cloud Learning Sync: Active" else "Cloud Learning Sync: Off",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (cloudSyncStatus.isNotBlank()) {
+                                Text(
+                                    text = cloudSyncStatus,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Emerald600
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onSyncLearningNow,
+                            modifier = Modifier.testTag("profile_sync_learning_button")
+                        ) {
+                            Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Sync Now")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            val unlockedAiExplorer = conversationsCount > 0 || savedAnswersCount > 0 || aiQuotaState.usedCount > 0L
+            val unlockedDedicatedTypist = keyboardProgress.totalSessions >= 5 || testResults.size >= 3
+            val unlockedSpeedster = keyboardProgress.bestWpm >= 35
+            val unlockedSkillGraduate = totalSkillsCount > 0 && completedSkillsCount >= totalSkillsCount
+
+            val badges = listOf(
+                Triple("AI Explorer", unlockedAiExplorer, "Start an AI chat or solve a question"),
+                Triple("Dedicated Learner", unlockedDedicatedTypist, "Complete 5+ typing sessions or 3+ tests"),
+                Triple("Speedster (35+ WPM)", unlockedSpeedster, "Reach 35+ WPM in Keyboard Lab"),
+                Triple("Skill Graduate", unlockedSkillGraduate, "Finish all $totalSkillsCount Computer Skills")
+            )
+            val unlockedCount = badges.count { it.second }
+
+            SoftGlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_achievements_card"),
+                shape = RoundedCornerShape(20.dp),
+                elevation = 2.dp
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Achievement Badges", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        }
+                        MinimalBadgeChip(text = "$unlockedCount/${badges.size} Unlocked")
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        badges.forEach { (title, unlocked, _) ->
+                            MinimalBadgeChip(
+                                text = if (unlocked) "✓ $title" else "🔒 $title",
+                                containerColor = if (unlocked) Emerald600.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (unlocked) Emerald600 else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onOpenAiChats, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("AI Studio", maxLines = 1)
+                        }
+                        OutlinedButton(onClick = onOpenPrivacyCenter, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Privacy", maxLines = 1)
+                        }
+                    }
+                }
             }
         }
 
@@ -595,7 +770,15 @@ fun SettingsScreen(
     onThemeModeChange: (AppThemeMode) -> Unit,
     onLanguageChange: (String) -> Unit,
     onCheckUpdates: () -> Unit,
-    onOpenPrivacyCenter: () -> Unit = {}
+    onOpenPrivacyCenter: () -> Unit = {},
+    notifStudyReminders: Boolean = true,
+    notifJobAlerts: Boolean = true,
+    notifAppUpdates: Boolean = true,
+    cloudSyncEnabled: Boolean = true,
+    onToggleNotifStudyReminders: (Boolean) -> Unit = {},
+    onToggleNotifJobAlerts: (Boolean) -> Unit = {},
+    onToggleNotifAppUpdates: (Boolean) -> Unit = {},
+    onToggleCloudSync: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val offlineFiles = remember {
@@ -658,6 +841,28 @@ fun SettingsScreen(
 
                 item {
                     SoftGlassSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_notifications_card"),
+                        shape = RoundedCornerShape(20.dp),
+                        elevation = 2.dp
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Default.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                SectionHeader(title = "Notification & Cloud Sync Preferences")
+                            }
+                            SettingsToggleRow("Study & Typing Streak Reminders", notifStudyReminders, onToggleNotifStudyReminders, "settings_toggle_study_reminders")
+                            SettingsToggleRow("Job Circular Alerts", notifJobAlerts, onToggleNotifJobAlerts, "settings_toggle_job_alerts")
+                            SettingsToggleRow("App Update Announcements", notifAppUpdates, onToggleNotifAppUpdates, "settings_toggle_app_updates")
+                            HorizontalDivider()
+                            SettingsToggleRow("Cloud Learning Progress Sync", cloudSyncEnabled, onToggleCloudSync, "settings_toggle_cloud_sync")
+                        }
+                    }
+                }
+
+                item {
+                    SoftGlassSurface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
                         elevation = 2.dp
@@ -665,7 +870,7 @@ fun SettingsScreen(
                         ProfileActionRow(
                             icon = Icons.Default.Shield,
                             title = "Privacy & Data Center",
-                            subtitle = "Manage AI Memory, export JSON backup, clear cache & delete account",
+                            subtitle = "Manage AI Memory, Policies, Terms, export JSON backup & account",
                             testTag = "settings_privacy_row",
                             onClick = onOpenPrivacyCenter
                         )
@@ -965,5 +1170,30 @@ fun AboutDeveloperScreen(
             }
         }
         }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }

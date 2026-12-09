@@ -14,10 +14,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
@@ -77,6 +84,7 @@ fun PrivacyCenterScreen(
     var exportCount by remember {
         mutableStateOf(PdfUtils.getExportDirectory(context).listFiles()?.size ?: 0)
     }
+    var expandedLegalSection by remember { mutableStateOf<String?>("ai_disclosure") }
 
     Column(
         modifier = Modifier
@@ -281,6 +289,105 @@ fun PrivacyCenterScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                ExpandableDisclosureCard(
+                    title = "Data Collection & Google Gemini AI Disclosure",
+                    icon = Icons.Default.Description,
+                    expanded = expandedLegalSection == "ai_disclosure",
+                    onToggle = {
+                        expandedLegalSection = if (expandedLegalSection == "ai_disclosure") null else "ai_disclosure"
+                    },
+                    testTag = "ai_data_disclosure_card",
+                    body = "When you submit prompts, images, or document excerpts in AI Studio or Question Solver, only the content you attach is transmitted securely over HTTPS via Firebase AI Logic & App Check to Google Gemini models. Your local notes, expenses, and tasks stay on-device unless you enable Cloud Learning Sync. Downloaded PDFs remain stored inside Solución private app storage."
+                )
+            }
+
+            item {
+                ExpandableDisclosureCard(
+                    title = "Camera & Microphone Permissions Usage",
+                    icon = Icons.Default.Mic,
+                    expanded = expandedLegalSection == "permissions",
+                    onToggle = {
+                        expandedLegalSection = if (expandedLegalSection == "permissions") null else "permissions"
+                    },
+                    testTag = "permissions_disclosure_card",
+                    body = "• Camera: Requested only when you tap 'Scan' or upload a question/homework photo or attach an image. Solución never activates your camera in the background.\n• Microphone: Requested only when you tap 'Hold/Tap to Record' for voice notes in Student Chat. Audio is recorded solely while actively recording."
+                )
+            }
+
+            item {
+                ExpandableDisclosureCard(
+                    title = "Privacy Policy",
+                    icon = Icons.Default.Policy,
+                    expanded = expandedLegalSection == "privacy",
+                    onToggle = {
+                        expandedLegalSection = if (expandedLegalSection == "privacy") null else "privacy"
+                    },
+                    testTag = "privacy_policy_card",
+                    body = "Solución collects only the Google Sign-In identity fields needed for your profile (UID, display name, email, avatar) plus study bookmarks, AI chats, and optional synced skill progress in Firebase Firestore secured by zero-trust owner rules. We never sell personal data to third parties. Contact xadiahmed23@gmail.com or use 'Delete Account & Cloud Data' above at any time."
+                )
+            }
+
+            item {
+                ExpandableDisclosureCard(
+                    title = "Terms of Service",
+                    icon = Icons.Default.Gavel,
+                    expanded = expandedLegalSection == "terms",
+                    onToggle = {
+                        expandedLegalSection = if (expandedLegalSection == "terms") null else "terms"
+                    },
+                    testTag = "terms_of_service_card",
+                    body = "Solución is an educational and productivity companion. AI-generated outputs should be reviewed for academic or professional accuracy before critical use. Users agree not to misuse community feeds, chat rooms, or file uploads, and to respect copyright when sharing study PDFs."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableDisclosureCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    body: String
+) {
+    MinimalSurfaceCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(14.dp)
+                .testTag(testTag),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand"
+                )
+            }
+            if (expanded) {
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

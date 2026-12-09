@@ -1,98 +1,193 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Honours Solution — National University Bangladesh</title>
-  <meta name="description" content="Honours Solution Android App for National University (NU), Bangladesh — Political Science 1st–4th Year Solutions, Gemini AI Question Solver & All-Department PDF Library." />
+  <title>Solución — AI Super Brain &amp; Computer Learning Ecosystem</title>
+  <meta name="description" content="Solución (One App. Unlimited Intelligence.) — Universal AI Workspace, PC Keyboard &amp; Avro Bangla Lab, 23-Module Computer Skills Center, 220+ Everyday Tools &amp; Digital Library for Android." />
+  <link rel="canonical" href="https://honourssolution.com/" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="hero">
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <header class="site-header">
     <nav class="nav container">
-      <div class="brand">
-        <span class="badge">NU Bangladesh</span>
-        <strong>Honours Solution</strong>
-      </div>
+      <a href="#" class="brand" aria-label="Solución Home">
+        <span class="brand-mark">S</span>
+        <span class="brand-text">
+          <strong>Solución</strong>
+          <small>AI Super Brain</small>
+        </span>
+      </a>
       <div class="nav-links">
-        <a href="#features">বৈশিষ্ট্য</a>
-        <a href="#departments">বিভাগসমূহ</a>
-        <a href="#download">ডাউনলোড</a>
-        <a href="#developer">যোগাযোগ</a>
+        <a href="#features">Ecosystem</a>
+        <a href="#install">Install APK</a>
+        <a href="#privacy">Privacy &amp; Safety</a>
+        <a href="#support">Support</a>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">Theme</button>
       </div>
     </nav>
-
-    <div class="container hero-content">
-      <div class="hero-text">
-        <p class="eyebrow">জাতীয় বিশ্ববিদ্যালয় (NU) শিক্ষার্থীদের একাডেমিক সঙ্গী</p>
-        <h1>রাষ্ট্রবিজ্ঞান অনার্স সমাধান ও সকল বিভাগের PDF লাইব্রেরি</h1>
-        <p class="subtitle">
-          অনার্স ১ম থেকে ৪র্থ বর্ষের অধ্যায়ভিত্তিক নোট, বিগত সালের প্রশ্ন, সাজেশন, মডেল টেস্ট এবং
-          Firebase AI Logic (Google Gemini) চালিত তাৎক্ষণিক প্রশ্ন সমাধান এখন একটি অ্যাপে।
-        </p>
-        <div class="cta-row" id="download">
-          <a id="apk-download-btn" class="btn btn-primary" href="https://github.com/xadi90/Honours-1/releases/latest/download/HonoursSolution.apk" target="_blank" rel="noopener">
-            Download Latest Android APK
-          </a>
-          <a class="btn btn-secondary" href="#features">বিস্তারিত দেখুন</a>
-        </div>
-        <p class="version-note" id="release-status">Checking latest GitHub release...</p>
-      </div>
-      <div class="hero-card">
-        <h3>AI প্রশ্ন সমাধান কাঠামো</h3>
-        <ul>
-          <li><strong>প্রশ্ন:</strong> বাংলা ও ইংরেজি প্রশ্ন শনাক্তকরণ</li>
-          <li><strong>ভূমিকা:</strong> পরীক্ষার উপযোগী সূচনা</li>
-          <li><strong>মূল আলোচনা:</strong> বিশ্লেষণাত্মক ও পয়েন্টভিত্তিক উত্তর</li>
-          <li><strong>গুরুত্বপূর্ণ পয়েন্ট:</strong> দ্রুত রিভিশন বুলেট</li>
-          <li><strong>উদাহরণ ও উপসংহার:</strong> তাত্ত্বিক ও বাস্তব উদাহরণ</li>
-        </ul>
-      </div>
-    </div>
   </header>
 
-  <main class="container">
-    <section id="features" class="section">
-      <h2>মূল বৈশিষ্ট্যসমূহ</h2>
+  <main>
+    <section class="hero container">
+      <div class="hero-copy">
+        <span class="pill-badge">One App. Unlimited Intelligence.</span>
+        <h1>Solución — Universal AI Super Brain &amp; Skill Lab</h1>
+        <p class="subtitle">
+          A production Android workspace uniting conversational Gemini AI, streaming multimodal vision &amp; document analysis,
+          a live PC Keyboard &amp; Avro Bangla typing lab, a 23-module Computer Skills Academy, 220+ smart everyday tools,
+          and a full offline-capable Academic Library.
+        </p>
+
+        <div class="cta-row" id="download">
+          <a id="apk-download-btn"
+             class="btn btn-primary"
+             href="https://github.com/xadi90/Honours-1/releases/latest/download/Solucion.apk"
+             target="_blank"
+             rel="noopener noreferrer">
+            Download Latest APK
+          </a>
+          <a id="release-page-btn"
+             class="btn btn-glass"
+             href="https://github.com/xadi90/Honours-1/releases/latest"
+             target="_blank"
+             rel="noopener noreferrer">
+            All Releases &amp; Notes
+          </a>
+        </div>
+
+        <div class="release-meta glass-panel" id="release-meta">
+          <div class="meta-row">
+            <span class="meta-chip" id="release-version">Checking release...</span>
+            <span class="meta-chip" id="release-size">APK Size: --</span>
+            <span class="meta-chip">Android 7.0+ (API 24+)</span>
+            <span class="meta-chip" id="release-date">Date: --</span>
+          </div>
+          <div class="checksum-row">
+            <span class="checksum-label">SHA-256 Checksum:</span>
+            <code id="release-sha256">Fetching verified checksum from latest release...</code>
+            <button id="copy-sha-btn" class="btn-mini" type="button" hidden>Copy</button>
+          </div>
+          <details class="changelog-details">
+            <summary>View Latest Release Notes</summary>
+            <pre id="release-notes">Loading latest changelog from GitHub Releases...</pre>
+          </details>
+        </div>
+      </div>
+
+      <aside class="hero-card glass-panel">
+        <div class="card-badge">SOFT GLASS ECOSYSTEM</div>
+        <h2>What's Inside Solución</h2>
+        <ul class="feature-checklist">
+          <li><strong>AI Studio:</strong> Streaming responses, Deep Reasoning &amp; Quick modes, Translation Assistant, Document/Image Vision &amp; Markdown Export</li>
+          <li><strong>PC Keyboard Lab:</strong> Live WPM, accuracy &amp; keystroke error tracking, 1m/3m/5m/10m &amp; custom speed tests, Excel/Word/Windows shortcuts &amp; Interactive Avro Bangla Lab</li>
+          <li><strong>Computer Skills Center:</strong> 23 structured lessons (Office, Security, Programming, HTML &amp; CSS, Python) + exportable completion certificate PDF</li>
+          <li><strong>220+ Smart Hub:</strong> Calculators, finance, habit &amp; task planners, job circulars, football live scores &amp; news</li>
+          <li><strong>Digital Library:</strong> 22+ honours departments, 1st–4th year syllabi &amp; offline PDF reading</li>
+        </ul>
+      </aside>
+    </section>
+
+    <section id="features" class="section container">
+      <div class="section-head">
+        <h2>Flagship Modules</h2>
+        <p>Clean Soft Glass architecture synced with Firebase Auth, Firestore &amp; App Check.</p>
+      </div>
       <div class="grid">
-        <article class="card">
-          <h3>রাষ্ট্রবিজ্ঞান (১ম–৪র্থ বর্ষ)</h3>
-          <p>অধ্যায়ভিত্তিক সারসংক্ষেপ, গুরুত্বপূর্ণ সংজ্ঞা, সংক্ষিপ্ত ও রচনামূলক প্রশ্নোত্তর, সাজেশন ও মডেল টেস্ট।</p>
+        <article class="card glass-panel">
+          <h3>Universal AI Workspace</h3>
+          <p>Chat with persistent conversation memory, switch between fast or deep Gemini models, attach photos or PDFs, edit prompts, regenerate replies, and export transcripts in Markdown or plain text.</p>
         </article>
-        <article class="card">
-          <h3>Gemini AI প্রশ্ন সমাধান</h3>
-          <p>প্রশ্ন টাইপ করে, ছবি তুলে বা PDF আপলোড করে কয়েক সেকেন্ডেই পরীক্ষার উপযোগী কাঠামোগত উত্তর পান এবং PDF হিসেবে সেভ করুন।</p>
+        <article class="card glass-panel">
+          <h3>PC Keyboard &amp; Bangla Lab</h3>
+          <p>Build real typing speed and accuracy with mistake-highlighted drills, error telemetry, shortcut mastery across Windows/Word/Excel/Browsers, and live Avro phonetic Bangla practice.</p>
         </article>
-        <article class="card">
-          <h3>সকল বিভাগের PDF লাইব্রেরি</h3>
-          <p>বাংলা, ইংরেজি, ইতিহাস, অর্থনীতি, সমাজবিজ্ঞান, গণিত, হিসাববিজ্ঞানসহ ২২+ অনার্স বিভাগের বই, নোট ও লেকচার শিট।</p>
+        <article class="card glass-panel">
+          <h3>Computer Skills Academy</h3>
+          <p>23 self-paced lessons spanning Hardware, Windows, MS Word, Excel, PowerPoint, Email, Cybersecurity, Git/Programming Basics, HTML/CSS, and Python — unlocking a progress PDF certificate on full completion.</p>
         </article>
-        <article class="card">
-          <h3>অফলাইন PDF রিডার</h3>
-          <p>PDF ডাউনলোড করে ইন্টারনেট ছাড়াই পড়ুন, জুম করুন, নির্দিষ্ট পৃষ্ঠা বুকমার্ক করুন এবং পড়ার অগ্রগতি সেভ রাখুন।</p>
+        <article class="card glass-panel">
+          <h3>Smart Dashboard &amp; Cloud Sync</h3>
+          <p>Track WPM, module completions, AI chats, bookmarks, and test accuracy in one unified profile dashboard with optional zero-trust Firebase cloud learning sync.</p>
         </article>
       </div>
     </section>
 
-    <section id="departments" class="section">
-      <h2>আওতাভুক্ত অনার্স বিভাগসমূহ</h2>
-      <div class="pill-wrap" id="dept-list"></div>
+    <section id="install" class="section container">
+      <div class="section-head">
+        <h2>How to Install &amp; Verify APK</h2>
+        <p>Official builds from <strong>honourssolution.com</strong> and GitHub Releases (`xadi90/Honours-1`).</p>
+      </div>
+      <div class="grid steps-grid">
+        <article class="card glass-panel">
+          <span class="step-num">01</span>
+          <h3>Download Solucion.apk</h3>
+          <p>Tap <strong>Download Latest APK</strong> above or accept the in-app update dialog to save <code>Solucion.apk</code> cleanly to your device Downloads folder.</p>
+        </article>
+        <article class="card glass-panel">
+          <span class="step-num">02</span>
+          <h3>Verify SHA-256 (Optional)</h3>
+          <p>Compare your downloaded file's SHA-256 hash against the checksum shown above or in <code>checksums-sha256.txt</code> in the release assets.</p>
+        </article>
+        <article class="card glass-panel">
+          <span class="step-num">03</span>
+          <h3>Allow App Installation</h3>
+          <p>Open <code>Solucion.apk</code> from your File Manager or Downloads app, allow install permission for your file manager/browser if prompted, and tap Install.</p>
+        </article>
+        <article class="card glass-panel">
+          <span class="step-num">04</span>
+          <h3>Play Protect Note</h3>
+          <p>Always install only from <code>honourssolution.com</code>, Google Play Store, or <code>github.com/xadi90/Honours-1</code>. Keep signing keys identical across updates.</p>
+        </article>
+      </div>
     </section>
 
-    <section id="developer" class="section developer-box">
-      <h2>ডেভেলপার পরিচিতি</h2>
-      <p><strong>নাম:</strong> Xadi Ahmed</p>
-      <p><strong>অ্যাপ:</strong> Honours Solution (National University, Bangladesh)</p>
-      <p><strong>ফোন:</strong> <a href="tel:01878864913">01878864913</a></p>
-      <p><strong>ইমেইল:</strong> <a href="mailto:xadiahmed23@gmail.com">xadiahmed23@gmail.com</a></p>
+    <section id="privacy" class="section container">
+      <div class="glass-panel privacy-box">
+        <h2>Privacy Policy, Data Safety &amp; Transparency</h2>
+        <div class="privacy-grid">
+          <div>
+            <h3>Zero-Trust Account Protection</h3>
+            <p>Users sign in securely via Google Credential Manager + Firebase Auth. Personal notes, saved answers, bookmarks, and synced typing/skill progress live strictly under your own Firebase user space.</p>
+          </div>
+          <div>
+            <h3>Transparent AI &amp; Permissions</h3>
+            <p>Only prompts, documents, or photos you explicitly choose to submit are sent to Firebase AI Logic (Gemini). Camera/photo access uses Android's zero-permission Photo Picker or explicit runtime consent.</p>
+          </div>
+          <div>
+            <h3>Full User Control</h3>
+            <p>Toggle Study Reminders, Job Alerts, App Update Notices, and Cloud Learning Sync individually from Settings, or review full disclosures anytime inside the in-app Privacy &amp; Data Center.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="support" class="section container">
+      <div class="glass-panel support-box">
+        <div>
+          <h2>Developer &amp; Support</h2>
+          <p><strong>Developer:</strong> Xadi Ahmed</p>
+          <p><strong>Official Portal:</strong> <a href="https://honourssolution.com">https://honourssolution.com</a></p>
+          <p><strong>Email:</strong> <a href="mailto:xadiahmed23@gmail.com">xadiahmed23@gmail.com</a></p>
+          <p><strong>Phone / Support:</strong> <a href="tel:+8801878864913">01878864913</a></p>
+        </div>
+        <div class="support-badge-col">
+          <span class="pill-badge">Package ID</span>
+          <code>com.aistudio.honourssolution.kqxmzn</code>
+          <a class="btn btn-primary" href="mailto:xadiahmed23@gmail.com?subject=Solucion%20Support">Contact Support</a>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="container">
-      <p>&copy; <span id="year"></span> Honours Solution • Built for National University Students by Xadi Ahmed</p>
+      <p>&copy; <span id="year"></span> Solución — AI Super Brain • Built by Xadi Ahmed • <a href="https://honourssolution.com">honourssolution.com</a></p>
     </div>
   </footer>
+
   <script src="app.js"></script>
 </body>
 </html>

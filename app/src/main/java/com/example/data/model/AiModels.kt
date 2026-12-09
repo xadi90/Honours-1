@@ -185,6 +185,16 @@ enum class AiAssistantMode(
             "Turn my messy notes into a prioritized action plan",
             "Design a weekly time-blocking template"
         )
+    ),
+    TRANSLATION_ASSISTANT(
+        id = "translation_assistant",
+        titleEn = "Translation",
+        titleBn = "অনুবাদ সহায়ক",
+        systemGuidance = "Translate naturally and accurately between Bengali (বাংলা), English, Arabic, Hindi, and other requested languages, preserving meaning, tone, idioms, and formatting.",
+        samplePrompts = listOf(
+            "Translate this text into fluent, natural বাংলা",
+            "Translate this Bengali paragraph into polished formal English"
+        )
     )
 }
 
@@ -249,14 +259,15 @@ object AiModelCatalog {
     fun externalProviderSlots(remoteConfig: AiRemoteConfig): List<AiModelSpec> {
         val gatewayConfigured = remoteConfig.externalGatewayUrl.isNotBlank() &&
             remoteConfig.externalGatewayUrl.startsWith("https://")
+        if (!gatewayConfigured) return emptyList()
         return listOf(
             AiModelSpec(
                 id = remoteConfig.externalGatewayModel.ifBlank { "gpt-4o-mini" },
-                displayName = remoteConfig.externalGatewayLabel.ifBlank { "Custom OpenAI / Claude Proxy" },
-                subtitle = if (gatewayConfigured) "Admin HTTPS Gateway Ready" else "Admin Setup Required (HTTPS Proxy)",
+                displayName = remoteConfig.externalGatewayLabel.ifBlank { "Admin Custom AI Gateway" },
+                subtitle = "Admin HTTPS Gateway Ready",
                 provider = AiProviderType.OPENAI_COMPAT,
                 supportsImages = false,
-                isBuiltInActive = gatewayConfigured
+                isBuiltInActive = true
             )
         )
     }
