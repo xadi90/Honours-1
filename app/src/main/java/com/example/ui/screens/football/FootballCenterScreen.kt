@@ -79,6 +79,7 @@ import com.example.data.model.FootballMatch
 import com.example.data.model.MatchState
 import com.example.data.model.MatchStatusFilter
 import com.example.data.model.PlayerSearchResult
+import com.example.data.model.SportsHubDiscipline
 import com.example.data.model.UiState
 import com.example.data.repository.FootballRepository
 import com.example.ui.theme.CrimsonError
@@ -117,15 +118,34 @@ fun FootballCenterScreen(
     val activePlayerDetailState by viewModel.activePlayerDetailState.collectAsStateWithLifecycle()
     val playerSearchQuery by viewModel.playerSearchQuery.collectAsStateWithLifecycle()
     val playerSearchResultsState by viewModel.playerSearchResultsState.collectAsStateWithLifecycle()
+    val selectedDiscipline by viewModel.selectedDiscipline.collectAsStateWithLifecycle()
+    val cricketMatchesState by viewModel.cricketMatchesState.collectAsStateWithLifecycle()
+    val otherSportsState by viewModel.otherSportsState.collectAsStateWithLifecycle()
+    val liveChannelsConfig by viewModel.liveChannelsConfig.collectAsStateWithLifecycle()
+    val activeStreamChannel by viewModel.activeStreamChannel.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(selectedTab, selectedDate.apiDate, selectedLeagueSlug) {
-        if ((selectedTab == 0 || selectedTab == 1) && selectedDate.isToday) {
+    LaunchedEffect(selectedDiscipline, selectedTab, selectedDate.apiDate, selectedLeagueSlug) {
+        if (selectedDiscipline == SportsHubDiscipline.FOOTBALL && (selectedTab == 0 || selectedTab == 1) && selectedDate.isToday) {
             while (true) {
-                delay(30_000L)
+                delay(15_000L)
                 viewModel.refreshMatches(silent = true)
+            }
+        } else if (selectedDiscipline == SportsHubDiscipline.CRICKET) {
+            while (true) {
+                delay(15_000L)
+                viewModel.loadCricketMatches(showLoading = false)
+            }
+        }
+    }
+
+    LaunchedEffect(activeMatch?.id, activeMatch?.matchState) {
+        if (activeMatch?.matchState == MatchState.LIVE) {
+            while (true) {
+                delay(15_000L)
+                viewModel.refreshMatchDetail(silent = true)
             }
         }
     }
@@ -207,22 +227,25 @@ fun FootballCenterScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "ফুটবল স্কোর সেন্টার",
+                                text = "লাইভ খেলা ও স্পোর্টস",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (liveMatches.isNotEmpty()) {
-                                LivePulsingBadge(label = "${liveMatches.size} LIVE")
+                            val cricketLiveCount = ((cricketMatchesState as? UiState.Success)?.data ?: emptyList())
+                                .count { it.matchState == MatchState.LIVE }
+                            val totalLiveCount = liveMatches.size + cricketLiveCount
+                            if (totalLiveCount > 0) {
+                                LivePulsingBadge(label = "$totalLiveCount LIVE")
                             }
                         }
                         Text(
                             text = if (lastUpdatedLabel.isNotBlank()) {
-                                "ক্লাব ও ন্যাশনাল • আপডেট $lastUpdatedLabel"
+                                "ফুটবল, ক্রিকেট ও লাইভ টিভি • আপডেট $lastUpdatedLabel"
                             } else {
-                                "সকল লিগ ও ন্যাশনাল ম্যাচ, খেলোয়াড় ও পরিসংখ্যান"
+                                "ফুটবল, ক্রিকেট, লাইভ স্ট্রিম ও ব্রডকাস্ট"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = Color.White.copy(alpha = 0.78f),
@@ -248,12 +271,17 @@ fun FootballCenterScreen(
                     }
                     IconButton(
                         onClick = {
-                            when (selectedTab) {
-                                0, 1 -> viewModel.refreshMatches(silent = false)
-                                2 -> viewModel.loadStandings(standingsLeagueSlug)
-                                3 -> viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug)
-                                4 -> if (playerSearchQuery.trim().length >= 2) viewModel.searchPlayers(playerSearchQuery)
-                                5 -> viewModel.loadNews(selectedLeagueSlug)
+                            when (selectedDiscipline) {
+                                SportsHubDiscipline.CRICKET -> viewModel.loadCricketMatches(showLoading = true)
+                                SportsHubDiscipline.OTHER_SPORTS -> viewModel.loadOtherSportsMatches(showLoading = true)
+                                SportsHubDiscipline.LIVE_TV -> viewModel.refreshMatches(silent = false)
+                                SportsHubDiscipline.FOOTBALL -> when (selectedTab) {
+                                    0, 1 -> viewModel.refreshMatches(silent = false)
+                                    2 -> viewModel.loadStandings(standingsLeagueSlug)
+                                    3 -> viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug)
+                                    4 -> if (playerSearchQuery.trim().length >= 2) viewModel.searchPlayers(playerSearchQuery)
+                                    5 -> viewModel.loadNews(selectedLeagueSlug)
+                                }
                             }
                         },
                         modifier = Modifier.testTag("football_refresh_button")
@@ -267,50 +295,83 @@ fun FootballCenterScreen(
                 }
             }
 
-            PrimaryScrollableTabRow(
-                selectedTabIndex = selectedTab,
-                edgePadding = 12.dp,
-                containerColor = Color.Transparent,
-                contentColor = Color.White,
-                indicator = {
-                    TabRowDefaults.PrimaryIndicator(
-                        modifier = Modifier.tabIndicatorOffset(selectedTab, matchContentSize = true),
-                        color = FootballPalette.TrophyGold,
-                        height = 3.dp
-                    )
-                },
-                divider = {}
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                tabs.forEachIndexed { idx, title ->
-                    Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        selectedContentColor = Color.White,
-                        unselectedContentColor = Color.White.copy(alpha = 0.68f),
-                        text = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                if (idx == 1 && liveMatches.isNotEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(CrimsonError)
+                items(SportsHubDiscipline.entries, key = { it.name }) { discipline ->
+                    val isSelected = selectedDiscipline == discipline
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isSelected) FootballPalette.TrophyGold else Color.White.copy(alpha = 0.14f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) FootballPalette.TrophyGold else Color.White.copy(alpha = 0.28f)
+                        ),
+                        modifier = Modifier
+                            .clickable { viewModel.selectDiscipline(discipline) }
+                            .testTag("sports_discipline_${discipline.name}")
+                    ) {
+                        Text(
+                            text = discipline.labelBn,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (isSelected) Color(0xFF0A1D37) else Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            if (selectedDiscipline == SportsHubDiscipline.FOOTBALL) {
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = selectedTab,
+                    edgePadding = 12.dp,
+                    containerColor = Color.Transparent,
+                    contentColor = Color.White,
+                    indicator = {
+                        TabRowDefaults.PrimaryIndicator(
+                            modifier = Modifier.tabIndicatorOffset(selectedTab, matchContentSize = true),
+                            color = FootballPalette.TrophyGold,
+                            height = 3.dp
+                        )
+                    },
+                    divider = {}
+                ) {
+                    tabs.forEachIndexed { idx, title ->
+                        Tab(
+                            selected = selectedTab == idx,
+                            onClick = { selectedTab = idx },
+                            selectedContentColor = Color.White,
+                            unselectedContentColor = Color.White.copy(alpha = 0.68f),
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (idx == 1 && liveMatches.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(CrimsonError)
+                                        )
+                                    }
+                                    Text(
+                                        text = title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        fontWeight = if (selectedTab == idx) FontWeight.ExtraBold else FontWeight.Medium
                                     )
                                 }
-                                Text(
-                                    text = title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (selectedTab == idx) FontWeight.ExtraBold else FontWeight.Medium
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("football_tab_$idx")
-                    )
+                            },
+                            modifier = Modifier.testTag("football_tab_$idx")
+                        )
+                    }
                 }
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
 
@@ -328,11 +389,17 @@ fun FootballCenterScreen(
                 .widthIn(max = 760.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
-            AnimatedVisibility(visible = showSearch && (selectedTab == 0 || selectedTab == 1)) {
+            AnimatedVisibility(
+                visible = showSearch && (
+                    selectedDiscipline == SportsHubDiscipline.CRICKET ||
+                        selectedDiscipline == SportsHubDiscipline.OTHER_SPORTS ||
+                        (selectedDiscipline == SportsHubDiscipline.FOOTBALL && (selectedTab == 0 || selectedTab == 1))
+                    )
+            ) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { viewModel.setSearchQuery(it) },
-                    placeholder = { Text("দল, দেশ বা লিগের নাম লিখুন (যেমন: Argentina, Arsenal)...") },
+                    placeholder = { Text("দল, দেশ বা লিগের নাম লিখুন (যেমন: Bangladesh, Argentina, Arsenal)...") },
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     trailingIcon = {
@@ -350,114 +417,143 @@ fun FootballCenterScreen(
                 )
             }
 
-            when (selectedTab) {
-                0 -> {
-                    MatchesFeedSection(
-                        viewModel = viewModel,
-                        matchesState = matchesState,
-                        filteredMatches = filteredMatches,
-                        favoriteIds = favoriteIds,
-                        selectedDateApi = selectedDate.apiDate,
-                        competitionGroup = competitionGroup,
-                        selectedLeagueSlug = selectedLeagueSlug,
-                        statusFilter = statusFilter,
-                        onOpenStandings = { slug ->
-                            viewModel.openStandingsForLeague(slug)
-                            selectedTab = 2
-                        },
-                        onOpenMatch = { viewModel.openMatchDetail(it) },
+            when (selectedDiscipline) {
+                SportsHubDiscipline.CRICKET -> {
+                    CricketMatchesSection(
+                        cricketState = cricketMatchesState,
+                        searchQuery = searchQuery,
+                        onRetry = { viewModel.loadCricketMatches(showLoading = true) },
+                        onOpenLiveTv = { viewModel.selectDiscipline(SportsHubDiscipline.LIVE_TV) },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                1 -> {
-                    val queryFilteredLive = remember(liveMatches, searchQuery) {
-                        val q = searchQuery.trim().lowercase()
-                        if (q.isEmpty()) liveMatches else liveMatches.filter {
-                            q in it.homeTeam.name.lowercase() ||
-                                q in it.awayTeam.name.lowercase() ||
-                                q in it.leagueName.lowercase()
+                SportsHubDiscipline.LIVE_TV -> {
+                    LiveChannelsWatchSection(
+                        channelsConfig = liveChannelsConfig,
+                        onPlayStream = { channel -> viewModel.openStreamPlayer(channel) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                SportsHubDiscipline.OTHER_SPORTS -> {
+                    OtherSportsSection(
+                        otherState = otherSportsState,
+                        searchQuery = searchQuery,
+                        onRetry = { viewModel.loadOtherSportsMatches(showLoading = true) },
+                        onOpenLiveTv = { viewModel.selectDiscipline(SportsHubDiscipline.LIVE_TV) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                SportsHubDiscipline.FOOTBALL -> {
+                    when (selectedTab) {
+                        0 -> {
+                            MatchesFeedSection(
+                                viewModel = viewModel,
+                                matchesState = matchesState,
+                                filteredMatches = filteredMatches,
+                                favoriteIds = favoriteIds,
+                                selectedDateApi = selectedDate.apiDate,
+                                competitionGroup = competitionGroup,
+                                selectedLeagueSlug = selectedLeagueSlug,
+                                statusFilter = statusFilter,
+                                onOpenStandings = { slug ->
+                                    viewModel.openStandingsForLeague(slug)
+                                    selectedTab = 2
+                                },
+                                onOpenMatch = { viewModel.openMatchDetail(it) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        1 -> {
+                            val queryFilteredLive = remember(liveMatches, searchQuery) {
+                                val q = searchQuery.trim().lowercase()
+                                if (q.isEmpty()) liveMatches else liveMatches.filter {
+                                    q in it.homeTeam.name.lowercase() ||
+                                        q in it.awayTeam.name.lowercase() ||
+                                        q in it.leagueName.lowercase()
+                                }
+                            }
+                            val upcomingMatches = remember(allMatches, searchQuery) {
+                                val q = searchQuery.trim().lowercase()
+                                val list = allMatches.filter { it.matchState == MatchState.UPCOMING }
+                                if (q.isEmpty()) list else list.filter {
+                                    q in it.homeTeam.name.lowercase() ||
+                                        q in it.awayTeam.name.lowercase() ||
+                                        q in it.leagueName.lowercase()
+                                }
+                            }
+                            LiveMatchesOnlySection(
+                                matchesState = matchesState,
+                                liveMatches = queryFilteredLive,
+                                upcomingFallback = upcomingMatches.take(15),
+                                favoriteIds = favoriteIds,
+                                onToggleFavorite = { viewModel.toggleFavoriteMatch(it) },
+                                onOpenMatch = { viewModel.openMatchDetail(it) },
+                                onOpenStandings = { slug ->
+                                    viewModel.openStandingsForLeague(slug)
+                                    selectedTab = 2
+                                },
+                                onSeeAllMatches = { selectedTab = 0 },
+                                onRetry = { viewModel.refreshMatches(silent = false) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        2 -> {
+                            FootballStandingsTab(
+                                leagues = viewModel.leagues,
+                                selectedLeagueSlug = standingsLeagueSlug,
+                                standingsTitle = standingsTitle,
+                                standingsState = standingsState,
+                                onSelectLeague = { viewModel.loadStandings(it) },
+                                onTeamClick = { row ->
+                                    viewModel.openTeamDetail(
+                                        leagueSlug = standingsLeagueSlug,
+                                        teamId = row.teamId,
+                                        teamName = row.teamName,
+                                        teamLogoUrl = row.teamLogoUrl
+                                    )
+                                },
+                                onRetry = { viewModel.loadStandings(standingsLeagueSlug) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        3 -> {
+                            FootballTeamsDirectoryTab(
+                                nationalMode = teamsNationalMode,
+                                clubLeagues = viewModel.clubDirectoryLeagues,
+                                selectedClubSlug = teamsClubSlug,
+                                teamsState = teamsDirectoryState,
+                                onModeChange = { viewModel.setTeamsExplorerMode(it) },
+                                onSelectClubLeague = { viewModel.selectTeamsClubLeague(it) },
+                                onTeamClick = { item ->
+                                    viewModel.openTeamDetail(
+                                        leagueSlug = item.leagueSlug,
+                                        teamId = item.id,
+                                        teamName = item.name,
+                                        teamLogoUrl = item.logoUrl
+                                    )
+                                },
+                                onRetry = { viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        4 -> {
+                            FootballPlayersSearchTab(
+                                query = playerSearchQuery,
+                                resultsState = playerSearchResultsState,
+                                onQueryChange = { viewModel.setPlayerSearchQuery(it) },
+                                onSearchSubmit = { q -> viewModel.searchPlayers(q) },
+                                onPlayerClick = { item -> viewModel.openPlayerFromSearch(item) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        else -> {
+                            FootballNewsTab(
+                                newsState = newsState,
+                                onRetry = { viewModel.loadNews(selectedLeagueSlug) },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
-                    val upcomingMatches = remember(allMatches, searchQuery) {
-                        val q = searchQuery.trim().lowercase()
-                        val list = allMatches.filter { it.matchState == MatchState.UPCOMING }
-                        if (q.isEmpty()) list else list.filter {
-                            q in it.homeTeam.name.lowercase() ||
-                                q in it.awayTeam.name.lowercase() ||
-                                q in it.leagueName.lowercase()
-                        }
-                    }
-                    LiveMatchesOnlySection(
-                        matchesState = matchesState,
-                        liveMatches = queryFilteredLive,
-                        upcomingFallback = upcomingMatches.take(15),
-                        favoriteIds = favoriteIds,
-                        onToggleFavorite = { viewModel.toggleFavoriteMatch(it) },
-                        onOpenMatch = { viewModel.openMatchDetail(it) },
-                        onOpenStandings = { slug ->
-                            viewModel.openStandingsForLeague(slug)
-                            selectedTab = 2
-                        },
-                        onSeeAllMatches = { selectedTab = 0 },
-                        onRetry = { viewModel.refreshMatches(silent = false) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                2 -> {
-                    FootballStandingsTab(
-                        leagues = viewModel.leagues,
-                        selectedLeagueSlug = standingsLeagueSlug,
-                        standingsTitle = standingsTitle,
-                        standingsState = standingsState,
-                        onSelectLeague = { viewModel.loadStandings(it) },
-                        onTeamClick = { row ->
-                            viewModel.openTeamDetail(
-                                leagueSlug = standingsLeagueSlug,
-                                teamId = row.teamId,
-                                teamName = row.teamName,
-                                teamLogoUrl = row.teamLogoUrl
-                            )
-                        },
-                        onRetry = { viewModel.loadStandings(standingsLeagueSlug) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                3 -> {
-                    FootballTeamsDirectoryTab(
-                        nationalMode = teamsNationalMode,
-                        clubLeagues = viewModel.clubDirectoryLeagues,
-                        selectedClubSlug = teamsClubSlug,
-                        teamsState = teamsDirectoryState,
-                        onModeChange = { viewModel.setTeamsExplorerMode(it) },
-                        onSelectClubLeague = { viewModel.selectTeamsClubLeague(it) },
-                        onTeamClick = { item ->
-                            viewModel.openTeamDetail(
-                                leagueSlug = item.leagueSlug,
-                                teamId = item.id,
-                                teamName = item.name,
-                                teamLogoUrl = item.logoUrl
-                            )
-                        },
-                        onRetry = { viewModel.loadTeamsDirectory(teamsNationalMode, teamsClubSlug) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                4 -> {
-                    FootballPlayersSearchTab(
-                        query = playerSearchQuery,
-                        resultsState = playerSearchResultsState,
-                        onQueryChange = { viewModel.setPlayerSearchQuery(it) },
-                        onSearchSubmit = { q -> viewModel.searchPlayers(q) },
-                        onPlayerClick = { item -> viewModel.openPlayerFromSearch(item) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                else -> {
-                    FootballNewsTab(
-                        newsState = newsState,
-                        onRetry = { viewModel.loadNews(selectedLeagueSlug) },
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
         }
@@ -485,7 +581,18 @@ fun FootballCenterScreen(
                     seedTeamName = teamName
                 )
             },
+            onWatchLiveClick = {
+                viewModel.closeMatchDetail()
+                viewModel.selectDiscipline(SportsHubDiscipline.LIVE_TV)
+            },
             onDismiss = { viewModel.closeMatchDetail() }
+        )
+    }
+
+    activeStreamChannel?.let { channel ->
+        LiveHlsVideoPlayerSheet(
+            channel = channel,
+            onDismiss = { viewModel.closeStreamPlayer() }
         )
     }
 

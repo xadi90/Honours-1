@@ -131,6 +131,7 @@ import com.example.data.repository.FirestoreCampusBookRepository
 import com.example.data.repository.FirestoreChatRepository
 import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.FootballRepository
+import com.example.data.repository.LiveSportsRepository
 import com.example.data.repository.SuperAppRepository
 import com.example.data.repository.observeAuthPolicy
 import com.example.ui.components.LoadingStateBox
@@ -1948,12 +1949,18 @@ private fun MainAuthenticatedShell(
 
                     composable(AppRoutes.FOOTBALL_CENTER) {
                         val footballRepo = remember { FootballRepository() }
+                        val liveSportsRepo = remember { LiveSportsRepository() }
                         val footballViewModel: FootballViewModel = viewModel(
                             key = "football_center",
                             factory = object : ViewModelProvider.Factory {
                                 @Suppress("UNCHECKED_CAST")
                                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                                    return FootballViewModel(footballRepo, prefs) as T
+                                    return FootballViewModel(
+                                        repository = footballRepo,
+                                        prefs = prefs,
+                                        liveSportsRepo = liveSportsRepo,
+                                        firestoreRepo = firestoreRepo
+                                    ) as T
                                 }
                             }
                         )
@@ -2183,6 +2190,7 @@ private fun MainAuthenticatedShell(
                         val apkVerification by adminViewModel.apkVerification.collectAsStateWithLifecycle()
                         val isMotherAdmin by adminViewModel.isMotherAdmin.collectAsStateWithLifecycle()
                         val adminMembers by adminViewModel.adminMembers.collectAsStateWithLifecycle()
+                        val liveChannelsConfig by adminViewModel.liveChannelsConfig.collectAsStateWithLifecycle()
                         val openReportsCount = (reportsState as? UiState.Success)?.data?.count { it.status == "open" } ?: 0
                         val pendingPurchasesCount = (purchaseRequestsState as? UiState.Success)?.data?.count { it.status == "pending" } ?: 0
                         AdminDashboardScreen(
@@ -2243,7 +2251,9 @@ private fun MainAuthenticatedShell(
                                     playStoreUrl = playUrl,
                                     sha256Checksum = sha
                                 )
-                            }
+                            },
+                            liveChannelsConfig = liveChannelsConfig,
+                            onSaveLiveChannelsConfig = { adminViewModel.saveLiveSportsChannels(it) }
                         )
                     }
 

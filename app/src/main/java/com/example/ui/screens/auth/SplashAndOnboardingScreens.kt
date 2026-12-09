@@ -69,6 +69,7 @@ import com.example.core.AppBrandLogoImage
 import com.example.core.AppBrandingCache
 import com.example.core.attemptAutoSignIn
 import com.example.core.onGoogleSignInClicked
+import com.example.core.signInWithGoogleBrowserFallback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -431,12 +432,36 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         .fillMaxWidth()
                         .widthIn(max = 480.dp)
                 ) {
-                    Text(
-                        text = msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        TextButton(
+                            enabled = !isLoading,
+                            onClick = {
+                                isLoading = true
+                                errorMessage = null
+                                signInWithGoogleBrowserFallback(
+                                    context = context,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { fallbackErr ->
+                                        isLoading = false
+                                        errorMessage = fallbackErr
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = { isLoading = false }
+                                )
+                            },
+                            modifier = Modifier.testTag("google_browser_fallback_button")
+                        ) {
+                            Text("ব্রাউজার দিয়ে Google Sign-In করুন (Alternative)")
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
             }

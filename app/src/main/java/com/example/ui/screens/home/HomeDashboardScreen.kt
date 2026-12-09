@@ -796,8 +796,8 @@ fun HomeDashboardScreen(
                         modifier = Modifier.weight(1f).testTag("home_job_circulars_card")
                     )
                     PortalTileCard(
-                        title = "Football Scores",
-                        subtitle = "Live matches, stats & standings",
+                        title = "Live Sports & TV",
+                        subtitle = "Football, cricket & live streams",
                         icon = Icons.Default.SportsSoccer,
                         badge = "LIVE",
                         onClick = onFootballCenterClick,

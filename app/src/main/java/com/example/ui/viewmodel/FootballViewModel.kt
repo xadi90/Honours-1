@@ -12,18 +12,29 @@ import com.example.data.model.FootballPlayerDetail
 import com.example.data.model.FootballStandingRow
 import com.example.data.model.FootballTeamDirectoryItem
 import com.example.data.model.FootballTeamRoster
+import com.example.data.model.LiveBroadcastChannel
+import com.example.data.model.LiveSportEventItem
+import com.example.data.model.LiveSportsChannelsConfig
 import com.example.data.model.MatchLineupPlayer
 import com.example.data.model.MatchStatusFilter
+import com.example.data.model.OfficialSportsBroadcastCatalog
 import com.example.data.model.PlayerSearchResult
 import com.example.data.model.PlayerStatBox
+import com.example.data.model.SportsHubDiscipline
 import com.example.data.model.SquadPlayerItem
 import com.example.data.model.UiState
+import com.example.data.repository.FirestoreRepository
 import com.example.data.repository.FootballRepository
+import com.example.data.repository.LiveSportsRepository
+import com.example.data.repository.observeLiveSportsChannels
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -32,7 +43,9 @@ import java.util.Locale
 
 class FootballViewModel(
     private val repository: FootballRepository,
-    private val prefs: PreferencesManager
+    private val prefs: PreferencesManager,
+    private val liveSportsRepo: LiveSportsRepository = LiveSportsRepository(),
+    private val firestoreRepo: FirestoreRepository? = null
 ) : ViewModel() {
 
     val dateOptions: List<FootballDateOption> = FootballRepository.buildDateOptions()
@@ -115,6 +128,33 @@ class FootballViewModel(
         initialValue = emptySet()
     )
 
+    // Multi-Sport Discipline, Cricket, Other Sports & Live Video Stream Channels
+    private val _selectedDiscipline = MutableStateFlow(SportsHubDiscipline.FOOTBALL)
+    val selectedDiscipline: StateFlow<SportsHubDiscipline> = _selectedDiscipline.asStateFlow()
+
+    private val _cricketMatchesState = MutableStateFlow<UiState<List<LiveSportEventItem>>>(UiState.Idle)
+    val cricketMatchesState: StateFlow<UiState<List<LiveSportEventItem>>> = _cricketMatchesState.asStateFlow()
+
+    private val _otherSportsState = MutableStateFlow<UiState<List<LiveSportEventItem>>>(UiState.Idle)
+    val otherSportsState: StateFlow<UiState<List<LiveSportEventItem>>> = _otherSportsState.asStateFlow()
+
+    val liveChannelsConfig: StateFlow<LiveSportsChannelsConfig> = (
+        firestoreRepo?.observeLiveSportsChannels() ?: flowOf(LiveSportsChannelsConfig())
+    ).map { cfg ->
+        val merged = (cfg.channels + OfficialSportsBroadcastCatalog.defaultChannels)
+            .distinctBy { it.id.ifBlank { it.title } }
+        cfg.copy(channels = merged)
+    }.catch {
+        emit(LiveSportsChannelsConfig(channels = OfficialSportsBroadcastCatalog.defaultChannels))
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = LiveSportsChannelsConfig(channels = OfficialSportsBroadcastCatalog.defaultChannels)
+    )
+
+    private val _activeStreamChannel = MutableStateFlow<LiveBroadcastChannel?>(null)
+    val activeStreamChannel: StateFlow<LiveBroadcastChannel?> = _activeStreamChannel.asStateFlow()
+
     private var matchesJob: Job? = null
     private var standingsJob: Job? = null
     private var newsJob: Job? = null
@@ -123,12 +163,79 @@ class FootballViewModel(
     private var teamRosterJob: Job? = null
     private var playerJob: Job? = null
     private var playerSearchJob: Job? = null
+    private var cricketJob: Job? = null
+    private var otherSportsJob: Job? = null
 
     init {
         loadMatches(showLoading = true)
         loadStandings("eng.1")
         loadNews(FootballRepository.ALL_LEAGUES_SLUG)
         loadTeamsDirectory(nationalOnly = true, clubLeagueSlug = "eng.1")
+        loadCricketMatches(showLoading = true)
+    }
+
+    fun selectDiscipline(discipline: SportsHubDiscipline) {
+        _selectedDiscipline.value = discipline
+        when (discipline) {
+            SportsHubDiscipline.CRICKET -> if (_cricketMatchesState.value !is UiState.Success) {
+                loadCricketMatches(showLoading = true)
+            }
+            SportsHubDiscipline.OTHER_SPORTS -> if (_otherSportsState.value !is UiState.Success) {
+                loadOtherSportsMatches(showLoading = true)
+            }
+            else -> Unit
+        }
+    }
+
+    fun loadCricketMatches(showLoading: Boolean = false) {
+        cricketJob?.cancel()
+        cricketJob = viewModelScope.launch {
+            if (showLoading || _cricketMatchesState.value !is UiState.Success) {
+                _cricketMatchesState.value = UiState.Loading
+            }
+            liveSportsRepo.fetchCricketScoreboard().fold(
+                onSuccess = { list ->
+                    _cricketMatchesState.value = UiState.Success(list)
+                    _lastUpdatedLabel.value = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+                },
+                onFailure = { err ->
+                    if (_cricketMatchesState.value !is UiState.Success) {
+                        _cricketMatchesState.value = UiState.Error(
+                            err.localizedMessage ?: "লাইভ ক্রিকেট স্কোর লোড করা যায়নি।"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun loadOtherSportsMatches(showLoading: Boolean = false) {
+        otherSportsJob?.cancel()
+        otherSportsJob = viewModelScope.launch {
+            if (showLoading || _otherSportsState.value !is UiState.Success) {
+                _otherSportsState.value = UiState.Loading
+            }
+            liveSportsRepo.fetchOtherLiveSports(_selectedDate.value.apiDate).fold(
+                onSuccess = { list ->
+                    _otherSportsState.value = UiState.Success(list)
+                },
+                onFailure = { err ->
+                    if (_otherSportsState.value !is UiState.Success) {
+                        _otherSportsState.value = UiState.Error(
+                            err.localizedMessage ?: "টেনিস ও বাস্কেটবল ম্যাচ লোড করা যায়নি।"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun openStreamPlayer(channel: LiveBroadcastChannel) {
+        _activeStreamChannel.value = channel
+    }
+
+    fun closeStreamPlayer() {
+        _activeStreamChannel.value = null
     }
 
     fun selectDate(option: FootballDateOption) {
@@ -268,8 +375,19 @@ class FootballViewModel(
         }
     }
 
-    fun refreshMatchDetail() {
-        _activeMatch.value?.let { openMatchDetail(it) }
+    fun refreshMatchDetail(silent: Boolean = false) {
+        val match = _activeMatch.value ?: return
+        if (!silent) {
+            openMatchDetail(match)
+            return
+        }
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
+            repository.fetchMatchSummary(match.leagueSlug, match.id, match).onSuccess { summary ->
+                _matchDetailState.value = UiState.Success(summary)
+                _lastUpdatedLabel.value = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+            }
+        }
     }
 
     fun closeMatchDetail() {

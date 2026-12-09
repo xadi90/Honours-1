@@ -29,6 +29,7 @@ import com.example.data.model.CollegeProfileConfig
 import com.example.data.model.CollegeSectionBlock
 import com.example.data.model.Department
 import com.example.data.model.DeveloperProfileConfig
+import com.example.data.model.LiveSportsChannelsConfig
 import com.example.data.model.PdfResource
 import com.example.data.model.StudyQuestion
 import com.example.data.model.Subject
@@ -55,7 +56,9 @@ import com.example.data.repository.observeCatalogMeta
 import com.example.data.repository.observeCollegeModerators
 import com.example.data.repository.observeIsAdmin
 import com.example.data.repository.observeIsCollegeModerator
+import com.example.data.repository.observeLiveSportsChannels
 import com.example.data.repository.saveAuthPolicy
+import com.example.data.repository.saveLiveSportsChannels
 import com.example.data.repository.seedAllHonoursPdfsToFirestore
 import com.example.data.repository.unblockChatUser
 import com.example.data.repository.upsertAdminMember
@@ -187,6 +190,16 @@ class AdminViewModel(
             emit(CatalogMetaConfig())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), CatalogMetaConfig())
+
+    val liveChannelsConfig: StateFlow<LiveSportsChannelsConfig> = firestoreRepo.observeLiveSportsChannels()
+        .catch { err ->
+            val firestoreErr = generateSequence(err) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreErr == null && err is CancellationException) throw err
+            emit(LiveSportsChannelsConfig())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LiveSportsChannelsConfig())
 
     val adminUsageSummary: StateFlow<AdminUserUsageSummary> = firestoreRepo.observeAdminUserUsageSummary()
         .catch { err ->
@@ -657,6 +670,18 @@ class AdminViewModel(
                     _adminToast.value = "অ্যাপের নাম ও লোগো সফলভাবে আপডেট হয়েছে!"
                 }
                 .onFailure { _adminToast.value = it.toUserFriendlyFirestoreMessage("অ্যাপের নাম/লোগো আপডেট করা যায়নি।") }
+        }
+    }
+
+    fun saveLiveSportsChannels(config: LiveSportsChannelsConfig) {
+        viewModelScope.launch {
+            firestoreRepo.saveLiveSportsChannels(config)
+                .onSuccess {
+                    _adminToast.value = "লাইভ খেলা ও টিভি চ্যানেল সফলভাবে সবার কাছে প্রকাশিত হয়েছে!"
+                }
+                .onFailure {
+                    _adminToast.value = it.toUserFriendlyFirestoreMessage("লাইভ চ্যানেল সংরক্ষণ করা যায়নি।")
+                }
         }
     }
 

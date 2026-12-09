@@ -111,6 +111,7 @@ import com.example.data.model.Chapter
 import com.example.data.model.ChatBlockStatus
 import com.example.data.model.Department
 import com.example.data.model.DeveloperProfileConfig
+import com.example.data.model.LiveSportsChannelsConfig
 import com.example.data.model.PdfResource
 import com.example.data.model.StudyQuestion
 import com.example.data.model.Subject
@@ -372,7 +373,9 @@ fun AdminDashboardScreen(
     onDeleteAdminMember: (String) -> Unit = {},
     appBranding: AppBrandingConfig = AppBrandingConfig(),
     onSaveAppBranding: (AppBrandingConfig) -> Unit = {},
-    onPublishFullAppUpdate: ((Int, String, String, String, Boolean, Boolean, Int, String, String, String) -> Unit)? = null
+    onPublishFullAppUpdate: ((Int, String, String, String, Boolean, Boolean, Int, String, String, String) -> Unit)? = null,
+    liveChannelsConfig: LiveSportsChannelsConfig = LiveSportsChannelsConfig(),
+    onSaveLiveChannelsConfig: (LiveSportsChannelsConfig) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1312,6 +1315,13 @@ fun AdminDashboardScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                AdminLiveChannelsCard(
+                    config = liveChannelsConfig,
+                    onSaveConfig = onSaveLiveChannelsConfig
+                )
             }
 
             item {

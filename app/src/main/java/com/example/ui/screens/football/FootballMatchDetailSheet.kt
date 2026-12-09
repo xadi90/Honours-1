@@ -86,6 +86,7 @@ fun FootballMatchDetailSheet(
     onTeamClick: (leagueSlug: String, teamId: String, teamName: String, teamLogoUrl: String) -> Unit,
     onPlayerFromLineupClick: (player: MatchLineupPlayer, teamName: String, teamLogoUrl: String, leagueSlug: String) -> Unit,
     onPlayerFromTimelineClick: (athleteId: String, playerName: String, photoUrl: String, teamName: String, leagueSlug: String) -> Unit,
+    onWatchLiveClick: ((FootballMatch) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -352,6 +353,7 @@ fun FootballMatchDetailSheet(
                     0 -> MatchTimelineAndInfoTab(
                         summary = safeSummary,
                         onRefresh = onRefresh,
+                        onWatchLiveClick = onWatchLiveClick,
                         onPlayerClick = { ev ->
                             if (ev.primaryPlayerId.isNotBlank() || ev.primaryPlayerName.isNotBlank()) {
                                 onPlayerFromTimelineClick(
@@ -383,6 +385,7 @@ fun FootballMatchDetailSheet(
 private fun MatchTimelineAndInfoTab(
     summary: FootballMatchSummary,
     onRefresh: () -> Unit,
+    onWatchLiveClick: ((FootballMatch) -> Unit)? = null,
     onPlayerClick: (MatchTimelineEvent) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -442,6 +445,20 @@ private fun MatchTimelineAndInfoTab(
                     }
                     if (m.broadcastLabel.isNotBlank()) {
                         InfoMetaRow(Icons.Default.Tv, "সম্প্রচার", m.broadcastLabel)
+                    }
+                    if (onWatchLiveClick != null && (m.matchState == MatchState.LIVE || m.broadcastLabel.isNotBlank())) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        androidx.compose.material3.Button(
+                            onClick = { onWatchLiveClick(m) },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Emerald600),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("detail_watch_live_btn")
+                        ) {
+                            Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("লাইভ খেলা ও ব্রডকাস্ট চ্যানেল দেখুন")
+                        }
                     }
                     if (m.homeTeam.recentForm.isNotBlank() || m.awayTeam.recentForm.isNotBlank()) {
                         Row(
