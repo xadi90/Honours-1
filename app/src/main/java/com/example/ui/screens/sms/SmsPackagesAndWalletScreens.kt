@@ -3,7 +3,6 @@ package com.example.ui.screens.sms
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,15 +36,18 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -726,6 +728,7 @@ private fun MetricPillDark(label: String, value: String, modifier: Modifier = Mo
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmsCheckoutDialog(
     title: String,
@@ -741,133 +744,145 @@ fun SmsCheckoutDialog(
     onPayWithWallet: () -> Unit,
     onSubmitGateway: (paymentMethod: String, senderNumber: String, transactionId: String) -> Unit
 ) {
-    var selectedMethod by rememberSaveable { mutableStateOf("bKash") }
-    var senderNumber by rememberSaveable { mutableStateOf("") }
-    var transactionId by rememberSaveable { mutableStateOf("") }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedMethod by remember { mutableStateOf("bKash") }
+    var senderNumber by remember { mutableStateOf("") }
+    var transactionId by remember { mutableStateOf("") }
 
     val methods = listOf("bKash", "Nagad", "SSLCommerz", "Rocket")
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(title, fontWeight = FontWeight.ExtraBold) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (customAmountEditable) {
-                    OutlinedTextField(
-                        value = customAmountText,
-                        onValueChange = onCustomAmountChange,
-                        label = { Text("Deposit Amount (BDT)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("checkout_amount_input")
-                    )
-                } else {
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            if (customAmountEditable) {
+                OutlinedTextField(
+                    value = customAmountText,
+                    onValueChange = onCustomAmountChange,
+                    label = { Text("Deposit Amount (BDT)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("checkout_amount_input")
+                )
+            } else {
+                Text(
+                    text = "Payable: ${SmsPhoneFormatter.formatBdt(amountBdt)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = SolucionPrimaryBlue
+                )
+            }
+
+            if (allowWalletPay) {
+                val enoughWallet = walletBalanceBdt >= amountBdt
+                Button(
+                    onClick = onPayWithWallet,
+                    enabled = !isBusy && enoughWallet,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("checkout_pay_wallet_btn")
+                ) {
                     Text(
-                        text = "Payable: ${SmsPhoneFormatter.formatBdt(amountBdt)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = SolucionPrimaryBlue
+                        text = if (enoughWallet) {
+                            "Instant Pay from Wallet (${SmsPhoneFormatter.formatBdt(walletBalanceBdt)})"
+                        } else {
+                            "Wallet Balance Insufficient (${SmsPhoneFormatter.formatBdt(walletBalanceBdt)})"
+                        },
+                        fontWeight = FontWeight.Bold
                     )
                 }
+                HorizontalDivider()
+                Text(
+                    text = "Or pay via verified Payment Gateway:",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
-                if (allowWalletPay) {
-                    val enoughWallet = walletBalanceBdt >= amountBdt
-                    Button(
-                        onClick = onPayWithWallet,
-                        enabled = !isBusy && enoughWallet,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Emerald600),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("checkout_pay_wallet_btn")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                methods.chunked(2).forEach { rowMethods ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = if (enoughWallet) {
-                                "Instant Pay from Wallet (${SmsPhoneFormatter.formatBdt(walletBalanceBdt)})"
-                            } else {
-                                "Wallet Balance Insufficient (${SmsPhoneFormatter.formatBdt(walletBalanceBdt)})"
-                            },
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    HorizontalDivider()
-                    Text(
-                        text = "Or pay via verified Payment Gateway:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    methods.chunked(2).forEach { rowMethods ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowMethods.forEach { method ->
-                                FilterChip(
-                                    selected = selectedMethod == method,
-                                    onClick = { selectedMethod = method },
-                                    label = { Text(method) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                        rowMethods.forEach { method ->
+                            FilterChip(
+                                selected = selectedMethod == method,
+                                onClick = { selectedMethod = method },
+                                label = { Text(method, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
-
-                val merchantNote = when (selectedMethod) {
-                    "bKash" -> publicConfig.bKashMerchantNumber.takeIf { it.isNotBlank() }?.let { "Merchant bKash: $it" }
-                    "Nagad" -> publicConfig.nagadMerchantNumber.takeIf { it.isNotBlank() }?.let { "Merchant Nagad: $it" }
-                    else -> "Enter your verified $selectedMethod Val ID / TrxID."
-                } ?: "Enter your $selectedMethod transaction details for Cloud Function verification."
-                Text(
-                    text = merchantNote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                OutlinedTextField(
-                    value = senderNumber,
-                    onValueChange = { senderNumber = it },
-                    label = { Text("Sender Number") },
-                    placeholder = { Text("01XXXXXXXXX") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("checkout_sender_input")
-                )
-
-                OutlinedTextField(
-                    value = transactionId,
-                    onValueChange = { transactionId = it },
-                    label = { Text("Transaction ID / Val ID") },
-                    placeholder = { Text("e.g. BKS8X92...") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("checkout_trx_input")
-                )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSubmitGateway(selectedMethod, senderNumber, transactionId) },
-                enabled = !isBusy && amountBdt > 0.0 && senderNumber.trim().length >= 6 && transactionId.trim().length >= 4,
-                modifier = Modifier.testTag("checkout_submit_gateway_btn")
+
+            val merchantNote = when (selectedMethod) {
+                "bKash" -> publicConfig.bKashMerchantNumber.takeIf { it.isNotBlank() }?.let { "Merchant bKash: $it" }
+                "Nagad" -> publicConfig.nagadMerchantNumber.takeIf { it.isNotBlank() }?.let { "Merchant Nagad: $it" }
+                else -> "Enter your verified $selectedMethod Val ID / TrxID."
+            } ?: "Enter your $selectedMethod transaction details for Cloud Function verification."
+            Text(
+                text = merchantNote,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = senderNumber,
+                onValueChange = { senderNumber = it },
+                label = { Text("Sender Number") },
+                placeholder = { Text("01XXXXXXXXX") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("checkout_sender_input")
+            )
+
+            OutlinedTextField(
+                value = transactionId,
+                onValueChange = { transactionId = it },
+                label = { Text("Transaction ID / Val ID") },
+                placeholder = { Text("e.g. BKS8X92...") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("checkout_trx_input")
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
             ) {
-                if (isBusy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Text("Verify & Submit")
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(Modifier.size(8.dp))
+                Button(
+                    onClick = { onSubmitGateway(selectedMethod, senderNumber, transactionId) },
+                    enabled = !isBusy && amountBdt > 0.0 && senderNumber.trim().length >= 6 && transactionId.trim().length >= 4,
+                    modifier = Modifier.testTag("checkout_submit_gateway_btn")
+                ) {
+                    if (isBusy) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text("Verify & Submit")
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }
