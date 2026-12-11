@@ -343,6 +343,9 @@ internal fun isValidAdminEmailSyntax(email: String): Boolean =
 fun FirestoreRepository.observeIsAdmin(): Flow<Boolean> {
     if (isBootstrappedAdminUser()) return flowOf(true)
     val user = auth.currentUser ?: return flowOf(false)
+    val claimFlow: Flow<Boolean> = kotlinx.coroutines.flow.flow {
+        emit(hasAdminCustomClaim(forceRefresh = false))
+    }
     val email = resolvedUserEmail()
     val emailFlow: Flow<Boolean> = if (user.isEmailVerified && isValidAdminEmailSyntax(email)) {
         db.collection("admin_members").document(email)
@@ -353,8 +356,8 @@ fun FirestoreRepository.observeIsAdmin(): Flow<Boolean> {
     }
     val uidFlow: Flow<Boolean> = db.collection("admins").document(user.uid)
         .snapshots()
-        .map { it.exists() }
-    return combine(emailFlow, uidFlow) { byEmail, byUid -> byEmail || byUid }
+        .map { snap -> snap.exists() && (snap.getBoolean("active") != false) }
+    return combine(claimFlow, emailFlow, uidFlow) { byClaim, byEmail, byUid -> byClaim || byEmail || byUid }
 }
 
 fun FirestoreRepository.observeAdminMembers(): Flow<List<AdminMember>> {

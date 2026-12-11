@@ -40,10 +40,27 @@ service cloud.firestore {
         get(/databases/$(database)/documents/admin_members/$(request.auth.token.email.lower())).data.active == true;
     }
 
+    function hasAdminClaim() {
+      return isSignedIn() &&
+        request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous' &&
+        (
+          request.auth.token.get('admin', false) == true ||
+          request.auth.token.get('role', '') == 'admin'
+        );
+    }
+
+    function isActiveAdminUidDoc() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        (!('active' in get(/databases/$(database)/documents/admins/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true);
+    }
+
     function isAdmin() {
       return isMotherAdmin() ||
+        hasAdminClaim() ||
         isAdminMemberEmail() ||
-        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+        isActiveAdminUidDoc();
     }
 
     function isValidEmailDocId(id) {
@@ -1307,10 +1324,10 @@ service cloud.firestore {
       return isBoundedString(data.name, 1, 120) &&
         (!('description' in data) || isBoundedString(data.description, 0, 1000)) &&
         data.planType in ['limited', 'unlimited'] &&
-        data.priceBdt is int && data.priceBdt >= 0 && data.priceBdt <= 500000 &&
+        data.priceBdt is number && data.priceBdt >= 0 && data.priceBdt <= 500000 &&
         data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 3650 &&
         (!('totalSmsQuota' in data) || (data.totalSmsQuota is int && data.totalSmsQuota >= 0 && data.totalSmsQuota <= 10000000)) &&
-        (!('dailyLimit' in data) || (data.dailyLimit is int && data.dailyLimit >= 1 && data.dailyLimit <= 100000)) &&
+        (!('dailyLimit' in data) || (data.dailyLimit is int && data.dailyLimit >= 0 && data.dailyLimit <= 100000)) &&
         (!('monthlyLimit' in data) || (data.monthlyLimit is int && data.monthlyLimit >= 0 && data.monthlyLimit <= 10000000)) &&
         (!('campaignLimit' in data) || (data.campaignLimit is int && data.campaignLimit >= 1 && data.campaignLimit <= 10000)) &&
         data.active is bool &&
@@ -1325,12 +1342,14 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         (!('packageId' in data) || isBoundedString(data.packageId, 0, 128)) &&
         (!('packageName' in data) || isBoundedString(data.packageName, 0, 120)) &&
-        data.orderType in ['package', 'wallet_topup'] &&
+        data.orderType in ['package', 'wallet_deposit', 'wallet_topup'] &&
         data.amountBdt is number && data.amountBdt > 0 && data.amountBdt <= 500000 &&
         data.paymentMethod in ['bKash', 'Nagad', 'SSLCommerz', 'Rocket'] &&
         isBoundedString(data.senderNumber, 6, 30) &&
         isBoundedString(data.transactionId, 4, 80) &&
-        data.status == 'pending' &&
+        data.status in ['pending', 'verified', 'failed', 'rejected'] &&
+        (!('gatewayReason' in data) || isBoundedString(data.gatewayReason, 0, 500)) &&
+        (!('gatewayRef' in data) || isBoundedString(data.gatewayRef, 0, 120)) &&
         (!('invoiceNumber' in data) || isBoundedString(data.invoiceNumber, 0, 60)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -1354,12 +1373,32 @@ service cloud.firestore {
         isValidTimestamp(data.createdAt);
     }
 
+    function isValidSmsTestLog(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+        (!('adminEmail' in data) || isBoundedString(data.adminEmail, 0, 160)) &&
+        data.mode in ['sandbox', 'production', 'connectivity'] &&
+        isBoundedString(data.provider, 1, 60) &&
+        (!('recipientPhone' in data) || data.recipientPhone == '' || data.recipientPhone.matches('^\\+[1-9][0-9]{7,14}$')) &&
+        (!('messagePreview' in data) || isBoundedString(data.messagePreview, 0, 320)) &&
+        data.status in ['sandbox_passed', 'delivered', 'submitted', 'failed', 'blocked'] &&
+        (!('latencyMs' in data) || (data.latencyMs is int && data.latencyMs >= 0 && data.latencyMs <= 120000)) &&
+        (!('errorMessage' in data) || isBoundedString(data.errorMessage, 0, 500)) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function hasNoGatewaySecrets(data) {
+      return !data.keys().hasAny([
+        'apiKey', 'apiSecret', 'authToken', 'appKey', 'appSecret',
+        'password', 'webhookSecret', 'privateKey', 'secretKey'
+      ]);
+    }
+
     match /packages/{packageId} {
       allow get: if isSignedIn() && isValidId(packageId) && (existing().active == true || isAdmin());
       allow list: if isSignedIn() && (existing().active == true || isAdmin());
       allow create: if isAdmin() && isValidId(packageId) && isValidSmsPackage(incoming());
       allow update: if isAdmin() && isValidId(packageId) &&
-        incoming().createdAt == existing().createdAt &&
+        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
         isValidSmsPackage(incoming());
       allow delete: if isAdmin() && isValidId(packageId);
     }
@@ -1388,8 +1427,40 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         isValidId(orderId) &&
         incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
         isValidSmsPaymentOrder(incoming());
-      allow update, delete: if false;
+      allow update: if isAdmin() &&
+        isValidId(orderId) &&
+        existing().status == 'pending' &&
+        incoming().status in ['verified', 'rejected', 'failed'] &&
+        incoming().userId == existing().userId &&
+        incoming().amountBdt == existing().amountBdt &&
+        incoming().transactionId == existing().transactionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'gatewayReason', 'gatewayRef', 'updatedAt']) &&
+        isValidSmsPaymentOrder(incoming());
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+        isValidId(orderId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        isValidSmsPaymentOrder(incoming());
+      allow update: if isAdmin() &&
+        isValidId(orderId) &&
+        existing().status == 'pending' &&
+        incoming().status in ['verified', 'rejected', 'failed'] &&
+        incoming().userId == existing().userId &&
+        incoming().amountBdt == existing().amountBdt &&
+        incoming().transactionId == existing().transactionId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'gatewayReason', 'gatewayRef', 'updatedAt']) &&
+        isValidSmsPaymentOrder(incoming());
+      allow delete: if false;
     }
 
     match /sms_consents/{consentId} {
@@ -1431,9 +1502,26 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    match /sms_test_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(logId) &&
+        incoming().adminUid == request.auth.uid &&
+        isValidSmsTestLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /gateway_config/{configId} {
+      allow get, list: if isValidId(configId) && isAdmin();
+      allow create, update: if isValidId(configId) && isAdmin() && hasNoGatewaySecrets(incoming());
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
     match /admin_settings/{settingId} {
       allow get, list: if isValidId(settingId) && isAdmin();
-      allow create, update, delete: if isValidId(settingId) && isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() && hasNoGatewaySecrets(incoming());
+      allow delete: if isValidId(settingId) && isAdmin();
     }
   }
 }

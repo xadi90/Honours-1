@@ -99,9 +99,27 @@ class FirestoreRepository(
 
     fun isMotherAdminUser(): Boolean = isBootstrappedAdminUser()
 
+    suspend fun hasAdminCustomClaim(forceRefresh: Boolean = false): Boolean {
+        val user = auth.currentUser ?: return false
+        return try {
+            val claims = user.getIdToken(forceRefresh).await().claims
+            (claims["admin"] as? Boolean == true) || (claims["role"] as? String == "admin")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun refreshAdminTokenClaims() {
+        val user = auth.currentUser ?: return
+        runCatching { user.getIdToken(true).await() }
+    }
+
     suspend fun checkIsAdmin(): Boolean {
         if (isBootstrappedAdminUser()) return true
         val user = auth.currentUser ?: return false
+        if (hasAdminCustomClaim(forceRefresh = false)) return true
         val email = resolvedUserEmail()
         if (user.isEmailVerified && email.isNotBlank() && isValidAdminEmailSyntax(email)) {
             val emailAdmin = try {
@@ -118,7 +136,7 @@ class FirestoreRepository(
         val uid = user.uid
         return try {
             val snap = db.collection("admins").document(uid).get().await()
-            snap.exists()
+            snap.exists() && (snap.getBoolean("active") != false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

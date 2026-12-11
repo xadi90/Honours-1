@@ -3,21 +3,28 @@ package com.example
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import com.example.data.model.SmsCampaign
+import com.example.data.model.SmsGatewayConfig
 import com.example.data.model.SmsMessageLog
 import com.example.data.model.SmsPackage
+import com.example.data.model.SmsPaymentOrder
 import com.example.data.model.SmsPhoneFormatter
 import com.example.data.model.SmsPublicConfig
 import com.example.data.model.SmsRecipientConsent
 import com.example.data.model.SmsSubscription
+import com.example.data.model.SmsTestLog
 import com.example.data.model.SmsWallet
 import com.example.data.model.WalletTransaction
+import com.example.ui.screens.admin.AdminSmsManagementContent
 import com.example.ui.screens.sms.PackagesScreen
 import com.example.ui.screens.sms.SendSmsScreen
 import com.example.ui.screens.sms.WalletScreen
@@ -61,6 +68,26 @@ class SmsPhoneAndModelUnitTest {
         assertTrue(limitedSub.isActiveNow(now))
         assertFalse(limitedSub.isUnlimitedPlan)
         assertEquals(210, limitedSub.effectiveRemainingSms())
+    }
+
+    @Test
+    fun smsGatewayConfigAndTestLog_haveSafeDefaults() {
+        val cfg = SmsGatewayConfig()
+        assertEquals("sandbox", cfg.gatewayMode)
+        assertEquals(30, cfg.testCooldownSeconds)
+        assertEquals(20, cfg.dailyTestCap)
+        assertEquals(60, cfg.orderIntervalSeconds)
+
+        val log = SmsTestLog(
+            id = "t1",
+            mode = "sandbox",
+            provider = "SSLWireless",
+            recipientPhone = "+8801711223344",
+            status = "sandbox_passed",
+            latencyMs = 45
+        )
+        assertEquals("sandbox", log.mode)
+        assertEquals("sandbox_passed", log.status)
     }
 }
 
@@ -265,5 +292,117 @@ class SmsPlatformAndSubscriptionTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Invoice INV-2026-9901").assertIsDisplayed()
         composeRule.onNodeWithText("Reference ID: BKS778899").assertIsDisplayed()
+    }
+
+    @Test
+    fun adminSmsManagement_rendersAnalyticsOrdersPackagesAndConsentGatedSafeTest() {
+        val now = 1_700_000_000_000L
+        var refreshedCount = 0
+        var approvedOrderId = ""
+        var savedPkgName = ""
+        var sentTestPhone = ""
+        var sentTestMode = ""
+
+        val samplePkg = SmsPackage(
+            id = "pkg_1",
+            name = "Starter SMS 7 Days",
+            planType = "limited",
+            priceBdt = 19.5,
+            durationDays = 7,
+            totalSmsQuota = 200,
+            dailyLimit = 50,
+            campaignLimit = 10,
+            active = true
+        )
+        val pendingOrder = SmsPaymentOrder(
+            id = "ord_pending_1",
+            userId = "usr_1",
+            packageId = "pkg_1",
+            packageName = "Starter SMS 7 Days",
+            orderType = "package",
+            amountBdt = 19.5,
+            paymentMethod = "bKash",
+            senderNumber = "01711223344",
+            transactionId = "TRX102030",
+            status = "pending"
+        )
+
+        composeRule.setContent {
+            HonoursSolutionTheme {
+                AdminSmsManagementContent(
+                    totalUsersCount = 42,
+                    isOnline = true,
+                    packages = listOf(samplePkg),
+                    subscriptions = emptyList(),
+                    orders = listOf(pendingOrder),
+                    transactions = emptyList(),
+                    campaigns = emptyList(),
+                    testLogs = emptyList(),
+                    gatewayConfig = SmsGatewayConfig(sandboxTestNumber = "01712345678"),
+                    nowMs = now,
+                    activeError = "PERMISSION_DENIED: Sample test banner",
+                    onBack = {},
+                    onRefresh = { refreshedCount++ },
+                    onSavePackage = { pkg, done ->
+                        savedPkgName = pkg.name
+                        done()
+                    },
+                    onProcessOrder = { orderId, approve, _ ->
+                        if (approve) approvedOrderId = orderId
+                    },
+                    onSendSafeTestSms = { phone, _, mode ->
+                        sentTestPhone = phone
+                        sentTestMode = mode
+                    }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Analytics tab + Error Retry
+        composeRule.onNodeWithText("Total Users").assertIsDisplayed()
+        composeRule.onNodeWithText("42").assertIsDisplayed()
+        composeRule.onNodeWithText("Total Packages").assertIsDisplayed()
+        composeRule.onNodeWithText("Total Orders").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_sms_retry_btn").performClick()
+        assertEquals(1, refreshedCount)
+
+        // 2. Packages tab -> Create Package dialog & Edit Package save
+        composeRule.onNodeWithText("Packages").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Starter SMS 7 Days").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_new_package_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Create SMS Package").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Edit SMS Package").assertIsDisplayed()
+        composeRule.onNodeWithText("Save Package").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Starter SMS 7 Days", savedPkgName)
+
+        // 3. Orders & Users tab -> Approve pending order
+        composeRule.onNodeWithText("Orders & Users").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Pending (1)").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_sms_list").performScrollToNode(hasText("Approve"))
+        composeRule.onNodeWithText("Approve").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("ord_pending_1", approvedOrderId)
+
+        // 4. Gateway tab -> Safe SMS Verification Test requires consent checkbox
+        composeRule.onNodeWithText("Gateway").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_sms_list").performScrollToNode(hasTestTag("admin_send_test_sms_card"))
+        composeRule.onNodeWithTag("admin_send_test_sms_btn").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("admin_test_sms_consent_checkbox").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_send_test_sms_btn").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("01712345678", sentTestPhone)
+        assertEquals("sandbox", sentTestMode)
     }
 }

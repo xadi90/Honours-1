@@ -15,7 +15,9 @@ import com.example.data.model.SmsPublicConfig
 import com.example.data.model.SmsRecipientConsent
 import com.example.data.model.SmsSubscription
 import com.example.data.model.SmsSuppression
+import com.example.data.model.SmsTestLog
 import com.example.data.model.SmsWallet
+import com.example.data.model.UiState
 import com.example.data.model.WalletTransaction
 import com.example.data.repository.SmsPlatformRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,9 +27,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -104,37 +108,100 @@ class SmsPlatformViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmsNotificationPrefs())
 
     // Admin streams — gated behind _adminModeEnabled so normal users never open admin-only queries
-    val allPackagesAdmin: StateFlow<List<SmsPackage>> = adminGatedFlow {
-        repository.observeAllPackagesAdmin()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allPackagesAdminState: StateFlow<UiState<List<SmsPackage>>> = adminGatedStateFlow {
+        repository.observeAllPackagesAdminState()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Loading)
 
-    val allSubscriptionsAdmin: StateFlow<List<SmsSubscription>> = adminGatedFlow {
-        repository.observeAllSubscriptionsAdmin()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allPackagesAdmin: StateFlow<List<SmsPackage>> = allPackagesAdminState
+        .map { (it as? UiState.Success)?.data ?: emptyList() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allPaymentOrdersAdmin: StateFlow<List<SmsPaymentOrder>> = adminGatedFlow {
-        repository.observeAllPaymentOrdersAdmin()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allSubscriptionsAdminState: StateFlow<UiState<List<SmsSubscription>>> = adminGatedStateFlow {
+        repository.observeAllSubscriptionsAdminState()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Loading)
 
-    val allTransactionsAdmin: StateFlow<List<WalletTransaction>> = adminGatedFlow {
-        repository.observeAllTransactionsAdmin()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allSubscriptionsAdmin: StateFlow<List<SmsSubscription>> = allSubscriptionsAdminState
+        .map { (it as? UiState.Success)?.data ?: emptyList() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val allCampaignsAdmin: StateFlow<List<SmsCampaign>> = adminGatedFlow {
-        repository.observeAllCampaignsAdmin()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allPaymentOrdersAdminState: StateFlow<UiState<List<SmsPaymentOrder>>> = adminGatedStateFlow {
+        repository.observeAllPaymentOrdersAdminState()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Loading)
 
-    val gatewayConfigAdmin: StateFlow<SmsGatewayConfig> = _adminModeEnabled
+    val allPaymentOrdersAdmin: StateFlow<List<SmsPaymentOrder>> = allPaymentOrdersAdminState
+        .map { (it as? UiState.Success)?.data ?: emptyList() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allTransactionsAdminState: StateFlow<UiState<List<WalletTransaction>>> = adminGatedStateFlow {
+        repository.observeAllTransactionsAdminState()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Loading)
+
+    val allTransactionsAdmin: StateFlow<List<WalletTransaction>> = allTransactionsAdminState
+        .map { (it as? UiState.Success)?.data ?: emptyList() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allCampaignsAdminState: StateFlow<UiState<List<SmsCampaign>>> = adminGatedStateFlow {
+        repository.observeAllCampaignsAdminState()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Loading)
+
+    val allCampaignsAdmin: StateFlow<List<SmsCampaign>> = allCampaignsAdminState
+        .map { (it as? UiState.Success)?.data ?: emptyList() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val smsTestLogsAdmin: StateFlow<List<SmsTestLog>> = adminGatedStateFlow {
+        repository.observeSmsTestLogsAdminState()
+    }
+        .map { (it as? UiState.Success)?.data ?: emptyList() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val gatewayConfigAdminState: StateFlow<UiState<SmsGatewayConfig>> = _adminModeEnabled
         .flatMapLatest { enabled ->
-            if (enabled) repository.observeGatewayConfigAdmin() else flowOf(SmsGatewayConfig())
+            if (enabled) repository.observeGatewayConfigAdminState() else flowOf(UiState.Success(SmsGatewayConfig()))
         }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState.Loading)
+
+    val gatewayConfigAdmin: StateFlow<SmsGatewayConfig> = gatewayConfigAdminState
+        .map { (it as? UiState.Success)?.data ?: SmsGatewayConfig() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmsGatewayConfig())
 
-    private fun <T> adminGatedFlow(provider: () -> Flow<List<T>>): Flow<List<T>> =
-        _adminModeEnabled.flatMapLatest { enabled -> if (enabled) provider() else flowOf(emptyList()) }
+    val adminStreamError: StateFlow<String?> = combine(
+        listOf(
+            allPackagesAdminState,
+            allSubscriptionsAdminState,
+            allPaymentOrdersAdminState,
+            allTransactionsAdminState,
+            allCampaignsAdminState,
+            gatewayConfigAdminState
+        )
+    ) { states ->
+        states.filterIsInstance<UiState.Error>().firstOrNull()?.message
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val isAdminInitialLoading: StateFlow<Boolean> = combine(
+        _adminModeEnabled,
+        allPackagesAdminState,
+        allPaymentOrdersAdminState
+    ) { enabled, pkgState, ordState ->
+        enabled && (pkgState is UiState.Loading || ordState is UiState.Loading)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private fun <T> adminGatedStateFlow(provider: () -> Flow<UiState<T>>): Flow<UiState<T>> =
+        _adminModeEnabled.flatMapLatest { enabled ->
+            if (enabled) provider() else flowOf(UiState.Idle)
+        }
 
     fun setAdminModeEnabled(enabled: Boolean) {
-        _adminModeEnabled.value = enabled
+        if (_adminModeEnabled.value != enabled) {
+            _adminModeEnabled.value = enabled
+            if (enabled) {
+                repository.triggerAdminRefresh()
+            }
+        }
+    }
+
+    fun refreshAdminData() {
+        clearBanners()
+        repository.triggerAdminRefresh()
     }
 
     fun selectTab(tab: SmsHubTab) {
@@ -348,9 +415,13 @@ class SmsPlatformViewModel(
             _isBusy.value = true
             clearBanners()
             val url = gatewayConfigAdmin.value.functionsBaseUrl.ifBlank { publicConfig.value.functionsBaseUrl }
-            repository.adminInvokeServerAction("seed_starter_packages", emptyMap(), url)
-                .onSuccess { _statusBanner.value = "Starter packages seeded (7d / 30d / 90d / Custom)." }
-                .onFailure { _errorBanner.value = it.localizedMessage ?: "Failed to seed packages via Cloud Function." }
+            repository.adminSeedStarterPackages(url)
+                .onSuccess { count ->
+                    _statusBanner.value = "Seeded $count starter SMS packages (7d / 30d / 90d / Custom)."
+                }
+                .onFailure {
+                    _errorBanner.value = it.localizedMessage ?: "Failed to seed starter packages."
+                }
             _isBusy.value = false
         }
     }
@@ -360,8 +431,41 @@ class SmsPlatformViewModel(
             _isBusy.value = true
             clearBanners()
             repository.adminSaveGatewaySettings(config)
-                .onSuccess { _statusBanner.value = "Gateway interval & merchant settings saved." }
-                .onFailure { _errorBanner.value = it.localizedMessage }
+                .onSuccess { _statusBanner.value = "Gateway, test mode & rate-limit settings saved." }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Failed to save gateway settings." }
+            _isBusy.value = false
+        }
+    }
+
+    fun adminTestGatewayConnectivity(config: SmsGatewayConfig = gatewayConfigAdmin.value) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            clearBanners()
+            repository.adminTestGatewayConnectivity(config)
+                .onSuccess { msg -> _statusBanner.value = msg }
+                .onFailure { err -> _errorBanner.value = err.localizedMessage ?: "Connectivity check failed." }
+            _isBusy.value = false
+        }
+    }
+
+    fun adminSendSafeTestSms(
+        recipientPhone: String,
+        messageBody: String,
+        mode: String,
+        config: SmsGatewayConfig = gatewayConfigAdmin.value
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            clearBanners()
+            repository.adminSendSafeTestSms(
+                recipientPhone = recipientPhone,
+                messageBody = messageBody,
+                mode = mode,
+                config = config,
+                recentLogs = smsTestLogsAdmin.value
+            )
+                .onSuccess { msg -> _statusBanner.value = msg }
+                .onFailure { err -> _errorBanner.value = err.localizedMessage ?: "Test SMS dispatch failed." }
             _isBusy.value = false
         }
     }
@@ -371,12 +475,9 @@ class SmsPlatformViewModel(
             _isBusy.value = true
             clearBanners()
             val url = gatewayConfigAdmin.value.functionsBaseUrl.ifBlank { publicConfig.value.functionsBaseUrl }
-            val action = if (approve) "approve_pending_order" else "reject_pending_order"
-            repository.adminInvokeServerAction(action, mapOf("orderId" to orderId, "note" to note), url)
-                .onSuccess {
-                    _statusBanner.value = if (approve) "Order approved & activated." else "Order rejected."
-                }
-                .onFailure { _errorBanner.value = it.localizedMessage }
+            repository.adminProcessOrderWithFallback(orderId, approve, note, url)
+                .onSuccess { msg -> _statusBanner.value = msg }
+                .onFailure { _errorBanner.value = it.localizedMessage ?: "Failed to process order." }
             _isBusy.value = false
         }
     }
@@ -397,7 +498,7 @@ class SmsPlatformViewModel(
                 functionsBaseUrl = url
             ).onSuccess {
                 _statusBanner.value = if (isRefund) "Wallet refund recorded." else "Wallet credited successfully."
-            }.onFailure { _errorBanner.value = it.localizedMessage }
+            }.onFailure { _errorBanner.value = it.localizedMessage ?: "Failed to adjust wallet." }
             _isBusy.value = false
         }
     }
@@ -417,7 +518,7 @@ class SmsPlatformViewModel(
                 functionsBaseUrl = url
             ).onSuccess {
                 _statusBanner.value = "Subscription updated."
-            }.onFailure { _errorBanner.value = it.localizedMessage }
+            }.onFailure { _errorBanner.value = it.localizedMessage ?: "Failed to update subscription." }
             _isBusy.value = false
         }
     }

@@ -571,7 +571,7 @@
         "name": { "type": "string" },
         "description": { "type": "string" },
         "planType": { "type": "string", "enum": ["limited", "unlimited"] },
-        "priceBdt": { "type": "integer" },
+        "priceBdt": { "type": "number" },
         "durationDays": { "type": "integer" },
         "totalSmsQuota": { "type": "integer" },
         "dailyLimit": { "type": "integer" },
@@ -651,12 +651,14 @@
         "userId": { "type": "string" },
         "packageId": { "type": "string" },
         "packageName": { "type": "string" },
-        "orderType": { "type": "string", "enum": ["package", "wallet_topup"] },
+        "orderType": { "type": "string", "enum": ["package", "wallet_deposit", "wallet_topup"] },
         "amountBdt": { "type": "number" },
         "paymentMethod": { "type": "string", "enum": ["bKash", "Nagad", "SSLCommerz", "Rocket"] },
         "senderNumber": { "type": "string" },
         "transactionId": { "type": "string" },
-        "status": { "type": "string", "enum": ["pending", "verified", "failed"] },
+        "status": { "type": "string", "enum": ["pending", "verified", "failed", "rejected"] },
+        "gatewayReason": { "type": "string" },
+        "gatewayRef": { "type": "string" },
         "invoiceNumber": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -731,7 +733,7 @@
     },
     "SmsAdminSettings": {
       "title": "SmsAdminSettings",
-      "description": "Admin-only SMS gateway, anti-abuse limits, and merchant settings",
+      "description": "Admin-only SMS gateway, sandbox/production mode, anti-abuse limits, and merchant settings",
       "type": "object",
       "properties": {
         "orderIntervalSeconds": { "type": "integer" },
@@ -739,10 +741,47 @@
         "providerCostPerSmsBdt": { "type": "number" },
         "providerName": { "type": "string" },
         "senderId": { "type": "string" },
+        "gatewayMode": { "type": "string", "enum": ["sandbox", "production"] },
+        "sandboxTestNumber": { "type": "string" },
+        "testCooldownSeconds": { "type": "integer" },
+        "dailyTestCap": { "type": "integer" },
         "functionsBaseUrl": { "type": "string" },
+        "bKashMerchantNumber": { "type": "string" },
+        "nagadMerchantNumber": { "type": "string" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderIntervalSeconds", "updatedAt"]
+    },
+    "SmsTestLog": {
+      "title": "SmsTestLog",
+      "description": "Immutable admin SMS gateway connectivity & sandbox/production test dispatch log",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "mode": { "type": "string", "enum": ["sandbox", "production", "connectivity"] },
+        "provider": { "type": "string" },
+        "recipientPhone": { "type": "string" },
+        "messagePreview": { "type": "string" },
+        "status": { "type": "string", "enum": ["sandbox_passed", "delivered", "submitted", "failed", "blocked"] },
+        "latencyMs": { "type": "integer" },
+        "errorMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "mode", "provider", "status", "createdAt"]
+    },
+    "AdminRoleRecord": {
+      "title": "AdminRoleRecord",
+      "description": "Verified admin UID record for RBAC checks",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "active": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["admin"] },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
     }
   },
   "firestore": {
@@ -880,7 +919,11 @@
     },
     "/sms_payment_orders/{orderId}": {
       "schema": { "$ref": "#/entities/SmsPaymentOrder" },
-      "description": "Pending user payment verification submissions"
+      "description": "Pending and reviewed user payment verification submissions"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/SmsPaymentOrder" },
+      "description": "Canonical alias for payment orders"
     },
     "/sms_consents/{consentId}": {
       "schema": { "$ref": "#/entities/SmsRecipientConsent" },
@@ -898,9 +941,21 @@
       "schema": { "$ref": "#/entities/SmsMessageLog" },
       "description": "Per-recipient SMS delivery logs and reports"
     },
+    "/sms_test_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SmsTestLog" },
+      "description": "Admin SMS gateway connectivity and safe sandbox/production test logs"
+    },
+    "/gateway_config/{configId}": {
+      "schema": { "$ref": "#/entities/SmsAdminSettings" },
+      "description": "Admin-only SMS gateway configuration (secrets excluded)"
+    },
     "/admin_settings/{settingId}": {
       "schema": { "$ref": "#/entities/SmsAdminSettings" },
       "description": "Admin-only SMS gateway and anti-abuse configuration"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRoleRecord" },
+      "description": "Verified administrator UID records"
     }
   }
 }

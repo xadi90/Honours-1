@@ -207,10 +207,30 @@ data class SmsGatewayConfig(
     val providerCostPerSmsBdt: Double = 0.35,
     val providerName: String = "SSLWireless",
     val senderId: String = "SOLUCION",
+    val gatewayMode: String = "sandbox", // "sandbox" | "production"
+    val sandboxTestNumber: String = "",
+    val testCooldownSeconds: Int = 30,
+    val dailyTestCap: Int = 20,
     val functionsBaseUrl: String = "",
     val bKashMerchantNumber: String = "",
     val nagadMerchantNumber: String = "",
     @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SmsTestLog(
+    @DocumentId val id: String = "",
+    val adminUid: String = "",
+    val adminEmail: String = "",
+    val mode: String = "sandbox", // "sandbox" | "production" | "connectivity"
+    val provider: String = "",
+    val recipientPhone: String = "",
+    val messagePreview: String = "",
+    val status: String = "sandbox_passed", // "sandbox_passed" | "delivered" | "submitted" | "failed" | "blocked"
+    val latencyMs: Long = 0L,
+    val errorMessage: String = "",
+    val createdAt: Timestamp? = null
 )
 
 @Keep

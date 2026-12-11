@@ -258,6 +258,79 @@ function validateCampaignDispatchInput({
   };
 }
 
+/**
+ * Validates Admin Safe SMS Test dispatch:
+ * - Enforces sandbox vs production mode
+ * - Normalizes E.164 number and checks verified/consented test number match if locked
+ * - Enforces anti-abuse cooldown & daily test cap
+ */
+function validateSafeTestSmsInput({
+  recipientPhone,
+  verifiedTestNumber = "",
+  messageBody = "",
+  mode = "sandbox",
+  lastTestAtMs = 0,
+  cooldownSeconds = 30,
+  testsUsedToday = 0,
+  dailyTestCap = 20,
+  nowMs = Date.now(),
+}) {
+  const cleanMode = String(mode || "sandbox").toLowerCase();
+  if (!["sandbox", "production", "connectivity"].includes(cleanMode)) {
+    return { ok: false, statusCode: 400, error: "Invalid gateway test mode." };
+  }
+
+  const minCooldown = Math.max(10, Number(cooldownSeconds || 30));
+  if (lastTestAtMs > 0 && nowMs - lastTestAtMs < minCooldown * 1000) {
+    const waitSec = Math.ceil((lastTestAtMs + minCooldown * 1000 - nowMs) / 1000);
+    return {
+      ok: false,
+      statusCode: 429,
+      error: `Test cooldown active. Wait ${waitSec}s before running another test.`,
+      retryAfterSeconds: waitSec,
+    };
+  }
+
+  const maxDaily = Math.max(1, Number(dailyTestCap || 20));
+  if (Number(testsUsedToday || 0) >= maxDaily) {
+    return {
+      ok: false,
+      statusCode: 429,
+      error: `Daily admin test cap (${maxDaily}) reached for safety.`,
+    };
+  }
+
+  if (cleanMode === "connectivity") {
+    return { ok: true, mode: cleanMode, recipientE164: "", messageBody: "" };
+  }
+
+  const e164 = normalizePhoneToE164(String(recipientPhone || ""));
+  if (!e164) {
+    return { ok: false, statusCode: 400, error: "Enter a valid E.164 or BD mobile test number." };
+  }
+
+  const verifiedE164 = verifiedTestNumber ? normalizePhoneToE164(String(verifiedTestNumber)) : null;
+  if (verifiedE164 && verifiedE164 !== e164) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: `Only the verified admin test number (${verifiedE164}) may receive test SMS.`,
+    };
+  }
+
+  const cleanMsg = String(messageBody || "").trim();
+  if (!cleanMsg || cleanMsg.length > 320) {
+    return { ok: false, statusCode: 400, error: "Test message must be between 1 and 320 characters." };
+  }
+
+  return {
+    ok: true,
+    mode: cleanMode,
+    recipientE164: e164,
+    messageBody: cleanMsg,
+  };
+}
+
 module.exports = {
   normalizePhoneToE164,
   isValidE164,
@@ -265,4 +338,5 @@ module.exports = {
   sha256Hex,
   computeSubscriptionQuota,
   validateCampaignDispatchInput,
+  validateSafeTestSmsInput,
 };

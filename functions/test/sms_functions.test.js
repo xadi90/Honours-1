@@ -4,6 +4,7 @@ const {
   normalizePhoneToE164,
   computeSubscriptionQuota,
   validateCampaignDispatchInput,
+  validateSafeTestSmsInput,
   sha256Hex,
 } = require("../sms_helpers");
 
@@ -125,4 +126,60 @@ test("validateCampaignDispatchInput blocks non-consented, suppressed, duplicate,
   });
   assert.equal(dupRes.ok, false);
   assert.equal(dupRes.statusCode, 400);
+});
+
+test("validateSafeTestSmsInput enforces verified number, cooldown, and daily test cap", () => {
+  const now = 1_700_000_000_000;
+
+  // Rejects mismatched number when verifiedTestNumber is configured
+  const mismatch = validateSafeTestSmsInput({
+    recipientPhone: "01811223344",
+    verifiedTestNumber: "01711223344",
+    messageBody: "Test ping",
+    mode: "sandbox",
+    nowMs: now,
+  });
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.statusCode, 403);
+
+  // Enforces cooldown
+  const cooldown = validateSafeTestSmsInput({
+    recipientPhone: "01711223344",
+    verifiedTestNumber: "01711223344",
+    messageBody: "Test ping",
+    mode: "sandbox",
+    lastTestAtMs: now - 5_000,
+    cooldownSeconds: 30,
+    nowMs: now,
+  });
+  assert.equal(cooldown.ok, false);
+  assert.equal(cooldown.statusCode, 429);
+
+  // Enforces daily cap
+  const capped = validateSafeTestSmsInput({
+    recipientPhone: "01711223344",
+    verifiedTestNumber: "01711223344",
+    messageBody: "Test ping",
+    mode: "production",
+    testsUsedToday: 20,
+    dailyTestCap: 20,
+    nowMs: now,
+  });
+  assert.equal(capped.ok, false);
+  assert.equal(capped.statusCode, 429);
+
+  // Passes valid sandbox test
+  const valid = validateSafeTestSmsInput({
+    recipientPhone: "01711223344",
+    verifiedTestNumber: "+8801711223344",
+    messageBody: "Gateway check OK",
+    mode: "sandbox",
+    lastTestAtMs: now - 60_000,
+    cooldownSeconds: 30,
+    testsUsedToday: 2,
+    dailyTestCap: 20,
+    nowMs: now,
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.recipientE164, "+8801711223344");
 });

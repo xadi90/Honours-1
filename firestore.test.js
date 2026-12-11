@@ -2409,3 +2409,238 @@ test("SMS Subscription Platform: packages admin-only write, wallets/subscription
     })
   );
 });
+
+test("Admin Custom Claims RBAC, Double package prices, wallet_deposit orders, /orders, /sms_test_logs, and /gateway_config secret protection", async () => {
+  const claimAdminUid = "claim_admin_1";
+  const docAdminUid = "doc_admin_2";
+  const pausedAdminUid = "paused_admin_3";
+  const anonClaimUid = "anon_spoof_4";
+
+  const claimAdminDb = testEnv.authenticatedContext(claimAdminUid, {
+    email: "ops@solucion.app",
+    email_verified: true,
+    admin: true,
+    role: "admin",
+    firebase: { sign_in_provider: "google.com" },
+  }).firestore();
+
+  const anonClaimDb = testEnv.authenticatedContext(anonClaimUid, {
+    admin: true,
+    role: "admin",
+    firebase: { sign_in_provider: "anonymous" },
+  }).firestore();
+
+  const docAdminDb = testEnv.authenticatedContext(docAdminUid, {
+    email: "docadmin@solucion.app",
+    email_verified: true,
+  }).firestore();
+
+  const pausedAdminDb = testEnv.authenticatedContext(pausedAdminUid, {
+    email: "paused@solucion.app",
+    email_verified: true,
+  }).firestore();
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+    email_verified: true,
+  }).firestore();
+
+  const now = new Date(Date.now() - 1000);
+
+  // Seed /admins/{uid} docs as system
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("admins").doc(docAdminUid).set({
+      uid: docAdminUid,
+      email: "docadmin@solucion.app",
+      role: "admin",
+      active: true,
+      updatedAt: now,
+    });
+    await ctx.firestore().collection("admins").doc(pausedAdminUid).set({
+      uid: pausedAdminUid,
+      email: "paused@solucion.app",
+      role: "admin",
+      active: false,
+      updatedAt: now,
+    });
+  });
+
+  // 1. Custom claim admin & active /admins/{uid} succeed; anonymous claim & paused admin fail
+  await assertSucceeds(
+    claimAdminDb.collection("packages").doc("pkg_double_price").set({
+      name: "14 Days Decimal Plan",
+      description: "Supports Double priceBdt and dailyLimit 0",
+      planType: "limited",
+      priceBdt: 19.5,
+      durationDays: 14,
+      totalSmsQuota: 300,
+      dailyLimit: 0,
+      monthlyLimit: 300,
+      campaignLimit: 10,
+      active: true,
+      badgeText: "FLEX",
+      featured: false,
+      sortOrder: 3,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Update preserving createdAt succeeds for active /admins/{uid}
+  await assertSucceeds(
+    docAdminDb.collection("packages").doc("pkg_double_price").update({
+      priceBdt: 24.75,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Anonymous token with spoofed admin claim and paused admin fail
+  await assertFails(anonClaimDb.collection("packages").get());
+  await assertFails(pausedAdminDb.collection("packages").get());
+  await assertFails(
+    aliceDb.collection("packages").doc("pkg_double_price").update({
+      priceBdt: 1.0,
+      updatedAt: now,
+    })
+  );
+
+  // 2. wallet_deposit payment order succeeds in both sms_payment_orders and orders when pending; verified fails
+  await assertSucceeds(
+    aliceDb.collection("sms_payment_orders").doc("ord_dep_1").set({
+      userId: ALICE_UID,
+      packageId: "",
+      packageName: "Wallet Deposit",
+      orderType: "wallet_deposit",
+      amountBdt: 150.5,
+      paymentMethod: "Nagad",
+      senderNumber: "01811223344",
+      transactionId: "NGD554433",
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("orders").doc("ord_mirror_1").set({
+      userId: ALICE_UID,
+      packageId: "pkg_double_price",
+      packageName: "14 Days Decimal Plan",
+      orderType: "package",
+      amountBdt: 19.5,
+      paymentMethod: "bKash",
+      senderNumber: "01711223344",
+      transactionId: "BKS112233",
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("sms_payment_orders").doc("ord_dep_verified").set({
+      userId: ALICE_UID,
+      orderType: "wallet_deposit",
+      amountBdt: 150,
+      paymentMethod: "bKash",
+      senderNumber: "01711223344",
+      transactionId: "BKS998877",
+      status: "verified",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Admin can reject or verify a pending order without mutating amountBdt; double-processing or non-admin fails
+  await assertFails(
+    aliceDb.collection("sms_payment_orders").doc("ord_dep_1").update({
+      status: "verified",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    claimAdminDb.collection("sms_payment_orders").doc("ord_dep_1").update({
+      status: "verified",
+      amountBdt: 9999,
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertSucceeds(
+    claimAdminDb.collection("sms_payment_orders").doc("ord_dep_1").update({
+      status: "rejected",
+      gatewayReason: "TrxID mismatch",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    claimAdminDb.collection("sms_payment_orders").doc("ord_dep_1").update({
+      status: "verified",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertSucceeds(
+    docAdminDb.collection("orders").doc("ord_mirror_1").update({
+      status: "verified",
+      gatewayReason: "Verified by Admin",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // 3. gateway_config & admin_settings forbid secret fields; normal users blocked
+  await assertFails(aliceDb.collection("gateway_config").doc("sms_gateway_config").get());
+  await assertFails(
+    claimAdminDb.collection("gateway_config").doc("sms_gateway_config").set({
+      providerName: "SSLWireless",
+      apiKey: "secret-should-never-be-in-firestore",
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    claimAdminDb.collection("admin_settings").doc("sms_gateway_config").set({
+      providerName: "SSLWireless",
+      webhookSecret: "secret-should-fail",
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    claimAdminDb.collection("gateway_config").doc("sms_gateway_config").set({
+      providerName: "SSLWireless",
+      senderId: "SOLUCION",
+      gatewayMode: "sandbox",
+      testCooldownSeconds: 30,
+      dailyTestCap: 20,
+      updatedAt: now,
+    })
+  );
+
+  // 4. sms_test_logs: admin create-only & immutable; normal users blocked
+  await assertFails(aliceDb.collection("sms_test_logs").get());
+  await assertFails(
+    aliceDb.collection("sms_test_logs").doc("log_alice").set({
+      adminUid: ALICE_UID,
+      mode: "sandbox",
+      provider: "SSLWireless",
+      status: "sandbox_passed",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    claimAdminDb.collection("sms_test_logs").doc("log_admin_1").set({
+      adminUid: claimAdminUid,
+      adminEmail: "ops@solucion.app",
+      mode: "sandbox",
+      provider: "SSLWireless",
+      recipientPhone: "+8801711223344",
+      messagePreview: "Gateway connectivity ping",
+      status: "sandbox_passed",
+      latencyMs: 42,
+      errorMessage: "",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    claimAdminDb.collection("sms_test_logs").doc("log_admin_1").update({
+      status: "delivered",
+    })
+  );
+  await assertFails(claimAdminDb.collection("sms_test_logs").doc("log_admin_1").delete());
+});
+

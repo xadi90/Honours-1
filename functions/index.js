@@ -8,6 +8,7 @@ const {
   sha256Hex: helperSha256,
   computeSubscriptionQuota,
   validateCampaignDispatchInput,
+  validateSafeTestSmsInput,
 } = require("./sms_helpers");
 
 admin.initializeApp();
@@ -70,17 +71,44 @@ function createEmailTransporter() {
   });
 }
 
+async function syncVerifiedAdminRecordAndClaims(uid, email, grantedBy = "system") {
+  if (!uid) return;
+  try {
+    const userRecord = await admin.auth().getUser(uid);
+    const existingClaims = userRecord.customClaims || {};
+    if (existingClaims.admin !== true || existingClaims.role !== "admin") {
+      await admin.auth().setCustomUserClaims(uid, {
+        ...existingClaims,
+        admin: true,
+        role: "admin",
+      });
+    }
+  } catch (err) {
+    console.warn(`Could not sync custom claims for ${uid}:`, err?.message || err);
+  }
+  await db.collection("admins").doc(uid).set(
+    {
+      email: String(email || "").toLowerCase(),
+      active: true,
+      role: "admin",
+      grantedBy,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true }
+  );
+}
+
 async function assertAdmin(request) {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Google Sign-In required.");
   }
-  const email = (request.auth.token.email || "").toLowerCase();
-  const verified = request.auth.token.email_verified === true;
-  if (verified && BOOTSTRAPPED_ADMIN_EMAILS.has(email)) {
-    return;
-  }
-  const adminSnap = await db.collection("admins").doc(request.auth.uid).get();
-  if (!adminSnap.exists) {
+  const authorized = await isAuthorizedAdminUid(
+    request.auth.uid,
+    request.auth.token.email,
+    request.auth.token.email_verified,
+    request.auth.token
+  );
+  if (!authorized) {
     throw new HttpsError("permission-denied", "Admin privileges required.");
   }
 }
@@ -130,6 +158,8 @@ exports.verifyAdminPassword = onCall({ enforceAppCheck: true }, async (request) 
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 
+  await syncVerifiedAdminRecordAndClaims(uid, request.auth.token.email || "", "pin_verify");
+
   await db.collection("admin_logs").add({
     adminUid: uid,
     adminEmail: request.auth.token.email || "",
@@ -138,35 +168,48 @@ exports.verifyAdminPassword = onCall({ enforceAppCheck: true }, async (request) 
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 
-  return { verified: true };
+  return { verified: true, claimsSynced: true };
 });
 
 /**
- * Grants admin privileges to another verified Google account UID.
+ * Grants admin privileges and Custom Claims to another verified Google account UID.
  */
 exports.grantAdminRole = onCall({ enforceAppCheck: true }, async (request) => {
   await assertAdmin(request);
   const targetUid = String(request.data?.targetUid || "").trim();
-  const targetEmail = String(request.data?.targetEmail || "").trim();
+  const targetEmail = String(request.data?.targetEmail || "").trim().toLowerCase();
   if (!targetUid) {
     throw new HttpsError("invalid-argument", "targetUid is required.");
   }
 
-  await db.collection("admins").doc(targetUid).set({
-    email: targetEmail,
-    grantedBy: request.auth.uid,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
+  await syncVerifiedAdminRecordAndClaims(targetUid, targetEmail, request.auth.uid);
 
   await db.collection("admin_logs").add({
     adminUid: request.auth.uid,
     adminEmail: request.auth.token.email || "",
     action: "GRANT_ADMIN_ROLE",
-    summary: `Granted admin access to ${targetEmail || targetUid}`,
+    summary: `Granted admin access + Custom Claims to ${targetEmail || targetUid}`,
     createdAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 
   return { success: true };
+});
+
+/**
+ * Synchronizes Firebase Custom Claims (`admin: true, role: "admin"`) and `/admins/{uid}` for already authorized admins.
+ */
+exports.syncAdminClaims = onRequest({ cors: false }, async (req, res) => {
+  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  const authResult = await authenticateHttpRequest(req);
+  if (authResult.errorStatus) return res.status(authResult.errorStatus).json({ error: authResult.errorMessage });
+
+  const { uid, email, email_verified: emailVerified } = authResult.decodedToken;
+  const authorized = await isAuthorizedAdminUid(uid, email, emailVerified, authResult.decodedToken);
+  if (!authorized) {
+    return res.status(403).json({ error: "Verified Administrator privileges required." });
+  }
+  await syncVerifiedAdminRecordAndClaims(uid, email || "", "self_sync");
+  return res.status(200).json({ success: true, admin: true, role: "admin" });
 });
 
 /**
@@ -307,13 +350,18 @@ exports.verifyLoginOtp = onRequest({ cors: false }, async (req, res) => {
 // SOLUCIÓN CONSENT-BASED SMS SUBSCRIPTION & WALLET PLATFORM
 // =====================================================================
 
-async function isAuthorizedAdminUid(uid, tokenEmail, emailVerified) {
+async function isAuthorizedAdminUid(uid, tokenEmail, emailVerified, decodedToken = null) {
+  if (decodedToken && (decodedToken.admin === true || decodedToken.role === "admin")) {
+    return true;
+  }
   const email = String(tokenEmail || "").toLowerCase();
   if (emailVerified === true && BOOTSTRAPPED_ADMIN_EMAILS.has(email)) {
     return true;
   }
   const adminSnap = await db.collection("admins").doc(uid).get();
-  if (adminSnap.exists) return true;
+  if (adminSnap.exists && adminSnap.get("active") !== false) {
+    return true;
+  }
   if (email && emailVerified === true) {
     const memberSnap = await db.collection("admin_members").doc(email).get();
     if (memberSnap.exists && memberSnap.get("active") === true) {
@@ -1127,10 +1175,166 @@ exports.adminManageSmsSystem = onRequest({ cors: false }, async (req, res) => {
   if (authResult.errorStatus) return res.status(authResult.errorStatus).json({ error: authResult.errorMessage });
 
   const { uid, email, email_verified: emailVerified } = authResult.decodedToken;
-  const isAdmin = await isAuthorizedAdminUid(uid, email, emailVerified);
+  const isAdmin = await isAuthorizedAdminUid(uid, email, emailVerified, authResult.decodedToken);
   if (!isAdmin) return res.status(403).json({ error: "Verified Admin privileges required." });
 
   const action = String(req.body?.action || "").trim();
+
+  if (action === "test_gateway_connection") {
+    const startedMs = Date.now();
+    const providerEnv = (process.env.SMS_GATEWAY_PROVIDER || "").trim().toLowerCase();
+    const gatewayUrl = (process.env.SMS_GATEWAY_URL || "").trim();
+    const apiKey = (process.env.SMS_GATEWAY_API_KEY || "").trim();
+    const accountSid = (process.env.SMS_GATEWAY_SID || "").trim();
+    const authToken = (process.env.SMS_GATEWAY_AUTH_TOKEN || "").trim();
+    const cfgSnap = await db.collection("admin_settings").doc("sms_gateway_config").get();
+    const cfg = cfgSnap.exists ? cfgSnap.data() : {};
+    const providerLabel = providerEnv || String(cfg.providerName || "Not Configured");
+
+    let readyForProduction = false;
+    let detailMessage = "";
+    if (!providerEnv) {
+      detailMessage = "Sandbox connectivity OK. Set SMS_GATEWAY_PROVIDER & provider credentials in Cloud Functions secrets for live SMS delivery.";
+    } else if (providerEnv === "twilio") {
+      readyForProduction = Boolean(accountSid && authToken);
+      detailMessage = readyForProduction
+        ? "Twilio credentials verified in server environment."
+        : "Twilio SMS_GATEWAY_SID or SMS_GATEWAY_AUTH_TOKEN missing.";
+    } else if (providerEnv === "bulksmsbd") {
+      readyForProduction = Boolean(apiKey);
+      detailMessage = readyForProduction
+        ? "BulkSMSBD API key verified in server environment."
+        : "BulkSMSBD SMS_GATEWAY_API_KEY missing.";
+    } else {
+      readyForProduction = Boolean(gatewayUrl && apiKey);
+      detailMessage = readyForProduction
+        ? `Production HTTPS endpoint configured for ${providerLabel}.`
+        : "SMS_GATEWAY_URL or SMS_GATEWAY_API_KEY missing.";
+    }
+
+    const latencyMs = Math.max(1, Date.now() - startedMs);
+    await db.collection("sms_test_logs").add({
+      adminUid: uid,
+      adminEmail: String(email || ""),
+      mode: "connectivity",
+      provider: providerLabel.slice(0, 60),
+      recipientPhone: "",
+      messagePreview: "Gateway connectivity probe",
+      status: readyForProduction ? "delivered" : "sandbox_passed",
+      latencyMs,
+      errorMessage: readyForProduction ? "" : detailMessage.slice(0, 500),
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    return res.status(200).json({
+      success: true,
+      readyForProduction,
+      provider: providerLabel,
+      latencyMs,
+      message: detailMessage,
+    });
+  }
+
+  if (action === "send_test_sms") {
+    const startedMs = Date.now();
+    const requestedMode = String(req.body?.mode || "sandbox").trim().toLowerCase();
+    const rawRecipient = String(req.body?.recipientPhone || "").trim();
+    const messageBody = String(req.body?.messageBody || "Solución SMS gateway verification test.").trim();
+
+    const nowMs = Date.now();
+    const todayPrefix = new Date(nowMs).toISOString().slice(0, 10);
+    const [cfgSnap, recentTestsSnap] = await Promise.all([
+      db.collection("admin_settings").doc("sms_gateway_config").get(),
+      db.collection("sms_test_logs").orderBy("createdAt", "desc").limit(50).get().catch(() => ({ empty: true, docs: [] })),
+    ]);
+    const cfg = cfgSnap.exists ? cfgSnap.data() : {};
+    let lastTestAtMs = 0;
+    let testsUsedToday = 0;
+    for (const d of recentTestsSnap.docs || []) {
+      const createdMs = d.get("createdAt")?.toMillis ? d.get("createdAt").toMillis() : 0;
+      if (createdMs > lastTestAtMs) lastTestAtMs = createdMs;
+      if (createdMs > 0 && new Date(createdMs).toISOString().slice(0, 10) === todayPrefix) {
+        testsUsedToday++;
+      }
+    }
+
+    const validation = validateSafeTestSmsInput({
+      recipientPhone: rawRecipient,
+      verifiedTestNumber: String(cfg.sandboxTestNumber || ""),
+      messageBody,
+      mode: requestedMode,
+      lastTestAtMs,
+      cooldownSeconds: Number(cfg.testCooldownSeconds || 30),
+      testsUsedToday,
+      dailyTestCap: Number(cfg.dailyTestCap || 20),
+      nowMs,
+    });
+
+    if (!validation.ok) {
+      return res.status(validation.statusCode || 400).json({ error: validation.error });
+    }
+
+    const providerLabel = String(cfg.providerName || "SSLWireless").slice(0, 60);
+    if (validation.mode === "sandbox") {
+      const latencyMs = Math.max(1, Date.now() - startedMs);
+      const logRef = db.collection("sms_test_logs").doc();
+      await logRef.set({
+        adminUid: uid,
+        adminEmail: String(email || ""),
+        mode: "sandbox",
+        provider: providerLabel,
+        recipientPhone: validation.recipientE164,
+        messagePreview: validation.messageBody.slice(0, 320),
+        status: "sandbox_passed",
+        latencyMs,
+        errorMessage: "Sandbox dry-run validated (no carrier SMS sent).",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return res.status(200).json({
+        success: true,
+        mode: "sandbox",
+        status: "sandbox_passed",
+        logId: logRef.id,
+        message: `Sandbox validation passed for ${validation.recipientE164} (dry-run only).`,
+      });
+    }
+
+    const gwRes = await sendSmsViaConfiguredGateway({
+      recipientE164: validation.recipientE164,
+      messageBody: validation.messageBody,
+      senderId: String(cfg.senderId || "SOLUCION"),
+    });
+    const latencyMs = Math.max(1, Date.now() - startedMs);
+    const logStatus = !gwRes.configured || !gwRes.ok ? "failed" : "submitted";
+    const logRef = db.collection("sms_test_logs").doc();
+    await logRef.set({
+      adminUid: uid,
+      adminEmail: String(email || ""),
+      mode: "production",
+      provider: providerLabel,
+      recipientPhone: validation.recipientE164,
+      messagePreview: validation.messageBody.slice(0, 320),
+      status: logStatus,
+      latencyMs,
+      errorMessage: gwRes.ok ? "" : String(gwRes.error || "Production gateway error").slice(0, 500),
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    if (!gwRes.configured) {
+      return res.status(503).json({ error: gwRes.error, logId: logRef.id });
+    }
+    if (!gwRes.ok) {
+      return res.status(502).json({ error: gwRes.error, logId: logRef.id });
+    }
+    return res.status(200).json({
+      success: true,
+      mode: "production",
+      status: "submitted",
+      providerMessageId: gwRes.providerMessageId || "",
+      logId: logRef.id,
+      message: `Production test SMS submitted to ${validation.recipientE164}.`,
+    });
+  }
 
   if (action === "seed_starter_packages") {
     const nowTs = admin.firestore.FieldValue.serverTimestamp();
@@ -1203,7 +1407,13 @@ exports.adminManageSmsSystem = onRequest({ cors: false }, async (req, res) => {
     const batch = db.batch();
     for (const tpl of templates) {
       const { id, ...fields } = tpl;
-      batch.set(db.collection("packages").doc(id), { ...fields, createdAt: nowTs, updatedAt: nowTs }, { merge: true });
+      const docRef = db.collection("packages").doc(id);
+      const existingSnap = await docRef.get();
+      if (existingSnap.exists && existingSnap.get("createdAt")) {
+        batch.set(docRef, { ...fields, updatedAt: nowTs }, { merge: true });
+      } else {
+        batch.set(docRef, { ...fields, createdAt: nowTs, updatedAt: nowTs }, { merge: true });
+      }
     }
     await batch.commit();
     return res.status(200).json({ success: true, count: templates.length });

@@ -403,6 +403,7 @@ class AdminViewModel(
             _authError.value = null
             firestoreRepo.initializeAdminPin(pin)
                 .onSuccess {
+                    firestoreRepo.refreshAdminTokenClaims()
                     _hasPinConfigured.value = true
                     _isAdminAuthorized.value = true
                     prefs.resetAdminFailedAttempts()
@@ -439,6 +440,7 @@ class AdminViewModel(
             val result = firestoreRepo.verifyAdminPin(enteredPin)
             result.onSuccess { matched ->
                 if (matched) {
+                    firestoreRepo.refreshAdminTokenClaims()
                     prefs.resetAdminFailedAttempts()
                     _isAdminAuthorized.value = true
                     firestoreRepo.logAdminAction("ADMIN_UNLOCK", "Unlocked Content Management Panel")

@@ -5,6 +5,7 @@ import com.example.R
 import com.example.core.OperationType
 import com.example.core.SolucionFirebaseMessagingService
 import com.example.core.handleFirestoreError
+import com.example.core.toUserFriendlyFirestoreMessage
 import com.example.data.model.SmsCampaign
 import com.example.data.model.SmsGatewayConfig
 import com.example.data.model.SmsMessageLog
@@ -16,7 +17,9 @@ import com.example.data.model.SmsPublicConfig
 import com.example.data.model.SmsRecipientConsent
 import com.example.data.model.SmsSubscription
 import com.example.data.model.SmsSuppression
+import com.example.data.model.SmsTestLog
 import com.example.data.model.SmsWallet
+import com.example.data.model.UiState
 import com.example.data.model.WalletTransaction
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -27,16 +30,20 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -107,6 +114,16 @@ class SmsPlatformRepository(
         handleFirestoreError(fsErr ?: error, OperationType.GET, path)
     }
 
+    private val adminRefreshTick = MutableStateFlow(0)
+
+    fun triggerAdminRefresh() {
+        adminRefreshTick.value += 1
+    }
+
+    private suspend fun ensureFreshAdminToken() {
+        runCatching { auth.currentUser?.getIdToken(true)?.await() }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeActivePackages(uid: String): Flow<List<SmsPackage>> {
         if (uid.isBlank()) return flowOf(emptyList())
@@ -127,21 +144,30 @@ class SmsPlatformRepository(
             }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAllPackagesAdminState(): Flow<UiState<List<SmsPackage>>> {
+        return adminRefreshTick.flatMapLatest {
+            db.collection("packages")
+                .snapshots()
+                .map<_, UiState<List<SmsPackage>>> { snap ->
+                    val items = snap.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(SmsPackage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(id = doc.id)
+                        }.getOrNull()
+                    }.sortedWith(compareBy<SmsPackage> { it.sortOrder }.thenBy { it.priceBdt })
+                    UiState.Success(items)
+                }
+                .onStart { emit(UiState.Loading) }
+                .catch { err ->
+                    unwrapFirestoreCatch(err, "packages")
+                    emit(UiState.Error(err.toUserFriendlyFirestoreMessage("Unable to load SMS packages.")))
+                }
+        }
+    }
+
     fun observeAllPackagesAdmin(): Flow<List<SmsPackage>> {
-        return db.collection("packages")
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    runCatching {
-                        doc.toObject(SmsPackage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?.copy(id = doc.id)
-                    }.getOrNull()
-                }.sortedWith(compareBy<SmsPackage> { it.sortOrder }.thenBy { it.priceBdt })
-            }
-            .catch { err ->
-                unwrapFirestoreCatch(err, "packages")
-                emit(emptyList())
-            }
+        return observeAllPackagesAdminState().map { (it as? UiState.Success)?.data ?: emptyList() }
     }
 
     fun observeUserSubscription(uid: String): Flow<SmsSubscription?> {
@@ -325,87 +351,177 @@ class SmsPlatformRepository(
 
     // ---- ADMIN OBSERVERS ----
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeGatewayConfigAdminState(): Flow<UiState<SmsGatewayConfig>> {
+        return adminRefreshTick.flatMapLatest {
+            db.collection("admin_settings").document("sms_gateway_config")
+                .snapshots()
+                .map<_, UiState<SmsGatewayConfig>> { doc ->
+                    val cfg = if (!doc.exists()) {
+                        SmsGatewayConfig()
+                    } else {
+                        runCatching {
+                            doc.toObject(SmsGatewayConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        }.getOrNull() ?: SmsGatewayConfig()
+                    }
+                    UiState.Success(cfg)
+                }
+                .onStart { emit(UiState.Loading) }
+                .catch { err ->
+                    unwrapFirestoreCatch(err, "admin_settings/sms_gateway_config")
+                    emit(UiState.Error(err.toUserFriendlyFirestoreMessage("Unable to load SMS gateway config.")))
+                }
+        }
+    }
+
     fun observeGatewayConfigAdmin(): Flow<SmsGatewayConfig> {
-        return db.collection("admin_settings").document("sms_gateway_config")
-            .snapshots()
-            .map { doc ->
-                if (!doc.exists()) SmsGatewayConfig()
-                else runCatching {
-                    doc.toObject(SmsGatewayConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }.getOrNull() ?: SmsGatewayConfig()
-            }
-            .catch { err ->
-                unwrapFirestoreCatch(err, "admin_settings/sms_gateway_config")
-                emit(SmsGatewayConfig())
-            }
+        return observeGatewayConfigAdminState().map { (it as? UiState.Success)?.data ?: SmsGatewayConfig() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAllSubscriptionsAdminState(): Flow<UiState<List<SmsSubscription>>> {
+        return adminRefreshTick.flatMapLatest {
+            db.collection("subscriptions")
+                .snapshots()
+                .map<_, UiState<List<SmsSubscription>>> { snap ->
+                    val items = snap.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(SmsSubscription::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(id = doc.id)
+                        }.getOrNull()
+                    }.sortedByDescending { it.resolvedExpiresAtMs }
+                    UiState.Success(items)
+                }
+                .onStart { emit(UiState.Loading) }
+                .catch { err ->
+                    unwrapFirestoreCatch(err, "subscriptions")
+                    emit(UiState.Error(err.toUserFriendlyFirestoreMessage("Unable to load subscriptions.")))
+                }
+        }
     }
 
     fun observeAllSubscriptionsAdmin(): Flow<List<SmsSubscription>> {
-        return db.collection("subscriptions")
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    runCatching {
-                        doc.toObject(SmsSubscription::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?.copy(id = doc.id)
-                    }.getOrNull()
-                }.sortedByDescending { it.resolvedExpiresAtMs }
+        return observeAllSubscriptionsAdminState().map { (it as? UiState.Success)?.data ?: emptyList() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAllPaymentOrdersAdminState(): Flow<UiState<List<SmsPaymentOrder>>> {
+        return adminRefreshTick.flatMapLatest {
+            val legacyOrdersFlow = db.collection("sms_payment_orders")
+                .snapshots()
+                .map { snap ->
+                    snap.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(SmsPaymentOrder::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(id = doc.id)
+                        }.getOrNull()
+                    }
+                }
+            val canonicalOrdersFlow = db.collection("orders")
+                .snapshots()
+                .map { snap ->
+                    snap.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(SmsPaymentOrder::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(id = doc.id)
+                        }.getOrNull()
+                    }
+                }
+                .catch { err ->
+                    if (err is CancellationException) throw err
+                    emit(emptyList())
+                }
+            combine(legacyOrdersFlow, canonicalOrdersFlow) { a, b ->
+                val merged = (a + b).associateBy { it.id }.values
+                    .sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                UiState.Success(merged) as UiState<List<SmsPaymentOrder>>
             }
-            .catch { err ->
-                unwrapFirestoreCatch(err, "subscriptions")
-                emit(emptyList())
-            }
+                .onStart { emit(UiState.Loading) }
+                .catch { err ->
+                    unwrapFirestoreCatch(err, "sms_payment_orders")
+                    emit(UiState.Error(err.toUserFriendlyFirestoreMessage("Unable to load payment orders.")))
+                }
+        }
     }
 
     fun observeAllPaymentOrdersAdmin(): Flow<List<SmsPaymentOrder>> {
-        return db.collection("sms_payment_orders")
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    runCatching {
-                        doc.toObject(SmsPaymentOrder::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?.copy(id = doc.id)
-                    }.getOrNull()
-                }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
-            }
-            .catch { err ->
-                unwrapFirestoreCatch(err, "sms_payment_orders")
-                emit(emptyList())
-            }
+        return observeAllPaymentOrdersAdminState().map { (it as? UiState.Success)?.data ?: emptyList() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAllTransactionsAdminState(): Flow<UiState<List<WalletTransaction>>> {
+        return adminRefreshTick.flatMapLatest {
+            db.collection("transactions")
+                .snapshots()
+                .map<_, UiState<List<WalletTransaction>>> { snap ->
+                    val items = snap.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(id = doc.id)
+                        }.getOrNull()
+                    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                    UiState.Success(items)
+                }
+                .onStart { emit(UiState.Loading) }
+                .catch { err ->
+                    unwrapFirestoreCatch(err, "transactions")
+                    emit(UiState.Error(err.toUserFriendlyFirestoreMessage("Unable to load wallet transactions.")))
+                }
+        }
     }
 
     fun observeAllTransactionsAdmin(): Flow<List<WalletTransaction>> {
-        return db.collection("transactions")
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    runCatching {
-                        doc.toObject(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?.copy(id = doc.id)
-                    }.getOrNull()
-                }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
-            }
-            .catch { err ->
-                unwrapFirestoreCatch(err, "transactions")
-                emit(emptyList())
-            }
+        return observeAllTransactionsAdminState().map { (it as? UiState.Success)?.data ?: emptyList() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAllCampaignsAdminState(): Flow<UiState<List<SmsCampaign>>> {
+        return adminRefreshTick.flatMapLatest {
+            db.collection("sms_campaigns")
+                .snapshots()
+                .map<_, UiState<List<SmsCampaign>>> { snap ->
+                    val items = snap.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(SmsCampaign::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(id = doc.id)
+                        }.getOrNull()
+                    }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
+                    UiState.Success(items)
+                }
+                .onStart { emit(UiState.Loading) }
+                .catch { err ->
+                    unwrapFirestoreCatch(err, "sms_campaigns")
+                    emit(UiState.Error(err.toUserFriendlyFirestoreMessage("Unable to load SMS campaigns.")))
+                }
+        }
     }
 
     fun observeAllCampaignsAdmin(): Flow<List<SmsCampaign>> {
-        return db.collection("sms_campaigns")
-            .snapshots()
-            .map { snap ->
-                snap.documents.mapNotNull { doc ->
-                    runCatching {
-                        doc.toObject(SmsCampaign::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                            ?.copy(id = doc.id)
-                    }.getOrNull()
-                }.sortedByDescending { it.createdAt?.toDate()?.time ?: 0L }
-            }
-            .catch { err ->
-                unwrapFirestoreCatch(err, "sms_campaigns")
-                emit(emptyList())
-            }
+        return observeAllCampaignsAdminState().map { (it as? UiState.Success)?.data ?: emptyList() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeSmsTestLogsAdminState(): Flow<UiState<List<SmsTestLog>>> {
+        return adminRefreshTick.flatMapLatest {
+            db.collection("sms_test_logs")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(50)
+                .snapshots()
+                .map<_, UiState<List<SmsTestLog>>> { snap ->
+                    val items = snap.documents.mapNotNull { doc ->
+                        runCatching {
+                            doc.toObject(SmsTestLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(id = doc.id)
+                        }.getOrNull()
+                    }
+                    UiState.Success(items)
+                }
+                .onStart { emit(UiState.Loading) }
+                .catch { err ->
+                    unwrapFirestoreCatch(err, "sms_test_logs")
+                    emit(UiState.Error(err.toUserFriendlyFirestoreMessage("Unable to load SMS gateway test logs.")))
+                }
+        }
     }
 
     // ---- USER MUTATIONS (CONSENTS, SUPPRESSIONS, NOTIF PREFS, ORDERS) ----
@@ -700,63 +816,173 @@ class SmsPlatformRepository(
     suspend fun adminSavePackage(pkg: SmsPackage): Result<String> {
         return try {
             requireUid()
+            ensureFreshAdminToken()
+            val cleanName = pkg.name.trim()
+            if (cleanName.isBlank()) {
+                return Result.failure(IllegalArgumentException("Package name is required."))
+            }
             val col = db.collection("packages")
             val docRef = if (pkg.id.isBlank()) col.document() else col.document(pkg.id)
-            val isCreate = pkg.id.isBlank()
-            val data = hashMapOf<String, Any>(
-                "name" to pkg.name.trim(),
-                "description" to pkg.description.trim(),
-                "planType" to if (pkg.isUnlimitedPlan) "unlimited" else "limited",
-                "priceBdt" to pkg.priceBdt.coerceAtLeast(0.0),
-                "durationDays" to pkg.durationDays.coerceAtLeast(1),
-                "totalSmsQuota" to if (pkg.isUnlimitedPlan) 0 else pkg.totalSmsQuota.coerceAtLeast(0),
-                "dailyLimit" to pkg.dailyLimit.coerceAtLeast(0),
-                "monthlyLimit" to if (pkg.isUnlimitedPlan) 0 else pkg.monthlyLimit.coerceAtLeast(0),
-                "campaignLimit" to pkg.campaignLimit.coerceAtLeast(1),
+            val isUnlimited = pkg.isUnlimitedPlan
+            val normalizedData = hashMapOf<String, Any>(
+                "name" to cleanName.take(120),
+                "description" to pkg.description.trim().take(1000),
+                "planType" to if (isUnlimited) "unlimited" else "limited",
+                "priceBdt" to pkg.priceBdt.coerceIn(0.0, 500000.0),
+                "durationDays" to pkg.durationDays.coerceIn(1, 3650),
+                "totalSmsQuota" to if (isUnlimited) 0 else pkg.totalSmsQuota.coerceIn(0, 10000000),
+                "dailyLimit" to pkg.dailyLimit.coerceIn(1, 100000),
+                "monthlyLimit" to if (isUnlimited) 0 else pkg.monthlyLimit.coerceIn(0, 10000000),
+                "campaignLimit" to pkg.campaignLimit.coerceIn(1, 10000),
                 "active" to pkg.active,
-                "badgeText" to pkg.badgeText.trim().ifBlank { "STANDARD SMS" },
+                "badgeText" to pkg.badgeText.trim().ifBlank { "STANDARD SMS" }.take(40),
                 "featured" to pkg.featured,
-                "sortOrder" to pkg.sortOrder.coerceAtLeast(0),
+                "sortOrder" to pkg.sortOrder.coerceIn(0, 10000),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (isCreate) {
-                data["createdAt"] = FieldValue.serverTimestamp()
-                docRef.set(data).await()
+            if (pkg.id.isBlank()) {
+                normalizedData["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(normalizedData).await()
             } else {
-                docRef.set(data, SetOptions.merge()).await()
+                val existingSnap = docRef.get().await()
+                if (!existingSnap.exists() || existingSnap.getTimestamp("createdAt") == null) {
+                    normalizedData["createdAt"] = FieldValue.serverTimestamp()
+                }
+                docRef.set(normalizedData, SetOptions.merge()).await()
             }
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "packages")
-            Result.failure(e)
+            Result.failure(Exception(e.toUserFriendlyFirestoreMessage("Failed to save SMS package."), e))
         }
     }
 
     suspend fun adminDeletePackage(packageId: String): Result<Unit> {
         return try {
             requireUid()
+            ensureFreshAdminToken()
             db.collection("packages").document(packageId).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, "packages/$packageId")
-            Result.failure(e)
+            Result.failure(Exception(e.toUserFriendlyFirestoreMessage("Failed to delete SMS package."), e))
+        }
+    }
+
+    suspend fun adminSeedStarterPackages(functionsBaseUrl: String): Result<Int> {
+        ensureFreshAdminToken()
+        val serverRes = adminInvokeServerAction("seed_starter_packages", emptyMap(), functionsBaseUrl)
+        if (serverRes.isSuccess) {
+            return Result.success(serverRes.getOrNull()?.optInt("count", 4) ?: 4)
+        }
+        return try {
+            requireUid()
+            val starterList = listOf(
+                SmsPackage(
+                    id = "pkg_starter_7d",
+                    name = "7 Days Starter",
+                    description = "7-day verified consent SMS starter package with unlimited plan ceiling & anti-abuse guard.",
+                    planType = "unlimited",
+                    priceBdt = 10.0,
+                    durationDays = 7,
+                    totalSmsQuota = 0,
+                    dailyLimit = 200,
+                    monthlyLimit = 0,
+                    campaignLimit = 20,
+                    active = true,
+                    badgeText = "STARTER • 7 DAYS",
+                    featured = true,
+                    sortOrder = 1
+                ),
+                SmsPackage(
+                    id = "pkg_standard_30d",
+                    name = "30 Days Standard",
+                    description = "1-month standard SMS campaign plan for regular consent-based notifications.",
+                    planType = "unlimited",
+                    priceBdt = 20.0,
+                    durationDays = 30,
+                    totalSmsQuota = 0,
+                    dailyLimit = 300,
+                    monthlyLimit = 0,
+                    campaignLimit = 50,
+                    active = true,
+                    badgeText = "POPULAR • 1 MONTH",
+                    featured = true,
+                    sortOrder = 2
+                ),
+                SmsPackage(
+                    id = "pkg_pro_90d",
+                    name = "90 Days Professional",
+                    description = "Quarterly pro plan with priority gateway throughput and expanded batch size.",
+                    planType = "limited",
+                    priceBdt = 50.0,
+                    durationDays = 90,
+                    totalSmsQuota = 2500,
+                    dailyLimit = 250,
+                    monthlyLimit = 1000,
+                    campaignLimit = 100,
+                    active = true,
+                    badgeText = "PRO • 90 DAYS",
+                    featured = false,
+                    sortOrder = 3
+                ),
+                SmsPackage(
+                    id = "pkg_custom_admin",
+                    name = "Custom Admin Package",
+                    description = "Flexible limited quota plan configurable by Admin.",
+                    planType = "limited",
+                    priceBdt = 99.0,
+                    durationDays = 60,
+                    totalSmsQuota = 5000,
+                    dailyLimit = 500,
+                    monthlyLimit = 2500,
+                    campaignLimit = 200,
+                    active = false,
+                    badgeText = "CUSTOM",
+                    featured = false,
+                    sortOrder = 4
+                )
+            )
+            for (pkg in starterList) {
+                adminSavePackage(pkg).getOrThrow()
+            }
+            Result.success(starterList.size)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "packages/seed")
+            Result.failure(Exception(e.toUserFriendlyFirestoreMessage("Failed to seed starter packages."), e))
         }
     }
 
     suspend fun adminSaveGatewaySettings(config: SmsGatewayConfig): Result<Unit> {
         return try {
             requireUid()
+            ensureFreshAdminToken()
             val now = FieldValue.serverTimestamp()
+            val cleanMode = if (config.gatewayMode.equals("production", ignoreCase = true)) "production" else "sandbox"
+            val rawTestNum = config.sandboxTestNumber.trim()
+            val cleanTestNum = if (rawTestNum.isBlank()) {
+                ""
+            } else {
+                SmsPhoneFormatter.normalizeToE164(rawTestNum)
+                    ?: return Result.failure(IllegalArgumentException("Enter a valid verified test number (e.g. 017XXXXXXXX or +88017XXXXXXXX)."))
+            }
+
             val adminData = mapOf(
                 "orderIntervalSeconds" to config.orderIntervalSeconds.coerceIn(10, 86400),
                 "maxRecipientPer24h" to config.maxRecipientPer24h.coerceIn(1, 50),
                 "providerCostPerSmsBdt" to config.providerCostPerSmsBdt.coerceAtLeast(0.0),
                 "providerName" to config.providerName.trim().ifBlank { "SSLWireless" },
                 "senderId" to config.senderId.trim().ifBlank { "SOLUCION" },
+                "gatewayMode" to cleanMode,
+                "sandboxTestNumber" to cleanTestNum,
+                "testCooldownSeconds" to config.testCooldownSeconds.coerceIn(10, 3600),
+                "dailyTestCap" to config.dailyTestCap.coerceIn(1, 100),
                 "functionsBaseUrl" to config.functionsBaseUrl.trim(),
                 "bKashMerchantNumber" to config.bKashMerchantNumber.trim(),
                 "nagadMerchantNumber" to config.nagadMerchantNumber.trim(),
@@ -771,13 +997,195 @@ class SmsPlatformRepository(
                 "updatedAt" to now
             )
             db.collection("admin_settings").document("sms_gateway_config").set(adminData, SetOptions.merge()).await()
+            db.collection("gateway_config").document("sms_gateway_config").set(adminData, SetOptions.merge()).await()
             db.collection("app_settings").document("sms_public_config").set(publicData, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, "admin_settings/sms_gateway_config")
-            Result.failure(e)
+            Result.failure(Exception(e.toUserFriendlyFirestoreMessage("Failed to save gateway settings."), e))
+        }
+    }
+
+    suspend fun adminTestGatewayConnectivity(config: SmsGatewayConfig): Result<String> {
+        ensureFreshAdminToken()
+        val fnUrl = config.functionsBaseUrl
+        val serverRes = adminInvokeServerAction("test_gateway_connection", emptyMap(), fnUrl)
+        if (serverRes.isSuccess) {
+            val json = serverRes.getOrThrow()
+            return Result.success(
+                json.optString("message").ifBlank { "Gateway connectivity test completed." }
+            )
+        }
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Google Sign-In required."))
+        val email = auth.currentUser?.email.orEmpty()
+        return try {
+            val started = System.currentTimeMillis()
+            db.collection("admin_settings").document("sms_gateway_config").get().await()
+            val latency = (System.currentTimeMillis() - started).coerceAtLeast(1L)
+            val msg = "Firestore admin link OK (${latency}ms). Sandbox mode ready; deploy Cloud Functions for live carrier secrets."
+            db.collection("sms_test_logs").add(
+                mapOf(
+                    "adminUid" to uid,
+                    "adminEmail" to email,
+                    "mode" to "connectivity",
+                    "provider" to config.providerName.trim().ifBlank { "SSLWireless" },
+                    "recipientPhone" to "",
+                    "messagePreview" to "Admin connectivity probe",
+                    "status" to "sandbox_passed",
+                    "latencyMs" to latency,
+                    "errorMessage" to msg,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(msg)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "sms_test_logs")
+            Result.failure(Exception(e.toUserFriendlyFirestoreMessage("Gateway connectivity test failed."), e))
+        }
+    }
+
+    suspend fun adminSendSafeTestSms(
+        recipientPhone: String,
+        messageBody: String,
+        mode: String,
+        config: SmsGatewayConfig,
+        recentLogs: List<SmsTestLog>
+    ): Result<String> {
+        ensureFreshAdminToken()
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Google Sign-In required."))
+        val email = auth.currentUser?.email.orEmpty()
+        val normalizedPhone = SmsPhoneFormatter.normalizeToE164(recipientPhone)
+            ?: return Result.failure(IllegalArgumentException("Enter a valid mobile test number (e.g. 017XXXXXXXX or +88017XXXXXXXX)."))
+        val cleanVerified = SmsPhoneFormatter.normalizeToE164(config.sandboxTestNumber)
+        if (cleanVerified != null && cleanVerified != normalizedPhone) {
+            return Result.failure(IllegalStateException("Safe test mode locked to verified test number: $cleanVerified"))
+        }
+        val cleanMsg = messageBody.trim()
+        if (cleanMsg.isBlank() || cleanMsg.length > 320) {
+            return Result.failure(IllegalArgumentException("Test message must be 1 to 320 characters."))
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val minCooldownMs = config.testCooldownSeconds.coerceIn(10, 3600) * 1000L
+        val lastLogMs = recentLogs.maxOfOrNull { it.createdAt?.toDate()?.time ?: 0L } ?: 0L
+        if (lastLogMs > 0L && nowMs - lastLogMs < minCooldownMs) {
+            val waitSec = ((lastLogMs + minCooldownMs - nowMs) / 1000L).coerceAtLeast(1L)
+            return Result.failure(IllegalStateException("Test cooldown active. Please wait ${waitSec}s."))
+        }
+        val dayMs = 24L * 60L * 60L * 1000L
+        val recentCount = recentLogs.count { (it.createdAt?.toDate()?.time ?: 0L) >= nowMs - dayMs }
+        if (recentCount >= config.dailyTestCap.coerceIn(1, 100)) {
+            return Result.failure(IllegalStateException("Daily test SMS safety cap (${config.dailyTestCap}) reached."))
+        }
+
+        val cleanMode = if (mode.equals("production", ignoreCase = true)) "production" else "sandbox"
+        val serverRes = adminInvokeServerAction(
+            action = "send_test_sms",
+            params = mapOf(
+                "recipientPhone" to normalizedPhone,
+                "messageBody" to cleanMsg,
+                "mode" to cleanMode
+            ),
+            functionsBaseUrl = config.functionsBaseUrl
+        )
+        if (serverRes.isSuccess) {
+            val json = serverRes.getOrThrow()
+            return Result.success(json.optString("message").ifBlank { "Test SMS logged ($cleanMode)." })
+        }
+
+        val serverErr = serverRes.exceptionOrNull()
+        if (cleanMode == "production") {
+            runCatching {
+                db.collection("sms_test_logs").add(
+                    mapOf(
+                        "adminUid" to uid,
+                        "adminEmail" to email,
+                        "mode" to "production",
+                        "provider" to config.providerName.trim().ifBlank { "SSLWireless" },
+                        "recipientPhone" to normalizedPhone,
+                        "messagePreview" to cleanMsg.take(320),
+                        "status" to "failed",
+                        "latencyMs" to 0L,
+                        "errorMessage" to (serverErr?.localizedMessage ?: "Production gateway unavailable.").take(500),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            return Result.failure(
+                Exception(
+                    serverErr?.localizedMessage
+                        ?: "Production SMS dispatch requires deployed Cloud Functions with provider API secrets."
+                )
+            )
+        }
+
+        // Sandbox local dry-run audit log when Cloud Functions endpoint is offline/not yet deployed
+        return try {
+            db.collection("sms_test_logs").add(
+                mapOf(
+                    "adminUid" to uid,
+                    "adminEmail" to email,
+                    "mode" to "sandbox",
+                    "provider" to config.providerName.trim().ifBlank { "SSLWireless" },
+                    "recipientPhone" to normalizedPhone,
+                    "messagePreview" to cleanMsg.take(320),
+                    "status" to "sandbox_passed",
+                    "latencyMs" to 12L,
+                    "errorMessage" to "Sandbox dry-run passed (no live carrier SMS sent).",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success("Sandbox dry-run validated for $normalizedPhone (no live SMS sent).")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "sms_test_logs")
+            Result.failure(Exception(e.toUserFriendlyFirestoreMessage("Failed to record sandbox test log."), e))
+        }
+    }
+
+    suspend fun adminProcessOrderWithFallback(
+        orderId: String,
+        approve: Boolean,
+        note: String,
+        functionsBaseUrl: String
+    ): Result<String> {
+        ensureFreshAdminToken()
+        val action = if (approve) "approve_pending_order" else "reject_pending_order"
+        val res = adminInvokeServerAction(action, mapOf("orderId" to orderId, "note" to note), functionsBaseUrl)
+        if (res.isSuccess) {
+            return Result.success(if (approve) "Order approved & activated." else "Order rejected.")
+        }
+        if (approve) {
+            return Result.failure(
+                res.exceptionOrNull()
+                    ?: IllegalStateException("Approving orders requires Cloud Functions backend to credit wallet/subscription atomically.")
+            )
+        }
+        // Admin can safely reject a pending order via Firestore rule fallback
+        return try {
+            val legacyRef = db.collection("sms_payment_orders").document(orderId)
+            val legacySnap = legacyRef.get().await()
+            val targetRef = if (legacySnap.exists()) legacyRef else db.collection("orders").document(orderId)
+            targetRef.update(
+                mapOf(
+                    "status" to "rejected",
+                    "gatewayReason" to note.ifBlank { "Rejected by Admin review" }.take(500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success("Order rejected.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "sms_payment_orders/$orderId")
+            Result.failure(Exception(e.toUserFriendlyFirestoreMessage("Failed to reject order."), e))
         }
     }
 

@@ -2413,16 +2413,18 @@ private fun MainAuthenticatedShell(
                     }
 
                     composable(AppRoutes.ADMIN_SMS_MANAGEMENT) {
-                        LaunchedEffect(isAdminAuthorized) {
-                            if (!isAdminAuthorized) {
+                        val canAccessSmsAdmin = isBackendAdmin && isAdminAuthorized
+                        LaunchedEffect(canAccessSmsAdmin) {
+                            if (!canAccessSmsAdmin) {
                                 navController.popBackStack()
                             }
                         }
-                        if (isAdminAuthorized) {
+                        if (canAccessSmsAdmin) {
                             val usageSummary by adminViewModel.adminUsageSummary.collectAsStateWithLifecycle()
                             AdminSmsManagementScreen(
                                 smsViewModel = smsViewModel,
                                 totalUsersCount = usageSummary.totalUsers,
+                                isOnline = isOnline,
                                 onBack = { navController.popBackStack() }
                             )
                         } else {
